@@ -138,10 +138,13 @@ async def check():
             for language, label in (("zh-Hans", "逆变器"), ("en", "Inverter")):
                 hass.config.language = language
                 firmware_entity = EnergyLibEntity(legacy.runtime_data, "solar_energy")
-                assert firmware_entity.device_info["sw_version"] == f"{label} {version}"
-                assert firmware_entity.device_info["identifiers"] == {
-                    ("energylib", legacy.unique_id)
-                }
+                info = firmware_entity.device_info
+                sw_version = info.sw_version if hasattr(info, "sw_version") else info["sw_version"]
+                identifiers = (
+                    info.identifiers if hasattr(info, "identifiers") else info["identifiers"]
+                )
+                assert sw_version == f"{label} {version}"
+                assert identifiers == {("energylib", legacy.unique_id)}
         finally:
             hass.config.language = original_language
         results.append(
