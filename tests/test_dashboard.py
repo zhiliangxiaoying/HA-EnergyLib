@@ -163,6 +163,17 @@ class StrategyOutputTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(result.stdout)["result"], "passed")
 
+    def test_day_curve_shows_several_readings(self):
+        result = subprocess.run(
+            [NODE, str(ROOT / "tests/js/run_day_curve.mjs"), str(STRATEGY)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            check=True,
+        )
+        self.assertEqual(json.loads(result.stdout)["result"], "passed")
+
     def test_dispatch_card_events_and_feedback(self):
         result = subprocess.run(
             [NODE, str(ROOT / "tests/js/run_dispatch.mjs"), str(STRATEGY)],
@@ -404,9 +415,10 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertNotIn("switch.dev1_renamed_remote_control", refs)
         self.assertIn("number.dev1_renamed_remote_duration", refs)
         self.assertNotIn("button.dev1_renamed_stop_remote", refs)
-        self.assertIn("custom:energylib-dispatch", text(status))
+        # One line in the column; the operation opens in a sheet (12-04).
+        self.assertIn('"custom:energylib-dispatch-entry"', text(status))
         self.assertNotIn("Controls are off", text(self.out["remote_only"]))
-        self.assertIn("custom:energylib-dispatch", text(self.out["remote_only"]))
+        self.assertIn('"custom:energylib-dispatch-entry"', text(self.out["remote_only"]))
 
     def test_mode_card_then_the_settings_as_ha_tiles(self):
         # Read-only modes (manual dispatch, tariff, grid support) lock the choice in
@@ -416,27 +428,53 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(mode["mode_entity"], "sensor.dev1_renamed_work_mode")
         self.assertEqual(mode["select_entity"], "select.dev1_renamed_home_mode")
         self.assertNotIn("number_entities", mode)
-        # The power switch first (it asks before it acts), the mode card, then the
+        # Power on/off first (a control, 12-04, user), then the mode card, then the
         # settings as HA's own tiles with a slider or a toggle: one design for every
-        # device (user decision 2026-11-19).
+        # device (user decision 2026-11-19). The SOC limits share one bar (12-04). The
+        # power switch asks before it acts.
         power = next(c for c in cards if c.get("entity") == "switch.dev1_renamed_inverter_power")
         self.assertIn("confirmation", power["icon_tap_action"])
+        self.assertEqual(cards[cards.index(power) - 1]["type"], "heading")
+        self.assertEqual(cards.index(mode), cards.index(power) + 1)
         start = cards.index(mode) + 1
         tiles = {c["entity"]: c for c in cards[start:] if c["type"] == "tile"}
-        self.assertEqual(
-            tiles["number.dev1_renamed_backup_soc"]["features"],
-            [{"type": "numeric-input", "style": "slider"}],
-        )
+        bar = next(c for c in cards if c["type"] == "custom:energylib-battery-range")
+        self.assertEqual(bar["min_entity"], "number.dev1_renamed_min_soc")
+        self.assertEqual(bar["backup_entity"], "number.dev1_renamed_backup_soc")
+        self.assertNotIn("number.dev1_renamed_backup_soc", tiles)
+        self.assertNotIn("number.dev1_renamed_min_soc", tiles)
         self.assertEqual(tiles["switch.dev1_renamed_grid_charge"]["features"], [{"type": "toggle"}])
         # Settings are half width: side by side on the phone pages as in a section.
         for key in (
             "switch.dev1_renamed_grid_charge",
             "switch.dev1_renamed_export_limit_enable",
-            "number.dev1_renamed_backup_soc",
             "number.dev1_renamed_export_limit",
         ):
             self.assertEqual(tiles[key]["grid_options"], {"columns": 6})
         self.assertIn("number.dev1_renamed_export_limit", tiles)
+        # The export limit: its switch, then the power, which says what it does now
+        # (12-04): as set while on, grey "off" while off, "no export" at 0 kW.
+        limit = [c for c in cards if c.get("entity") == "number.dev1_renamed_export_limit"]
+        switch = "switch.dev1_renamed_export_limit_enable"
+        self.assertEqual(cards.index(limit[0]) - 1, cards.index(tiles[switch]))
+        self.assertEqual([c["name"] for c in limit[1:]], ["出口限制未生效", "禁止卖电"])
+        self.assertEqual([c["color"] for c in limit], ["blue", "grey", "orange"])
+        zero = ["0", "0.0"]
+        self.assertEqual(
+            [c["visibility"] for c in limit],
+            [
+                [
+                    {"condition": "state", "entity": switch, "state_not": ["off"]},
+                    {"condition": "state", "entity": limit[0]["entity"], "state_not": zero},
+                ],
+                [{"condition": "state", "entity": switch, "state": ["off"]}],
+                [
+                    {"condition": "state", "entity": switch, "state_not": ["off"]},
+                    {"condition": "state", "entity": limit[0]["entity"], "state": zero},
+                ],
+            ],
+        )
+        self.assertTrue(all(c["features"] == limit[0]["features"] for c in limit))
         # No second mode selector beside the card (the EV charge mode is its own setting).
         self.assertEqual(
             [
@@ -498,8 +536,8 @@ class StrategyOutputTests(unittest.TestCase):
         # today's curve, today, totals, status), statistics, control with the log.
         # A device with an EV charger gets its block on both: state and power with
         # "now", its settings after the inverter's controls.
-        self.assertEqual(headings(flow), ["实时能流", "充电桩", "运行状态"])
-        self.assertEqual(headings(right), ["运行控制", "充电桩", "运行记录"])
+        self.assertEqual(headings(flow), ["实时能流", "充电桩"])
+        self.assertEqual(headings(right), ["运行控制", "充电桩", "维护", "运行记录"])
         ev_now = [c["entity"] for c in flow["cards"] if c["type"] == "tile"]
         self.assertEqual(
             ev_now, ["sensor.dev1_renamed_ev_charger_status", "sensor.dev1_renamed_ev_charge_power"]
@@ -509,6 +547,9 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(len(ev_controls), 7)
         self.assertIn("custom:energylib-tou", [c["type"] for c in right["cards"]])
         flow_types = [c["type"] for c in flow["cards"]]
+        # The health check, the current alarm (only while there is one), past alarms and
+        # the device page are under "Maintenance" (12-04); the house, today's curve and
+        # the live split stay here.
         self.assertEqual(
             flow_types[:5],
             [
@@ -519,7 +560,22 @@ class StrategyOutputTests(unittest.TestCase):
                 "custom:energylib-sankey",
             ],
         )
-        self.assertIn("custom:energylib-alarms", flow_types)
+        right_types = [c["type"] for c in right["cards"]]
+        alarms = right["cards"][right_types.index("custom:energylib-alarms")]
+        self.assertEqual(
+            alarms["visibility"],
+            [{"condition": "state", "entity": alarms["entity"], "state_not": ["normal"]}],
+        )
+        rows = right["cards"][
+            right_types.index(
+                "custom:energylib-links", right_types.index("custom:energylib-health")
+            )
+        ]["links"]
+        self.assertEqual([r.get("sheet") for r in rows], ["alarms", None])
+        self.assertEqual(rows[0]["name"], "告警记录")
+        # Hidden while the alarm card shows (it has the past alarms too, 12-04).
+        self.assertTrue(rows[0]["only_normal"])
+        self.assertTrue(rows[1]["path"].startswith("/config/devices/device/"))
         # The live power split with "now", the running totals with statistics (11-23).
         self.assertIn("custom:energylib-sankey", flow_types)
         # The house shows the live readings, running state and battery.
@@ -536,27 +592,44 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(house["mode_entity"], "sensor.dev1_renamed_work_mode")
         self.assertEqual(house["mode_select_entity"], "select.dev1_renamed_home_mode")
         curve = flow["cards"][3]
+        self.assertNotIn("fold", curve)  # all of today's periods on the web (12-04)
         solar = next(tab for tab in curve["tabs"] if tab["key"] == "solar")
         self.assertEqual(solar["exportEnergy"], "sensor.dev1_renamed_grid_export_energy")
         self.assertEqual(curve["text"]["selfUse"], "自用 {value}%")
-        # Statistics: the power split, then 24 h of power; no Energy page here, so
-        # no kWh history charts.
+        # Statistics: the 24 h charts first, then the running totals (12-04); no Energy
+        # page here, so no kWh history charts.
         energy_types = [c["type"] for c in energy["cards"]]
-        self.assertEqual(
-            energy_types[:3], ["heading", "heading", "tile"]
-        )  # statistics, then the totals
-        self.assertEqual(energy["cards"][1]["heading"], "累计电量")
-        self.assertIn("24 小时功率趋势", [c.get("title") for c in energy["cards"]])
+        self.assertEqual(energy_types[:3], ["heading", "history-graph", "markdown"])
+        self.assertEqual(energy["cards"][1]["title"], "24 小时功率趋势")
+        self.assertEqual(energy["cards"][4]["heading"], "累计电量")
+        self.assertEqual(energy_types[5], "tile")
         self.assertNotIn("custom:energylib-sankey", energy_types)
         self.assertNotIn("statistics-graph", energy_types)
-        # Control: power on/off first, then the mode card, manual dispatch, the log last.
-        right_types = [c["type"] for c in right["cards"]]
+        # Control and maintenance (12-04): power on/off and the mode card first, manual
+        # dispatch, then "Maintenance" with the health check, the current alarm, past
+        # alarms and the device page, the power cuts, and the log last (12-04).
         self.assertEqual(right_types[1:3], ["tile", "custom:energylib-mode"])
         self.assertEqual(right["cards"][1]["entity"], "switch.dev1_renamed_inverter_power")
-        self.assertEqual(right_types[-3:], ["custom:energylib-dispatch", "heading", "logbook"])
+        self.assertEqual(
+            right_types[-8:],
+            [
+                "custom:energylib-dispatch-entry",
+                "heading",
+                "custom:energylib-health",
+                "custom:energylib-alarms",
+                "custom:energylib-links",
+                "custom:energylib-outages",
+                "heading",
+                "logbook",
+            ],
+        )
         for section in (flow, energy):
             self.assertFalse(
-                any(c["type"] in ("button", "custom:energylib-dispatch") for c in section["cards"])
+                any(
+                    c["type"]
+                    in ("button", "custom:energylib-dispatch", "custom:energylib-dispatch-entry")
+                    for c in section["cards"]
+                )
             )
             self.assertFalse(
                 any(
@@ -569,13 +642,14 @@ class StrategyOutputTests(unittest.TestCase):
     def test_energy_page_cards_when_it_covers_this_inverter(self):
         energy = self.out["energy_zh"]["views"][0]["sections"][1]
         types = [c["type"] for c in energy["cards"]]
-        # The power split and 24 h of power, then the Energy page's cards.
+        # 24 h of power and of battery level, the totals, then the Energy page's cards.
         self.assertEqual(
-            types[1:2] + types[8:],
+            types[1:5] + types[11:],
             [
-                "heading",
                 "history-graph",
                 "markdown",
+                "history-graph",
+                "heading",
                 "heading",
                 "energy-date-selection",
                 "energy-usage-graph",
@@ -584,9 +658,9 @@ class StrategyOutputTests(unittest.TestCase):
                 "energy-sankey",
             ],
         )
-        self.assertEqual(energy["cards"][10]["heading"], "能源统计")
+        self.assertEqual(energy["cards"][11]["heading"], "能源统计")
         self.assertIn(
-            "正为放电", energy["cards"][9]["content"]
+            "正为放电", energy["cards"][2]["content"]
         )  # the note on the signs under the 24 h chart
         self.assertNotIn("custom:energylib-links", types)  # the cards are here: no link to the page
         self.assertNotIn("statistics-graph", types)  # HA's cards instead of ours
@@ -606,7 +680,9 @@ class StrategyOutputTests(unittest.TestCase):
         # No controls: no control column; the log goes with "now", as on the phone.
         self.assertEqual(live_types[-1], "logbook")
         stat_types = [c["type"] for c in stats["cards"]]
-        self.assertEqual(stat_types[:3], ["heading", "heading", "tile"])  # the totals first
+        # The 24 h chart with its note first, then the totals (12-04).
+        self.assertEqual(stat_types[:3], ["heading", "history-graph", "markdown"])
+        self.assertIn("tile", stat_types)
         self.assertNotIn("statistics-graph", stat_types)  # no Energy page: no kWh charts
         page = text(self.out["aecc_counters"]["views"][0])
         self.assertNotIn("custom:energylib-tou", page)
@@ -631,19 +707,23 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertIn("custom:energylib-tou", page)
         self.assertIn("switch.dev1_renamed_inverter_power", page)
         self.assertIn("number.dev1_renamed_min_soc", page)
-        # Same order as a device with a mode: power switch, the mode card (kept
-        # in its place, pending), then the settings as tiles.
+        # Same order as a device with a mode: power on/off, the mode card (kept in its
+        # place, pending), the settings; "Maintenance" after them (12-04).
         types = [c["type"] for c in control["cards"]]
-        mode = control["cards"][2]
+        power, mode = control["cards"][1:3]
         self.assertEqual(types[:3], ["heading", "tile", "custom:energylib-mode"])
-        self.assertEqual(control["cards"][1]["entity"], "switch.dev1_renamed_inverter_power")
-        self.assertEqual(control["cards"][1]["grid_options"], {"columns": 12})
+        self.assertEqual(power["entity"], "switch.dev1_renamed_inverter_power")
+        self.assertEqual(power["grid_options"], {"columns": 12})
         self.assertTrue(mode["pending"])
         self.assertNotIn("select_entity", mode)
-        self.assertEqual(types[3], "tile")
+        self.assertIn(types[3], ("tile", "custom:energylib-battery-range"))
+        upkeep = control["cards"][types.index("custom:energylib-health") - 1 :]
+        self.assertEqual(upkeep[0]["heading"], "维护")
+        self.assertEqual(upkeep[2]["type"], "custom:energylib-alarms")
+        self.assertNotIn("switch.dev1_renamed_inverter_power", text(upkeep))
         self.assertNotIn("custom:energylib-dispatch", text(view))
         self.assertNotIn("集成选项", page)  # no "controls are off" note while they are on
-        self.assertEqual(len(phone["cards"][-1]["tabs"]), 3)
+        self.assertEqual(len(phone["cards"][-1]["tabs"]), 4)
 
     def test_read_only_source_shows_no_empty_or_misleading_cards(self):
         view = self.out["aecc"]["views"][0]
@@ -662,17 +742,19 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(flow["solar_entity"], "sensor.dev1_renamed_solar_power")
         # No energy counters and no controls: now and statistics, as on the phone.
         self.assertEqual(
-            [c["type"] for c in live["cards"]][:4],
+            [c["type"] for c in live["cards"]][:5],
             [
                 "custom:energylib-offline",
                 "heading",
                 "custom:energylib-house-flow",
-                "custom:energylib-day-curve",
+                "heading",
+                "custom:energylib-health",
             ],
         )
         self.assertIn("运行状态", [c.get("heading") for c in live["cards"]])
         self.assertEqual(
-            [c["type"] for c in stats["cards"]], ["heading", "history-graph", "markdown"]
+            [c["type"] for c in stats["cards"]],
+            ["heading", "history-graph", "markdown", "history-graph"],
         )
         self.assertNotIn(
             "markdown", [c["type"] for c in live["cards"]]
@@ -724,10 +806,20 @@ class StrategyOutputTests(unittest.TestCase):
         banner, tabs = phone["cards"]
         self.assertEqual(banner, flow["cards"][0])
         self.assertEqual(tabs["type"], "custom:energylib-tabs")
-        self.assertEqual([t["title"] for t in tabs["tabs"]], ["实时", "统计", "控制"])
-        now, stats, control = (tab["cards"] for tab in tabs["tabs"])
-        # Home screen (11-23): no heading above the house, then today's energy and the
-        # totals, then the charts and the status; the Sankey is on the statistics page.
+        self.assertEqual([t["title"] for t in tabs["tabs"]], ["实时", "统计", "控制", "维护"])
+        now, stats, control, upkeep = (tab["cards"] for tab in tabs["tabs"])
+        # Home screen (11-23): no heading above the house, today's curve, then the live
+        # split. The current alarm is on the maintenance page, whose button gets a dot
+        # while there is one (12-04).
+        self.assertEqual(
+            tabs["tabs"][3]["dot"],
+            {
+                "condition": "state",
+                "entity": "sensor.dev1_renamed_alarm_status",
+                "state_not": ["normal"],
+            },
+        )
+        self.assertNotIn("dot", tabs["tabs"][0])
         now_types = [c["type"] for c in now]
         self.assertEqual(
             now_types[:3],
@@ -744,6 +836,7 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertIn("tile", [c["type"] for c in stats])  # running totals on the statistics page
         # Today's curve: one reading at a time; the grid shows in, out and net.
         curve = now[1]
+        self.assertEqual(curve["fold"], 3)  # the latest three on the phone (12-04)
         self.assertEqual(
             [tab["key"] for tab in curve["tabs"]], ["grid", "solar", "load", "battery"]
         )
@@ -755,12 +848,25 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(curve["tabs"][2]["label"], "家庭")
         self.assertEqual(curve["text"]["dayNet"], "净值")
         # The four-line 24 h chart moved to the statistics page.
-        self.assertEqual(stats[0]["heading"], "累计电量")
+        self.assertEqual(stats[0]["title"], "24 小时功率趋势")
         self.assertNotIn("custom:energylib-sankey", [c["type"] for c in stats])
         self.assertIn("24 小时功率趋势", [c.get("title") for c in stats])
         self.assertNotIn("24 小时功率趋势", [c.get("title") for c in now])
         self.assertNotIn("custom:energylib-today", text(stats))
-        self.assertEqual(control, right["cards"])
+        # Control, then maintenance with the log last: one column on the web (12-04).
+        self.assertEqual(control[-1]["type"], "custom:energylib-dispatch-entry")
+        self.assertEqual(upkeep[-1]["type"], "logbook")
+        self.assertEqual(upkeep[0]["heading"], "维护")
+        # The schedule is open on the phone (12-04); otherwise the same cards.
+        tou = next(c for c in control if c["type"] == "custom:energylib-tou")
+        self.assertTrue(tou["unfolded"])
+        self.assertNotIn(
+            "unfolded", next(c for c in right["cards"] if c["type"] == "custom:energylib-tou")
+        )
+        self.assertEqual(
+            [{k: v for k, v in c.items() if k != "unfolded"} for c in control] + upkeep,
+            right["cards"],
+        )
         # The web columns hold the same cards (with a heading above the house).
         self.assertEqual(stats, energy["cards"][1:])
         self.assertEqual(flow["cards"][1]["type"], "heading")

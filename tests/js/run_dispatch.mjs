@@ -56,6 +56,10 @@ assert.equal(card.el("start").disabled, true);
 assert.match(card.el("access-note").textContent, /正在启用操作实体/);
 calls.length = 0; await card.start(); assert.equal(calls.length, 0);
 hass.states["sensor.task"].attributes.entities_ready = true; card.hass = hass;
+// A duration preset fills the minutes and saves like typing them (12-04).
+card.el("preset-60").onclick(); assert.equal(card.el("duration").value, "60");
+assert.equal(card.el("preset-60")["aria-pressed"], "true"); assert.equal(card.el("preset-30")["aria-pressed"], "false");
+card.el("duration").value = "15";
 card.el("power").oninput(); card.saveOnly(); await card.queue;
 assert.deepEqual(calls, [{ domain: "energylib", action: "set_remote_parameters", data: { device_id: "test-device", power_kw: 2, duration_minutes: 15 } }]);
 assert.equal(card.el("start").textContent, "开始充电");

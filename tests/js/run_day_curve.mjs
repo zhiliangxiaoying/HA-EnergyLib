@@ -1,0 +1,225 @@
+// Today's curve with several readings at once (12-04): a tap adds or removes a reading,
+// one always stays, the choice is kept, and each reading gets its own line.
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+
+class Node {
+  constructor(tag = "div", attrs = {}) {
+    this.tagName = tag; this.attrs = { ...attrs }; this.children = []; this.listeners = {};
+    this.textContent = ""; this.hidden = false; this.disabled = false; this.style = {};
+    this.dataset = {}; this._html = "";
+  }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  getAttribute(key) { return this.attrs[key]; }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = [...nodes]; }
+  set innerHTML(html) { this._html = html; }
+  get innerHTML() { return this._html; }
+  getBoundingClientRect() { return { left: 0, width: 360 }; }
+}
+
+class Root {
+  set innerHTML(html) {
+    this.nodes = new Map([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, new Node()]));
+    this.tiles = [...html.matchAll(/class="tile" aria-pressed="false" data-key="([a-z]+)"/g)].map(([, key]) => {
+      const node = new Node("button"); node.dataset.key = key; return node;
+    });
+  }
+  getElementById(id) { return this.nodes.get(id); }
+  querySelectorAll(sel) { return sel === ".tile" ? this.tiles : []; }
+}
+
+globalThis.HTMLElement = class {
+  constructor() {
+    const set = new Set();
+    this.classList = { toggle: (c, on) => (on ? set.add(c) : set.delete(c)), contains: (c) => set.has(c) };
+    this.isConnected = true;
+  }
+  attachShadow() { return this.shadowRoot = new Root(); }
+  checkVisibility() { return true; }
+};
+globalThis.window = globalThis;
+globalThis.document = { createElementNS: (ns, tag) => new Node(tag), createElement: (tag) => new Node(tag) };
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+globalThis.requestAnimationFrame = () => 1;
+const classes = new Map();
+globalThis.customElements = { get: (key) => classes.get(key), define: (key, value) => classes.set(key, value), whenDefined: () => Promise.resolve() };
+globalThis.setTimeout = () => 1; globalThis.clearTimeout = () => {};
+globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};
+await import(pathToFileURL(process.argv[2]).href); await Promise.resolve();
+const Card = classes.get("energylib-day-curve");
+
+const config = {
+  alarm_entity: "sensor.alarm",
+  tabs: [
+    { key: "grid", label: "电网", power: "sensor.grid", net: true,
+      energy: [{ entity: "sensor.grid_in", label: "买电" }, { entity: "sensor.grid_out", label: "卖电" }] },
+    { key: "solar", label: "光伏", power: "sensor.solar", energy: [{ entity: "sensor.solar_e", label: "发电" }] },
+    { key: "load", label: "家庭", power: "sensor.load", energy: [{ entity: "sensor.load_e", label: "用电" }] },
+  ],
+  text: { importing: "买电", exporting: "卖电", dayToday: "今天", dayNet: "净值" },
+};
+const now = Date.now() / 1000;
+const kwh = { "sensor.grid_in": 1, "sensor.grid_out": 6, "sensor.solar_e": 7, "sensor.load_e": 2 };
+const hass = {
+  language: "zh-Hans",
+  states: Object.fromEntries(["sensor.grid", "sensor.solar", "sensor.load"].map((id) => [id, { state: "500", attributes: { unit_of_measurement: "W" } }])),
+  async callWS(msg) {
+    if (msg.type === "history/history_during_period") {
+      return Object.fromEntries(msg.entity_ids.map((id) => [id, [{ s: "800", lu: now - 3600 }, { s: "1200", lu: now - 60 }]]));
+    }
+    return { change: kwh[msg.statistic_id] };
+  },
+};
+const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+const lines = (card) => card.shadowRoot.getElementById("svg").children
+  .flatMap((n) => (n.tagName === "g" ? n.children : [n]))
+  .filter((n) => n.tagName === "path" && n.attrs.fill === "none").map((n) => n.attrs.stroke);
+
+// An older single choice still reads.
+store.set("energylib.curveTab", "solar");
+const card = new Card(); card.setConfig(config); card.hass = hass; await settle();
+assert.deepEqual(card.keys, ["solar"]);
+assert.equal(card.shadowRoot.getElementById("title").textContent, "光伏");
+assert.deepEqual(lines(card), ["#f7b731", "#f7b731"]); // one reading: the split-colour line, as before
+
+// A tap adds a reading: two lines in the tiles' colours, both days' figures, kept per browser.
+card.toggle("load"); await settle();
+assert.deepEqual(card.keys, ["solar", "load"]);
+assert.equal(store.get("energylib.curveTab"), "solar,load");
+assert.equal(card.shadowRoot.getElementById("title").textContent, "光伏 · 家庭");
+assert.deepEqual(lines(card), ["#f7b731", "#38d39f"]);
+const sum = card.shadowRoot.getElementById("sum").innerHTML;
+assert.match(sum, /7\.0<small>kWh<\/small><\/b><span>光伏<\/span>/);
+assert.match(sum, /2\.0<small>kWh<\/small><\/b><span>家庭<\/span>/);
+assert.deepEqual(card.shadowRoot.tiles.map((b) => b.attrs["aria-pressed"]), ["false", "true", "true"]);
+
+// The tiles' order, whatever the tapping order; the grid shows its net with the direction.
+card.toggle("grid"); await settle();
+assert.deepEqual(card.keys, ["grid", "solar", "load"]);
+assert.match(card.shadowRoot.getElementById("sum").innerHTML, /5\.0<small>kWh<\/small><\/b><span>电网 · 卖电<\/span>/);
+assert.equal(lines(card).length, 3);
+
+// A tap removes a reading; the last one stays.
+card.toggle("grid"); card.toggle("solar"); card.toggle("load"); await settle();
+assert.deepEqual(card.keys, ["load"]);
+assert.equal(store.get("energylib.curveTab"), "load");
+
+// A new card reads the saved choice.
+store.set("energylib.curveTab", "grid,load");
+const again = new Card(); again.setConfig(config);
+assert.deepEqual(again.keys, ["grid", "load"]);
+
+// Per-day historical battery visibility: when disconnected today (0 kWh) the battery tile hides,
+// but switching to yesterday with recorded battery activity automatically reveals it!
+const batConfig = {
+  ...config,
+  tabs: [
+    ...config.tabs,
+    { key: "battery", label: "储能电池", power: "sensor.bat",
+      energy: [{ entity: "sensor.bat_out", label: "放电" }, { entity: "sensor.bat_in", label: "充电" }] },
+  ],
+};
+const batHass = {
+  language: "zh-Hans",
+  states: {
+    ...hass.states,
+    "sensor.bat": { state: "0", attributes: { unit_of_measurement: "W" } },
+    "sensor.alarm": { state: "warning", attributes: { battery_disconnected: true } },
+  },
+  async callWS(msg) {
+    if (msg.type === "history/history_during_period") {
+      const isYesterday = new Date(msg.start_time).getDate() !== new Date().getDate();
+      return Object.fromEntries(msg.entity_ids.map((id) => [
+        id,
+        id === "sensor.bat"
+          ? (isYesterday ? [{ s: "900", lu: new Date(msg.start_time).getTime() / 1000 + 3600 }] : [{ s: "0", lu: now - 60 }])
+          : [{ s: "800", lu: new Date(msg.start_time).getTime() / 1000 + 3600 }],
+      ]));
+    }
+    if (msg.statistic_id === "sensor.bat_out") return { change: msg.fixed_period ? 2.4 : 0 };
+    if (msg.statistic_id === "sensor.bat_in") return { change: msg.fixed_period ? 1.8 : 0 };
+    return { change: kwh[msg.statistic_id] ?? 0 };
+  },
+};
+const batCard = new Card(); batCard.setConfig(batConfig); batCard.hass = batHass; await settle();
+assert.equal(batCard.classList.contains("nobattery"), true, "disconnected today with 0 battery hides tile");
+batCard.go(-1); await settle();
+assert.equal(batCard.classList.contains("nobattery"), false, "yesterday with battery history reveals tile");
+batCard.go(1); await settle();
+assert.equal(batCard.classList.contains("nobattery"), true, "returning to disconnected today hides tile again");
+
+// Today & Tomorrow forecast: dashed continuation today + '>' unlocks Tomorrow (offset = +1).
+const fcConfig = {
+  ...batConfig,
+  forecast: true,
+  segments: { solar: "sensor.solar", load: "sensor.load", battery: "sensor.bat", grid: "sensor.grid" },
+  text: {
+    ...batConfig.text,
+    dayTomorrow: "明天",
+    dayForecastShort: "预计",
+    dayForecastBadge: "趋势预测",
+    dayEstTotal: "预计全天",
+    segTitleTomorrow: "明天预计时段",
+    segKind: { pv_export: "光伏供家，余电上网", pv: "光伏供家", grid: "电网供家", idle: "待机" },
+    segLine: { pv_export: "光伏约 {pv}，上网约 {exported}", pv: "光伏约 {pv}，家里用电约 {load}", grid: "", idle: "" },
+    segSun: { strong: "光伏充足", weak: "光伏不足", night: "无光伏" },
+  },
+};
+const fcPoints = (fn) => Array.from({ length: 96 }, (_, i) => [i * 900000 + 450000, fn(i)]);
+const fcHass = {
+  ...hass,
+  async callWS(msg) {
+    if (msg.type === "energylib_home/energy_forecast") {
+      return {
+        available: true,
+        source: "open_meteo",
+        has_battery: true,
+        now_ms: 12 * 3600 * 1000,
+        days: {
+          "0": {
+            totals: { solar: 11.4, load: 4.2, grid_import: 0.6, grid_export: 7.8, bat_charge: 0, bat_discharge: 0 },
+            remaining: { solar: 4.4, load: 2.2 },
+            full_at: "14:15",
+            points: {
+              solar: fcPoints((i) => (i >= 48 && i < 68 ? 2.2 : 0)),
+              load: fcPoints(() => 0.4),
+              battery: fcPoints(() => 0),
+              grid: fcPoints((i) => (i >= 48 && i < 68 ? -1.8 : 0.4)),
+            },
+          },
+          "1": {
+            totals: { solar: 13.6, load: 4.8, grid_import: 0.8, grid_export: 9.6, bat_charge: 2.0, bat_discharge: 1.5 },
+            remaining: { solar: 13.6, load: 4.8 },
+            full_at: "13:30",
+            points: {
+              solar: fcPoints((i) => (i >= 32 && i < 64 ? 2.5 : 0)),
+              load: fcPoints(() => 0.4),
+              battery: fcPoints(() => 0),
+              grid: fcPoints((i) => (i >= 32 && i < 64 ? -2.1 : 0.4)),
+            },
+          },
+        },
+      };
+    }
+    return hass.callWS(msg);
+  },
+};
+store.set("energylib.curveTab", "solar");
+const fcCard = new Card(); fcCard.setConfig(fcConfig); fcCard.hass = fcHass; await settle();
+assert.equal(fcCard.shadowRoot.getElementById("next").disabled, false, "next button enabled when tomorrow forecast exists");
+assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /预计全天/);
+fcCard.go(1); await settle();
+assert.equal(fcCard.offset, 1);
+assert.equal(fcCard.shadowRoot.getElementById("day").textContent, "明天");
+assert.match(fcCard.shadowRoot.getElementById("title").innerHTML, /趋势预测/);
+assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /13\.6/);
+assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /明天预计时段/);
+const dashed = fcCard.shadowRoot.getElementById("svg").children
+  .flatMap((n) => (n.tagName === "g" ? n.children : [n]))
+  .filter((n) => n.tagName === "path" && n.attrs["stroke-dasharray"] === "4 3");
+assert.ok(dashed.length >= 1, "tomorrow renders dashed forecast path");
+
+console.log(JSON.stringify({ result: "passed" }));

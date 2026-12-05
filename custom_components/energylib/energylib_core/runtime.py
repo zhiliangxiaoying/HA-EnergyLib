@@ -339,6 +339,18 @@ class DeviceRuntime:
         # Grid/battery link state for flow displays: an active "disconnected" alarm
         # proves it; its absence proves nothing until every alarm source was read.
         codes = {a["code"] for a in attributes["alarms"]}
+        # Alarms about the grid itself (outage, voltage or frequency out of range):
+        # marked so a display can tell them from faults of the device (copies; the
+        # tracker's records are not changed).
+        grid_side = getattr(self.profile, "grid_side_alarms", frozenset())
+        if grid_side:
+            attributes = {
+                **attributes,
+                "alarms": [
+                    {**a, "grid_side": True} if a["code"] in grid_side else a
+                    for a in attributes["alarms"]
+                ],
+            }
         for link, wanted in getattr(self.profile, "link_alarms", {}).items():
             attributes[f"{link}_disconnected"] = (
                 True if codes & wanted else False if attributes["complete"] else None

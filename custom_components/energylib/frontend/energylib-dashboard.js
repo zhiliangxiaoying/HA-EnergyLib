@@ -97,6 +97,37 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   const noBattery = hass.states?.[s("alarm_status")]?.attributes?.battery_disconnected === true;
   const power = ["solar_power", "load_power", "battery_power", "grid_power"].map(s);
 
+  // What a tap on a part of the house shows (12-04): its readings in a sheet. A part
+  // with only its power reading opens HA's dialog of that reading instead.
+  const rows = (keys) => keys.map(([key, icon]) => (key.includes(".") ? ent[key] : s(key)) && { entity: key.includes(".") ? ent[key] : s(key), icon })
+    .filter(Boolean);
+  const detailOf = (title, icon, groups, hint) => {
+    const list = groups.map(([sub, keys]) => ({ title: sub, rows: rows(keys) })).filter((g) => g.rows.length);
+    return list.reduce((n, g) => n + g.rows.length, 0) > 1 ? { title, icon, groups: list, hint } : undefined;
+  };
+  const houseDetails = {
+    solar: detailOf(t.solar, "mdi:solar-power-variant", [
+      ["", [["solar_power", "mdi:solar-power-variant"], ["solar_energy", "mdi:counter"]]],
+      [t.detailStrings, ["pv1_power", "pv2_power", "pv3_power", "pv4_power"].map((k) => [k, "mdi:solar-panel"])],
+    ], t.detailMore),
+    grid: detailOf(t.grid, "mdi:transmission-tower", [
+      ["", [["grid_power", "mdi:transmission-tower"], ["binary_sensor.meter_online", "mdi:meter-electric-outline"]]],
+      [t.detailPhases, [["grid_voltage_a", "mdi:sine-wave"], ["grid_voltage_b", "mdi:sine-wave"], ["grid_voltage_c", "mdi:sine-wave"],
+        ["grid_frequency", "mdi:current-ac"]]],
+      [t.detailEnergy, [["grid_import_energy", "mdi:transmission-tower-import"], ["grid_export_energy", "mdi:transmission-tower-export"]]],
+    ], t.detailMore),
+    battery: detailOf(t.batteryShort, "mdi:home-battery", [
+      ["", [["battery_total_soc", "mdi:battery"], ["battery_power", "mdi:battery-charging"], ["battery_remaining_energy", "mdi:battery-high"],
+        ["battery_soh", "mdi:battery-heart-variant"]]],
+      [t.detailPack, [["battery_voltage", "mdi:flash-triangle-outline"], ["battery_current", "mdi:current-dc"]]],
+      [t.detailCells, [["battery_cell_voltage_max", "mdi:arrow-up-bold-outline"], ["battery_cell_voltage_min", "mdi:arrow-down-bold-outline"],
+        ["battery_cell_temperature_max", "mdi:thermometer-high"], ["battery_cell_temperature_min", "mdi:thermometer-low"]]],
+    ], t.detailMore),
+    load: detailOf(t.load, "mdi:home-lightning-bolt-outline", [
+      ["", [["load_power", "mdi:home-lightning-bolt-outline"], ["backup_load_power", "mdi:power-plug-battery-outline"], ["load_energy", "mdi:counter"]]],
+    ], t.detailMore),
+  };
+
   // Live flow: the built-in house card. It shows a notice while a power value is missing.
   const flowCards = [heading(t.flow, "mdi:transit-connection-variant")];
   if (has(...power)) {
@@ -112,6 +143,8 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       // The EMS mode beside the running state (11-23: from the today card, now gone); a tap opens the selector.
       mode_entity: s("work_mode"), mode_select_entity: ent["select.home_mode"],
       alarm_entity: s("alarm_status"),
+      details: houseDetails, device_name: device.name_by_user || device.name,
+      device_path: `/config/devices/device/${device.id}`,
       text: {
         solar: t.solar, grid: t.grid, load: t.load, batteryShort: t.batteryShort,
         importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging,
@@ -164,6 +197,13 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // The controls are Home Assistant's own tiles (user decision 2026-11-19: one
   // design for every device). With the EMS selector the mode card replaces the
   // native selector tile; the settings stay tiles either way.
+  // The SOC limits on one bar (12-04) instead of a slider each, when the device has
+  // both the cut-off and the backup SOC; the highest SOC joins once enabled.
+  const range = ent["number.min_soc"] && ent["number.backup_soc"] && {
+    type: "custom:energylib-battery-range",
+    min_entity: ent["number.min_soc"], backup_entity: ent["number.backup_soc"], max_entity: ent["number.max_soc"],
+    soc_entity: s("battery_total_soc"),
+  };
   const tileControls = (skip = []) => [
     // Power on/off first. It has no toggle feature: tapping the icon asks for confirmation first.
     ["switch.inverter_power", "mdi:power", "red", []],
@@ -171,8 +211,9 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ["select.home_mode", "mdi:cog-transfer", "indigo", [{ type: "select-options" }]],
     ["number.backup_soc", "mdi:battery-lock", "teal", [{ type: "numeric-input", style: "slider" }]],
     ["number.min_soc", "mdi:battery-low", "orange", [{ type: "numeric-input", style: "slider" }]],
-    ["number.export_limit", "mdi:transmission-tower-export", "blue", [{ type: "numeric-input", style: "slider" }]],
+    // The export limit's switch, then its power beside it: a pair (12-04).
     ["switch.export_limit_enable", "mdi:transmission-tower-off", "indigo", [{ type: "toggle" }]],
+    ["number.export_limit", "mdi:transmission-tower-export", "blue", [{ type: "numeric-input", style: "slider" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "cyan", [{ type: "numeric-input", style: "slider" }]],
@@ -183,10 +224,29 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   ].filter(([key]) => !skip.includes(key)).flatMap(([key, icon, color, features]) => {
     // Settings are half width, so two sit side by side on the phone pages as in a
     // section on the web (the mode selector stays full width).
+    if (range && key === "number.backup_soc") return [range];
+    if (range && ["number.min_soc", "number.max_soc"].includes(key)) return [];
     const card = tile(ent[key], icon, color, key === "switch.inverter_power"
       ? { icon_tap_action: { action: "toggle", confirmation: { text: t.powerConfirm } } }
       : { features, ...(key === "select.home_mode" ? {} : { grid_options: { columns: 6 } }) });
     if (!card) return [];
+    const limitOn = ent["switch.export_limit_enable"];
+    if (key === "number.export_limit" && limitOn) {
+      // The power and its switch are two settings on the device (the power is written
+      // alone). Say on the power what it does now (12-04, user): with the limit off it
+      // has no effect (grey, still adjustable, kept for later); on at 0 kW nothing is
+      // sold to the grid, which reads as "no limit" otherwise.
+      const zero = ["0", "0.0"];
+      return [
+        { ...card, visibility: [{ condition: "state", entity: limitOn, state_not: ["off"] },
+          { condition: "state", entity: card.entity, state_not: zero }] },
+        { ...card, name: t.exportLimitIdle, color: "grey",
+          visibility: [{ condition: "state", entity: limitOn, state: ["off"] }] },
+        { ...card, name: t.exportNoFeed, color: "orange",
+          visibility: [{ condition: "state", entity: limitOn, state_not: ["off"] },
+            { condition: "state", entity: card.entity, state: zero }] },
+      ];
+    }
     if (key !== "select.home_mode" || !s("work_mode")) return [card];
     // Read-only modes are not selectable options. Display the authoritative
     // sensor while one is active instead of an "unknown" native selector.
@@ -204,11 +264,13 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   const modeCard = ent["select.home_mode"] && s("work_mode")
     ? { type: "custom:energylib-mode", device_id: device.id, mode_entity: s("work_mode"), select_entity: ent["select.home_mode"] }
     : hasControls && !s("work_mode") && !ent["select.home_mode"] && { type: "custom:energylib-mode", device_id: device.id, pending: true };
+  // Power on/off is a control: first, above the mode (12-04, user; it was under
+  // "Maintenance" for a while). It asks before it switches.
+  const powerTile = tile(ent["switch.inverter_power"], "mdi:power", "red",
+    { icon_tap_action: { action: "toggle", confirmation: { text: t.powerConfirm } }, grid_options: { columns: 12 } });
   const controlCards = modeCard
-    ? compact([tile(ent["switch.inverter_power"], "mdi:power", "red",
-      { icon_tap_action: { action: "toggle", confirmation: { text: t.powerConfirm } }, grid_options: { columns: 12 } }),
-      modeCard, ...tileControls(["switch.inverter_power", "select.home_mode"])])
-    : tileControls();
+    ? compact([powerTile, modeCard, ...tileControls(["switch.inverter_power", "select.home_mode"])])
+    : compact([powerTile, ...tileControls(["switch.inverter_power"])]);
   // EV chargers are their own devices under this one (one for the inverter's charger,
   // one per charger an EMS manages): state and power on the live page, settings with
   // the controls. Advanced settings appear once enabled.
@@ -247,8 +309,9 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   const usesEnergy = energyUses(energyPrefs, energyIds);
   const energySetup = !usesEnergy && hass.user?.is_admin && energyIds.length > 0
     && { type: "custom:energylib-links", links: [link(t.energySetup, "mdi:chart-bar", "/config/energy")] };
+  // Manual charge / discharge: one line in the column, the operation in a sheet (12-04).
   const dispatch = s("remote_status") && {
-    type: "custom:energylib-dispatch", device_id: device.id,
+    type: "custom:energylib-dispatch-entry", device_id: device.id,
     power_entity: ent["number.remote_target_power"], duration_entity: ent["number.remote_duration"],
     status_entity: s("remote_status"),
     control_status_entity: s("work_mode"),
@@ -256,11 +319,25 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     work_mode_entity: s("work_mode"),
     ems_entity: ent["select.home_mode"],
   };
-  const statusCards = compact([
-    heading(t.status, "mdi:information-outline"),
-    s("alarm_status") && { type: "custom:energylib-alarms", entity: s("alarm_status") },
-    { type: "custom:energylib-links", links: [link(t.deviceInfo, "mdi:devices", `/config/devices/device/${device.id}`)] },
-  ]);
+  // The running status in one block right under the house (12-04, user: health, alarms
+  // and records belong together; at the column's foot it took three screens to reach):
+  // the health check; the alarm details only while there is something to say (any
+  // state but "normal"); then the alarm records in a sheet and the device page. The
+  // log of changes stays with the controls (user: you see what a change did).
+  const health = { type: "custom:energylib-health", link_entities: compact([...power, s("running_state")]),
+    alarm_entity: s("alarm_status"), meter_entity: ent["binary_sensor.meter_online"], running_entity: s("running_state") };
+  // The current alarm's card, shown only while there is one.
+  const alarmNow = s("alarm_status") && { type: "custom:energylib-alarms", entity: s("alarm_status"),
+    visibility: [{ condition: "state", entity: s("alarm_status"), state_not: ["normal"] }] };
+  // Past alarms (in a sheet) and the device page, always there.
+  const statusLinks = { type: "custom:energylib-links", links: compact([
+    // Hidden while the alarm card shows (12-04, user: two alarms in Maintenance); that card
+    // has the past alarms too.
+    s("alarm_status") && { name: t.alarmRecords, icon: "mdi:alert-circle-outline", sheet: "alarms", entity: s("alarm_status"), only_normal: true },
+    link(t.deviceInfo, "mdi:devices", `/config/devices/device/${device.id}`),
+  ]) };
+  // Power cuts in the days HA keeps (12-04), from the running state's history.
+  const outages = s("running_state") && { type: "custom:energylib-outages", entity: s("running_state") };
   const controlSection = compact([
     controlCards.some(Boolean) ? heading(t.controls, "mdi:tune") : tile(s("work_mode"), "mdi:cog-transfer", "indigo"),
     ...controlCards,
@@ -343,9 +420,22 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // 1. now: the house, the power split, the last 24 h of power and battery level,
   //    the running state and alarms;
   // 2. energy, in kWh: today, the totals, HA's energy cards (or our charts);
-  // 3. control: mode and settings, schedule, manual dispatch, and the log of what
-  //    changed.
-  const controlColumn = compact([...controlSection, ...evControlCards, ...touCards, dispatch || (!hasControls && controllable && { type: "markdown", content: t.controlsOff })]);
+  // 3. control: mode and settings, schedule, manual dispatch; then maintenance.
+  const controlCore = compact([...controlSection, ...evControlCards, ...touCards, dispatch || (!hasControls && controllable && { type: "markdown", content: t.controlsOff })]);
+  // The last column is control and maintenance (12-04, user: the columns were far apart
+  // in height): the health check, the current alarm, past alarms, the device page and the
+  // power cuts go under "Maintenance" after the controls, and the log of what changed
+  // last (12-04, user: the log belongs to maintenance). Without
+  // controls there is no such column and they stay with "now" and the statistics.
+  const maintained = controlCore.length > 0;
+  const maintenanceCards = maintained
+    ? [...titled(heading(t.maintenance, "mdi:wrench-outline"), [health, alarmNow, statusLinks, outages]), ...logCards]
+    : [];
+  // The current alarm's card sits with the health check under "Maintenance" (12-04, user);
+  // on the phone a dot on that page's button says there is one.
+  const statusCards = maintained
+    ? []
+    : compact([heading(t.status, "mdi:information-outline"), health, alarmNow, statusLinks]);
   // Today's curve (11-23, after a reference app's energy page): one reading at a
   // time, picked with live tiles, its kWh for the day and its power from midnight,
   // with a date switch. Under the house on the phone and on the web.
@@ -356,12 +446,18 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     { key: "solar", label: t.solar, icon: "mdi:solar-power-variant", power: power[0], energy: energyOf([["solar_energy", t.dayGenerated]]),
       exportEnergy: s("grid_export_energy") },
     { key: "load", label: t.dayHome, icon: "mdi:home-lightning-bolt-outline", power: power[1], energy: energyOf([["load_energy", t.dayUsed]]) },
-    { key: "battery", label: t.batteryShort, icon: "mdi:home-battery", power: noBattery ? null : power[2],
+    { key: "battery", label: t.batteryShort, icon: "mdi:home-battery", power: power[2],
       energy: energyOf([["battery_discharge_energy", t.discharge], ["battery_charge_energy", t.charge]]) },
   ].filter((tab) => tab.power);
   const curve = curveTabs.length > 0 && {
     type: "custom:energylib-day-curve", alarm_entity: s("alarm_status"), tabs: curveTabs,
+    // The day's periods need the PV, home and grid readings; always pass battery when the
+    // sensor exists so past days with a battery still show its curve and periods even if unplugged today.
+    segments: has(power[0], power[1], power[3])
+      ? { solar: power[0], load: power[1], battery: power[2], grid: power[3] } : undefined,
     text: {
+      segTitle: t.segTitle, segTitleToday: t.segTitleToday, segNow: t.segNow, segNote: t.segNote,
+      segKind: t.segKind, segLine: t.segLine, segSun: t.segSun, segMore: t.segMore, segLess: t.segLess,
       dayNet: t.dayNet, dayAria: t.dayAria, dayToday: t.dayToday, dayPrefix: t.dayPrefix, dayYesterday: t.dayYesterday, dayNoData: t.dayNoData,
       importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging,
       selfUse: t.selfUse,
@@ -372,8 +468,9 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // 1. now: the house, today's curve, today's energy and the totals, the battery
   //    level, the running state and alarms;
   // 2. statistics: the power split (Sankey), 24 h of power, HA's energy cards;
-  // 3. control: mode and settings, schedule, manual dispatch, and the log of what
-  //    changed. Without controls there is no third page and the log goes with "now".
+  // 3. control: mode and settings, schedule, manual dispatch;
+  // 4. maintenance: health, alarms, device, power cuts, the log of what changed.
+  //    Without controls there are no such pages and the log goes with "now".
   // On the web a heading sits above the house so the column tops line up; on the
   // phone the house is the top of the page, frameless and edge to edge.
   const house = flowCards.filter((card) => card.type !== "heading")
@@ -382,15 +479,22 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // user: the two were the wrong way round).
   // Today's curve carries today's kWh per reading; the today card repeated them (11-23, user:
   // removed; its self-use went to the curve's PV figures, its mode chip onto the house).
-  const nowRest = compact([curve, ...(curve ? [] : dailyCards), sankey, ...evCards, socChart, ...statusCards,
-    ...(controlColumn.length ? [] : logCards)]);
-  const phoneNow = [...house, ...nowRest];
+  // The 24 h battery level went to statistics, beside the 24 h power (12-04).
+  const nowRest = compact([...statusCards, curve, ...(curve ? [] : dailyCards), sankey, ...evCards,
+    ...(maintained ? [] : logCards)]);
+  // Today's periods fold to the latest three on the phone; the web shows them all (12-04).
+  const phoneNow = [...house, ...nowRest.map((card) => (card === curve ? { ...curve, fold: 3 } : card))];
   // The note on the signs goes with the 24 h power chart it explains (11-23, user).
-  const phoneEnergy = compact([...historyCards, powerChart, powerChart && signs, ...batteryCards, ...energyCards]);
-  const controlPage = controlColumn.length ? [...controlColumn, ...logCards] : [];
-  // On the web each column starts with a heading so the tops line up.
+  // The two 24 h charts first, then the running totals (12-04, user).
+  const phoneEnergy = compact([powerChart, powerChart && signs, socChart, ...historyCards, maintained ? null : outages,
+    ...batteryCards, ...energyCards]);
+  // The log right after the controls, to see what a change did (12-04, user).
+  const controlPage = maintained ? controlCore : [];
+  // On the web each column starts with a heading so the tops line up; the last one is
+  // control, then maintenance. On the phone maintenance is a page of its own (12-04,
+  // user), so the control page stays short.
   const wide = [[...flowCards, ...nowRest], phoneEnergy.length ? [heading(t.tabEnergy, "mdi:chart-bar"), ...phoneEnergy] : [],
-    controlPage].filter((cards) => cards.length);
+    [...controlPage, ...maintenanceCards]].filter((cards) => cards.length);
 
   const deviceName = device.name_by_user || device.name;
   return {
@@ -416,7 +520,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
             // Without controls the log goes with the live page.
             { title: t.tabNow, icon: "mdi:flash", cards: phoneNow },
             { title: t.tabEnergy, icon: "mdi:chart-bar", cards: phoneEnergy },
-            { title: t.tabControl, icon: "mdi:tune", cards: controlPage },
+            // The schedule open on the phone's control page (12-04, user).
+            { title: t.tabControl, icon: "mdi:tune",
+              cards: controlPage.map((card) => (card.type === "custom:energylib-tou" ? { ...card, unfolded: true } : card)) },
+            { title: t.maintenance, icon: "mdi:wrench-outline", cards: maintenanceCards,
+              dot: alarmNow ? alarmNow.visibility[0] : undefined },
           ].filter((tab) => tab.cards.length),
         }],
       },
@@ -465,6 +573,12 @@ customElements.whenDefined("home-assistant").then(() => {
   if (!customElements.get("energylib-offline")) customElements.define("energylib-offline", EnergyLibOfflineBanner);
   if (!customElements.get("energylib-today")) customElements.define("energylib-today", EnergyLibTodayCard);
   if (!customElements.get("energylib-day-curve")) customElements.define("energylib-day-curve", EnergyLibDayCurveCard);
+  if (!customElements.get("energylib-battery-range")) customElements.define("energylib-battery-range", EnergyLibBatteryRangeCard);
+  if (!customElements.get("energylib-health")) customElements.define("energylib-health", EnergyLibHealthCard);
+  if (!customElements.get("energylib-sheet")) customElements.define("energylib-sheet", EnergyLibSheet);
+  if (!customElements.get("energylib-detail-list")) customElements.define("energylib-detail-list", EnergyLibDetailList);
+  if (!customElements.get("energylib-dispatch-entry")) customElements.define("energylib-dispatch-entry", EnergyLibDispatchEntry);
+  if (!customElements.get("energylib-outages")) customElements.define("energylib-outages", EnergyLibOutageCard);
 });
 window.customStrategies = window.customStrategies || [];
 if (!window.customStrategies.some((s) => s.type === "energylib")) {
@@ -490,6 +604,17 @@ window.energyLibDashboard = {
 function onScreen(el) {
   if (!el.isConnected) return false;
   return typeof el.checkVisibility === "function" ? el.checkVisibility() : el.offsetParent !== null;
+}
+
+// Calls back when a card comes on screen. A card fetches only while shown, and a hidden one
+// (the phone pages on a wide window, the columns on a narrow one, a page not picked) used to
+// wait for the next state change, which at night may not come for a long while: the
+// curve stayed empty after the window was narrowed (12-04).
+function watchShown(el, fn) {
+  if (typeof IntersectionObserver !== "function") return null;
+  const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) fn(); });
+  io.observe(el);
+  return io;
 }
 
 const FLOW_TOLERANCE_W = 30;
@@ -1084,12 +1209,35 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const open = (key) => () => this.dispatchEvent(
       new CustomEvent("hass-more-info", { detail: { entityId: this.config[key] }, bubbles: true, composed: true })
     );
-    this.$("metric-load").addEventListener("click", open("load_entity"));
-    this.$("metric-grid").addEventListener("click", open("grid_entity"));
-    this.$("metric-solar").addEventListener("click", open("solar_entity"));
-    this.$("battery").addEventListener("click", open("battery_entity"));
+    // A part with more readings (12-04: PV strings, the grid's phases, the battery's
+    // cells) opens them in a sheet over the page; one reading opens HA's own dialog.
+    const detail = (node, key) => () => (this.config.details?.[node] ? this.openDetail(node) : open(key)());
+    this.$("metric-load").addEventListener("click", detail("load", "load_entity"));
+    this.$("metric-grid").addEventListener("click", detail("grid", "grid_entity"));
+    this.$("metric-solar").addEventListener("click", detail("solar", "solar_entity"));
+    this.$("battery").addEventListener("click", detail("battery", "battery_entity"));
     this.$("chip").addEventListener("click", open("running_entity"));
     this.$("mode").addEventListener("click", open(this.config.mode_select_entity ? "mode_select_entity" : "mode_entity"));
+  }
+
+  openDetail(node) {
+    const d = this.config.details[node];
+    const body = document.createElement("energylib-detail-list");
+    // HA's own dialog replaces the sheet (never one dialog over the other).
+    const more = (entityId) => {
+      this.sheet?.close();
+      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+    };
+    body.setConfig({
+      groups: d.groups, hint: d.hint, device_name: this.config.device_name, more,
+      device: this.config.device_path ? () => {
+        this.sheet?.close();
+        history.pushState(null, "", this.config.device_path);
+        window.dispatchEvent(new CustomEvent("location-changed"));
+      } : null,
+    });
+    this.sheet = EnergyLibSheet.open({ title: d.title, icon: d.icon, body, owner: this });
+    this.sheet.hass = this._hass;
   }
 
   // Frameless on a phone: reach the screen edges past the page's side padding.
@@ -1136,6 +1284,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this.diagram) this.diagram.hass = hass;
+    if (this.sheet) this.sheet.hass = hass;
     const t = this.text;
     const dark = Boolean(hass.themes?.darkMode);
     this.classList.toggle("light", !dark);
@@ -1399,10 +1548,11 @@ class EnergyLibTodayCard extends HTMLElement {
 
   connectedCallback() {
     this.timer = setInterval(() => this.refresh(), 5 * 60 * 1000);
+    this.shownWatch = this.shownWatch || watchShown(this, () => { if (this._hass && this.stale) this.refresh(); });
     if (this._hass) this.refresh();
   }
 
-  disconnectedCallback() { clearInterval(this.timer); }
+  disconnectedCallback() { clearInterval(this.timer); this.shownWatch?.disconnect(); this.shownWatch = null; }
 
   set hass(hass) {
     const first = !this._hass;
@@ -1521,29 +1671,148 @@ function curveScale(points) {
   return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step };
 }
 
+// The day in periods (12-04, after a reference app's AI analysis, but by rules, no
+// model): what the system was doing, from the four power readings' history. Each
+// 15 minutes gets one kind by its mean power (battery + = discharge, grid + = import,
+// as the sensors report); runs of one kind become a period, and periods shorter
+// than 30 minutes join a neighbour. Energy per period is the means times the
+// time: an estimate ("about"), not the meters' counters.
+const SEG_SLOT_MS = 15 * 60 * 1000;
+const SEG_MIN_SLOTS = 2;
+const SEG_MAX = 8;
+// The phone shows the latest periods only, the earlier ones fold away (config "fold");
+// the web shows them all (12-04, user: the first column was the short one).
+const SEG_TH = 0.1; // kW under which a flow counts as none
+const SEG_KINDS = {
+  pv_charge: { from: "mdi:solar-power-variant", to: "mdi:home-battery", color: "#f7b731" },
+  grid_charge: { from: "mdi:transmission-tower", to: "mdi:home-battery", color: "#5299ff" },
+  battery: { from: "mdi:home-battery", to: "mdi:home-lightning-bolt-outline", color: "#b28aff" },
+  battery_export: { from: "mdi:home-battery", to: "mdi:transmission-tower-export", color: "#b28aff" },
+  pv_export: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-export", color: "#f7b731" },
+  pv: { from: "mdi:solar-power-variant", to: "mdi:home-lightning-bolt-outline", color: "#f7b731" },
+  grid: { from: "mdi:transmission-tower", to: "mdi:home-lightning-bolt-outline", color: "#5299ff" },
+  idle: { from: "mdi:power-sleep", to: "", color: "var(--secondary-text-color)" },
+};
+
+function segKind({ solar, battery, grid }) {
+  if (battery < -SEG_TH) return grid > SEG_TH && grid >= -battery * 0.5 ? "grid_charge" : "pv_charge";
+  if (battery > SEG_TH) return grid < -SEG_TH ? "battery_export" : "battery";
+  if (solar > SEG_TH) return grid < -SEG_TH ? "pv_export" : grid > solar ? "grid" : "pv";
+  return grid > SEG_TH ? "grid" : "idle";
+}
+
+// series: {solar, load, battery, grid} -> 5-minute points ({t, v kW}) of one day;
+// until: ms since midnight to stop at (now for today). Returns
+// [{kind, start, end (ms since midnight), pv, load, charge, discharge, imported, exported (kWh), sun}].
+function daySegments(series, until = 24 * 3600 * 1000) {
+  const slots = Math.max(0, Math.min(96, Math.ceil(until / SEG_SLOT_MS)));
+  const names = ["solar", "load", "battery", "grid"];
+  // Each reading per 15 minutes: the mean of its points there, else the last value held.
+  const means = {};
+  for (const name of names) {
+    const points = series[name] || [];
+    const out = new Array(slots).fill(null);
+    let held = null, i = 0;
+    for (let slot = 0; slot < slots; slot++) {
+      let sum = 0, n = 0;
+      while (i < points.length && points[i].t < (slot + 1) * SEG_SLOT_MS) { sum += points[i].v; n++; i++; }
+      if (n) held = sum / n;
+      out[slot] = held;
+    }
+    means[name] = out;
+  }
+  // A device without a battery reading has none.
+  if (!series.battery) means.battery = means.solar.map((v) => (v === null ? null : 0));
+  const kinds = [];
+  for (let slot = 0; slot < slots; slot++) {
+    const v = Object.fromEntries(names.map((n) => [n, means[n][slot]]));
+    if (names.some((n) => v[n] === null)) { kinds.push(null); continue; }
+    v.solar = Math.max(v.solar, 0);
+    kinds.push({ kind: segKind(v), ...v });
+  }
+  let runs = [];
+  for (let slot = 0; slot < kinds.length; slot++) {
+    const k = kinds[slot];
+    if (!k) continue;
+    const last = runs[runs.length - 1];
+    if (last && last.kind === k.kind && last.endSlot === slot) { last.endSlot = slot + 1; last.slots.push(k); }
+    else runs.push({ kind: k.kind, startSlot: slot, endSlot: slot + 1, slots: [k] });
+  }
+  // Short periods join a neighbour (the one before, or after for the first), then
+  // neighbours of one kind merge; the shortest join until at most SEG_MAX remain.
+  const merge = (list) => list.reduce((out, r) => {
+    const last = out[out.length - 1];
+    if (last && last.kind === r.kind && last.endSlot === r.startSlot) { last.endSlot = r.endSlot; last.slots.push(...r.slots); }
+    else out.push(r);
+    return out;
+  }, []);
+  const absorb = (list, i) => {
+    const r = list[i];
+    const into = i > 0 && list[i - 1].endSlot === r.startSlot ? list[i - 1]
+      : list[i + 1]?.startSlot === r.endSlot ? list[i + 1] : null;
+    if (!into) return false;
+    into.startSlot = Math.min(into.startSlot, r.startSlot); into.endSlot = Math.max(into.endSlot, r.endSlot);
+    into.slots.push(...r.slots);
+    list.splice(i, 1);
+    return true;
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    runs = merge(runs);
+    // The last period of today is still running: it is not "short".
+    const i = runs.findIndex((r, j) => r.endSlot - r.startSlot < SEG_MIN_SLOTS && !(j === runs.length - 1 && until < 24 * 3600 * 1000));
+    if (i >= 0 && runs.length > 1 && absorb(runs, i)) changed = true;
+  }
+  while (runs.length > SEG_MAX) {
+    const shortest = runs.reduce((a, r, i) => (r.endSlot - r.startSlot < runs[a].endSlot - runs[a].startSlot ? i : a), 0);
+    if (!absorb(runs, shortest)) break;
+    runs = merge(runs);
+  }
+  const h = SEG_SLOT_MS / 3600000;
+  const total = (list, f) => list.reduce((sum, v) => sum + Math.max(f(v), 0) * h, 0);
+  return runs.map((r) => {
+    const pv = total(r.slots, (v) => v.solar), load = total(r.slots, (v) => v.load);
+    const n = r.slots.length;
+    return {
+      kind: r.kind, start: r.startSlot * SEG_SLOT_MS, end: Math.min(r.endSlot * SEG_SLOT_MS, until),
+      pv, load,
+      charge: total(r.slots, (v) => -v.battery), discharge: total(r.slots, (v) => v.battery),
+      imported: total(r.slots, (v) => v.grid), exported: total(r.slots, (v) => -v.grid),
+      // The sun in this period: none, less than the home used, or enough.
+      sun: pv / n / h < SEG_TH ? "night" : pv >= load ? "strong" : "weak",
+    };
+  });
+}
+
 class EnergyLibDayCurveCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
     this.tabs = (config.tabs || []).filter((tab) => tab.power);
+    // Several readings at once (12-04, user): a tap adds or removes one, one always stays.
+    // Kept per browser as "solar,load" (an older single key reads the same way).
     let saved = "";
     try { saved = localStorage.getItem(CURVE_KEY) || ""; } catch (e) { /* no storage */ }
-    this.key = this.tabs.some((tab) => tab.key === saved) ? saved : this.tabs[0]?.key;
+    const picked = saved.split(",").filter((key) => this.tabs.some((tab) => tab.key === key));
+    this.keys = picked.length ? picked : [this.tabs[0]?.key].filter(Boolean);
+    this.seen = {};
     // 0 = today, -1 = yesterday, ... (HA keeps about ten days of history by default).
     this.offset = 0;
     this.tileSignature = null; // the tiles are rebuilt below: fill them again
     this.history = {};
     this.energy = {};
+    this.forecast = null;
+    this.forecastAt = 0;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{display:block}
       ha-card{padding:12px 14px 10px}
       /* Two wide tiles a row, as in the reference app (user 11-23): the icon, then the name over
          one line of small text, "今日 2.0 kWh · 卖电". An odd last tile keeps its half width (user 11-23). A tap
-         shows that reading's day below. */
+         adds that reading's day below or takes it away (12-04). */
       .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .tile{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:12px;cursor:pointer;font:inherit;text-align:left;color:inherit;
         border:1px solid transparent;background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent)}
-      .tile[aria-selected="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+      .tile[aria-pressed="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
       .tile ha-icon{color:var(--c);--mdc-icon-size:24px;flex:none}
       .tile div{display:flex;flex-direction:column;gap:2px;min-width:0}
       .tile > div > b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1554,7 +1823,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .tile > div > b em{font-style:normal;font-weight:400;font-size:12px;margin-left:6px}
       :host(.nobattery) .tile[data-key="battery"]{display:none}
       .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
-      .head h3{margin:0;font-size:16px;font-weight:600}
+      .head h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px}
+      .fbadge{font-size:11px;font-weight:500;padding:1px 7px;border-radius:999px;
+        background:color-mix(in srgb,var(--primary-color,#38bdf8) 18%,transparent);
+        color:var(--primary-color,#38bdf8)}
       .date{display:flex;align-items:center;gap:2px;border-radius:10px;background:color-mix(in srgb,var(--secondary-text-color) 14%,transparent)}
       .date button{display:flex;border:0;background:none;color:var(--primary-text-color);padding:5px 6px;cursor:pointer;border-radius:10px}
       .date button:disabled{opacity:.3;cursor:default}
@@ -1571,21 +1843,33 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .zero{stroke:var(--secondary-text-color);opacity:.5}
       .tip{font-size:11px;fill:var(--primary-text-color)}
       .empty{font-size:12px;fill:var(--secondary-text-color)}
+      .segs{margin-top:10px;border-top:1px solid var(--divider-color);padding-top:10px}
+      .segs h4{margin:0 0 6px;font-size:14px;font-weight:600}
+      .seg{display:grid;grid-template-columns:34px 1fr;gap:2px 10px;padding:7px 0}
+      .seg + .seg{border-top:1px dashed color-mix(in srgb,var(--divider-color) 70%,transparent)}
+      .seg .ic{display:flex;flex-direction:column;align-items:center;grid-row:span 3;color:var(--c)}
+      .seg .ic ha-icon{--mdc-icon-size:18px} .seg .ic i{font-style:normal;font-size:10px;line-height:8px;opacity:.7}
+      .seg .t{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;font-weight:600}
+      .seg .t small{font-weight:400;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+      .seg .line{font-size:12px;color:var(--secondary-text-color);line-height:1.5}
+      .seg .line b{color:var(--primary-text-color);font-weight:600}
+      .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+      .chip{font-size:11px;padding:1px 7px;border-radius:9px;background:color-mix(in srgb,var(--secondary-text-color) 15%,transparent);color:var(--secondary-text-color)}
+      .chip.now{background:color-mix(in srgb,#38d39f 22%,transparent);color:#38d39f;font-weight:600}
+      .segmore{display:flex;align-items:center;gap:4px;margin:0 0 2px 44px;padding:4px 0;border:0;background:none;cursor:pointer;
+        font:inherit;font-size:12px;color:var(--primary-color)} .segmore ha-icon{--mdc-icon-size:16px}
+      .segnote{font-size:11px;color:var(--secondary-text-color);margin-top:4px}
     </style>
-    <ha-card><div class="tiles" role="tablist">${this.tabs.map((tab) => `<button class="tile" role="tab" data-key="${tab.key}"
+    <ha-card><div class="tiles" role="group">${this.tabs.map((tab) => `<button class="tile" aria-pressed="false" data-key="${tab.key}"
         style="--c:${(CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0]}"><ha-icon icon="${tab.icon}"></ha-icon>
         <div><b>${tab.label}<em id="way-${tab.key}"></em></b><span id="live-${tab.key}">--</span></div></button>`).join("")}</div>
       <div class="head"><h3 id="title"></h3>
         <div class="date"><button id="prev"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span id="day"></span>
           <button id="next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div>
       <div class="sum" id="sum"></div>
-      <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg></ha-card>`;
-    root.querySelectorAll(".tile").forEach((b) => b.addEventListener("click", () => {
-      this.key = b.dataset.key;
-      try { localStorage.setItem(CURVE_KEY, this.key); } catch (e) { /* no storage */ }
-      this.tip = null;
-      this.refresh();
-    }));
+      <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg>
+      <div class="segs" id="segs" hidden></div></ha-card>`;
+    root.querySelectorAll(".tile").forEach((b) => b.addEventListener("click", () => this.toggle(b.dataset.key)));
     root.getElementById("prev").addEventListener("click", () => this.go(-1));
     root.getElementById("next").addEventListener("click", () => this.go(1));
     const svg = root.getElementById("svg");
@@ -1595,9 +1879,47 @@ class EnergyLibDayCurveCard extends HTMLElement {
     this.mark();
   }
 
-  go(step) {
-    this.offset = Math.min(0, Math.max(-CURVE_DAYS + 1, this.offset + step));
+  toggle(key) {
+    const on = this.keys.includes(key);
+    if (on && this.shown().length < 2) return; // one reading always stays
+    const next = on ? this.keys.filter((k) => k !== key) : [...this.keys, key];
+    // In the tiles' order, whatever order they were tapped in.
+    this.keys = this.tabs.map((tab) => tab.key).filter((k) => next.includes(k));
+    try { localStorage.setItem(CURVE_KEY, this.keys.join(",")); } catch (e) { /* no storage */ }
     this.tip = null;
+    this.refresh();
+  }
+
+  hasTomorrow() {
+    return Boolean(this.config?.forecast && this.forecast?.available && this.forecast?.days?.["1"]);
+  }
+
+  forecastDay() {
+    if (!this.config?.forecast || !this.forecast?.available) return null;
+    return this.forecast.days?.[String(this.offset)] || null;
+  }
+
+  forecastTotalsFor(tab) {
+    const f = this.forecastDay()?.totals;
+    if (!f) return null;
+    if (tab.key === "grid") return [f.grid_import, f.grid_export];
+    if (tab.key === "solar") return [f.solar];
+    if (tab.key === "load") return [f.load];
+    if (tab.key === "battery") return [f.bat_discharge, f.bat_charge];
+    return null;
+  }
+
+  forecastSeriesFor(key) {
+    const raw = this.forecastDay()?.points?.[key];
+    if (!Array.isArray(raw) || !raw.length) return [];
+    return raw.map(([t, v]) => ({ t, v, forecast: true }));
+  }
+
+  go(step) {
+    const maxOff = this.hasTomorrow() ? 1 : 0;
+    this.offset = Math.min(maxOff, Math.max(-CURVE_DAYS + 1, this.offset + step));
+    this.tip = null;
+    this.syncBattery();
     this.refresh();
   }
 
@@ -1610,17 +1932,39 @@ class EnergyLibDayCurveCard extends HTMLElement {
       this.refresh();
     }, 5 * 60 * 1000);
     // The phone pages set hass before putting the card on screen: fetch once it is
-    // laid out instead of waiting for the next state change.
+    // laid out, and whenever it comes on screen still unfetched, instead of waiting for
+    // the next state change.
     requestAnimationFrame(() => { if (this._hass) this.refresh(); });
+    this.shownWatch = this.shownWatch || watchShown(this, () => { if (this._hass && this.stale) this.refresh(); });
   }
 
-  disconnectedCallback() { clearInterval(this.timer); }
+  disconnectedCallback() { clearInterval(this.timer); this.shownWatch?.disconnect(); this.shownWatch = null; }
+
+  // True if the viewed day recorded any battery charge/discharge or power flow.
+  hasBatteryOn(day) {
+    if (this.offset === 1) return Boolean(this.forecast?.has_battery);
+    const bat = this.tabs.find((tab) => tab.key === "battery");
+    if (!bat) return false;
+    if (bat.energy.some((e) => {
+      const v = this.energy[`${e.entity}@${day}`];
+      return Number.isFinite(v) && Math.abs(v) >= .05;
+    })) return true;
+    const h = this.history[bat.power];
+    return Boolean(h && h.day === day && h.points?.some((p) => Math.abs(p.v) >= .03));
+  }
+
+  // Hide the battery tile only when disconnected right now AND the viewed day has no battery activity.
+  // Switching to yesterday (or earlier today before unplugging) automatically reveals the battery tab!
+  syncBattery() {
+    const disconnected = this._hass?.states?.[this.config.alarm_entity]?.attributes?.battery_disconnected === true;
+    const day = this.dayStart().getTime();
+    this.classList.toggle("nobattery", disconnected && !this.hasBatteryOn(day));
+  }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    this.classList.toggle("nobattery", hass.states[this.config.alarm_entity]?.attributes?.battery_disconnected === true);
-    if (this.key === "battery" && this.classList.contains("nobattery")) this.key = this.tabs[0]?.key;
+    this.syncBattery();
     this.tiles();
     // After a failed fetch, try again at most every 15 s (not on every state change while HA
     // is still starting).
@@ -1635,19 +1979,23 @@ class EnergyLibDayCurveCard extends HTMLElement {
   tiles() {
     const t = this.config.text || {};
     const start = this.dayStart(), day = start.getTime();
-    // Which day the figures are for, before them (user 11-23: "今日"): 今日 / 昨天 / the date.
+    // Which day the figures are for, before them (user 11-23: "今日"): 今日 / 昨天 / 明天 / the date.
     let when = t.dayPrefix || t.dayToday || "";
-    if (this.offset === -1) when = t.dayYesterday || "";
+    if (this.offset === 1) when = t.dayForecastShort;
+    else if (this.offset === -1) when = t.dayYesterday || "";
     else if (this.offset < -1) {
       try { when = start.toLocaleDateString(this._hass?.locale?.language || undefined, { month: "short", day: "numeric" }); } catch (e) { when = ""; }
     }
-    const signature = JSON.stringify([when, this.tabs.map((tab) => tab.energy.map((e) => this.energy[`${e.entity}@${day}`]))]);
+    const valsOf = (tab) => (this.offset === 1
+      ? (this.forecastTotalsFor(tab) || tab.energy.map(() => NaN))
+      : tab.energy.map((e) => this.energy[`${e.entity}@${day}`]));
+    const signature = JSON.stringify([when, this.offset, this.tabs.map((tab) => valsOf(tab))]);
     if (signature === this.tileSignature) return;
     this.tileSignature = signature;
     for (const tab of this.tabs) {
       const node = this.shadowRoot.getElementById(`live-${tab.key}`);
       if (!node) continue;
-      const v = tab.energy.map((e) => this.energy[`${e.entity}@${day}`]);
+      const v = valsOf(tab);
       const value = v.length === 2 ? (Number.isFinite(v[0]) && Number.isFinite(v[1]) ? v[0] - v[1] : NaN) : v[0];
       const figure = Number.isFinite(value) ? `${Math.abs(value).toFixed(1)} kWh` : "-- kWh";
       // The day, the figure and (grid, battery) its direction, each kept whole: they wrap as
@@ -1667,7 +2015,13 @@ class EnergyLibDayCurveCard extends HTMLElement {
     }
   }
 
-  tab() { return this.tabs.find((tab) => tab.key === this.key) || this.tabs[0]; }
+  // The readings shown, in the tiles' order; without a battery its tile is hidden, so it is
+  // left out, and with nothing left the first reading shows.
+  shown() {
+    const hidden = this.classList.contains("nobattery") ? "battery" : null;
+    const list = this.tabs.filter((tab) => this.keys.includes(tab.key) && tab.key !== hidden);
+    return list.length ? list : this.tabs.filter((tab) => tab.key !== hidden).slice(0, 1);
+  }
 
   dayStart() {
     const d = midnight();
@@ -1676,15 +2030,16 @@ class EnergyLibDayCurveCard extends HTMLElement {
   }
 
   mark() {
+    const keys = this.shown().map((tab) => tab.key);
     this.shadowRoot.querySelectorAll(".tile")
-      .forEach((b) => b.setAttribute("aria-selected", String(b.dataset.key === this.key)));
+      .forEach((b) => b.setAttribute("aria-pressed", String(keys.includes(b.dataset.key))));
   }
 
   async refresh() {
     const hass = this._hass;
-    const tab = this.tab();
+    const shown = this.shown();
     this.mark();
-    if (!hass?.callWS || !tab) return;
+    if (!hass?.callWS || !shown.length) return;
     this.stale = !onScreen(this);
     if (this.stale) return;
     this.draw();
@@ -1694,54 +2049,78 @@ class EnergyLibDayCurveCard extends HTMLElement {
     end.setDate(end.getDate() + 1);
     const day = start.getTime();
     const today = this.offset === 0;
+    const tomorrow = this.offset === 1;
     const jobs = [];
-    const h = this.history[tab.power];
-    if (!h || h.day !== day) {
-      jobs.push(hass.callWS({
-        type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: [tab.power],
-        minimal_response: true, no_attributes: true, significant_changes_only: false,
-      }).then((r) => {
-        const unit = hass.states[tab.power]?.attributes?.unit_of_measurement;
-        this.history[tab.power] = { day, points: curvePoints(r?.[tab.power], day, unit) };
-      // A failed fetch (HA still starting: "unknown command") is not cached as an
-      // empty day; the next update tries again.
-      }).catch(() => { delete this.history[tab.power]; this.stale = true; this.retryAt = Date.now() + 15000; }));
+    if (this.config.forecast && (!this.forecast || Date.now() - this.forecastAt > 15 * 60 * 1000)) {
+      jobs.push(hass.callWS({ type: "energylib_home/energy_forecast" })
+        .then((r) => {
+          this.forecast = r?.available ? r : null;
+          this.forecastAt = Date.now();
+        })
+        .catch(() => { this.forecastAt = Date.now() - 12 * 60 * 1000; }));
     }
-    for (const id of [...new Set(this.tabs.flatMap((x) => [...x.energy.map((e) => e.entity), x.exportEnergy].filter(Boolean)))]) {
-      const key = `${id}@${day}`;
-      if (this.energy[key] !== undefined) continue;
-      const period = today ? { calendar: { period: "day" } }
-        : { fixed_period: { start_time: start.toISOString(), end_time: end.toISOString() } };
-      jobs.push(hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...period, types: ["change"] })
-        .then((r) => { this.energy[key] = Number.isFinite(r?.change) ? r.change : null; })
-        .catch(() => { delete this.energy[key]; this.stale = true; this.retryAt = Date.now() + 15000; }));
+    // Past & today fetch real recorder history & statistics; tomorrow uses forecast payload directly.
+    if (!tomorrow) {
+      // The shown readings, the battery power (to detect historical battery days even if unplugged today),
+      // and every power reading needed for the day's periods (one request).
+      const batPower = this.tabs.find((tab) => tab.key === "battery")?.power;
+      const wanted = [...new Set([...shown.map((tab) => tab.power), batPower, ...Object.values(this.config.segments || {})].filter(Boolean))]
+        .filter((id) => !this.history[id] || this.history[id].day !== day);
+      if (wanted.length) {
+        jobs.push(hass.callWS({
+          type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: wanted,
+          minimal_response: true, no_attributes: true, significant_changes_only: false,
+        }).then((r) => {
+          for (const id of wanted) {
+            const unit = hass.states[id]?.attributes?.unit_of_measurement;
+            this.history[id] = { day, points: curvePoints(r?.[id], day, unit) };
+          }
+        // A failed fetch (HA still starting: "unknown command") is not cached as an
+        // empty day; the next update tries again.
+        }).catch(() => { for (const id of wanted) delete this.history[id]; this.stale = true; this.retryAt = Date.now() + 15000; }));
+      }
+      for (const id of [...new Set(this.tabs.flatMap((x) => [...x.energy.map((e) => e.entity), x.exportEnergy].filter(Boolean)))]) {
+        const key = `${id}@${day}`;
+        if (this.energy[key] !== undefined) continue;
+        const period = today ? { calendar: { period: "day" } }
+          : { fixed_period: { start_time: start.toISOString(), end_time: end.toISOString() } };
+        jobs.push(hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...period, types: ["change"] })
+          .then((r) => { this.energy[key] = Number.isFinite(r?.change) ? r.change : null; })
+          .catch(() => { delete this.energy[key]; this.stale = true; this.retryAt = Date.now() + 15000; }));
+      }
     }
-    if (!jobs.length) { this.tiles(); return; }
+    if (!jobs.length) { this.syncBattery(); this.mark(); this.tiles(); this.draw(); return; }
     this.loading = true;
     try { await Promise.all(jobs); } finally { this.loading = false; }
+    this.syncBattery();
+    this.mark();
     this.tiles();
     this.draw();
     // Another reading or day was picked meanwhile.
     if (this.again) { this.again = false; this.refresh(); }
   }
 
-  // The live reading extends today's curve between history fetches.
+  // The live readings extend today's curves between history fetches.
   live() {
-    const tab = this.tab();
-    const h = tab && this.history[tab.power];
-    // Only when this reading changed (hass updates on every entity in HA).
-    const state = this._hass.states[tab?.power];
-    if (!h || this.offset !== 0 || h.day !== midnight().getTime() || state === this.seen || !onScreen(this)) return;
-    this.seen = state;
-    const w = stateWatts(this._hass, tab.power);
-    if (w === null) return;
-    const t = Date.now() - h.day;
-    const last = h.points[h.points.length - 1];
-    if (last && Math.floor(last.t / CURVE_BUCKET_MS) === Math.floor(t / CURVE_BUCKET_MS)) {
-      last.n = (last.n || 1) + 1;
-      last.v += (w / 1000 - last.v) / last.n; // running mean of the 5 minutes so far
-    } else h.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: w / 1000, n: 1 });
-    this.draw();
+    if (this.offset !== 0 || !onScreen(this)) return;
+    let changed = false;
+    for (const tab of this.shown()) {
+      const h = this.history[tab.power];
+      // Only when this reading changed (hass updates on every entity in HA).
+      const state = this._hass.states[tab.power];
+      if (!h || h.day !== midnight().getTime() || state === this.seen[tab.power]) continue;
+      this.seen[tab.power] = state;
+      const w = stateWatts(this._hass, tab.power);
+      if (w === null) continue;
+      const t = Date.now() - h.day;
+      const last = h.points[h.points.length - 1];
+      if (last && Math.floor(last.t / CURVE_BUCKET_MS) === Math.floor(t / CURVE_BUCKET_MS)) {
+        last.n = (last.n || 1) + 1;
+        last.v += (w / 1000 - last.v) / last.n; // running mean of the 5 minutes so far
+      } else h.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: w / 1000, n: 1 });
+      changed = true;
+    }
+    if (changed) this.draw();
   }
 
   pointAt(e) {
@@ -1754,35 +2133,82 @@ class EnergyLibDayCurveCard extends HTMLElement {
 
   draw() {
     const root = this.shadowRoot;
-    const tab = this.tab();
+    const shown = this.shown();
     const t = this.config.text || {};
-    if (!tab) return;
+    if (!shown.length) return;
+    const multi = shown.length > 1;
     const start = this.dayStart();
     const day = start.getTime();
-    // Title and the day: today, yesterday, then the date in HA's language.
-    root.getElementById("title").textContent = tab.label;
+    // Title and the day: yesterday, today, tomorrow (when forecast available), or date in HA's language.
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const tomorrow = this.offset === 1;
+    const fDay = this.forecastDay();
+    const titleEl = root.getElementById("title");
+    const baseTitle = shown.map((tab) => tab.label).join(" · ");
+    if (tomorrow) {
+      titleEl.innerHTML = `${esc(baseTitle)}<span class="fbadge">${esc(t.dayForecastBadge)}</span>`;
+    } else {
+      titleEl.textContent = baseTitle;
+    }
     const lang = this._hass?.locale?.language || this._hass?.language || undefined;
     let dayText;
     try { dayText = start.toLocaleDateString(lang, { month: "short", day: "numeric" }); } catch (e) { dayText = start.toDateString(); }
-    root.getElementById("day").textContent = this.offset === 0 ? (t.dayToday || dayText)
+    root.getElementById("day").textContent = tomorrow ? (t.dayTomorrow)
+      : this.offset === 0 ? (t.dayToday || dayText)
       : this.offset === -1 ? (t.dayYesterday || dayText) : dayText;
-    root.getElementById("next").disabled = this.offset === 0;
+    root.getElementById("next").disabled = this.offset >= (this.hasTomorrow() ? 1 : 0);
     root.getElementById("prev").disabled = this.offset <= -CURVE_DAYS + 1;
-    // The day's kWh for this reading: one figure, or in, out and their difference.
-    const kwh = (id) => this.energy[`${id}@${day}`];
+    const kwh = (id, tabKey = null, idx = 0) => {
+      if (tomorrow && tabKey) {
+        const vals = this.forecastTotalsFor({ key: tabKey });
+        return vals ? vals[idx] : NaN;
+      }
+      return this.energy[`${id}@${day}`];
+    };
     const fmt = (x) => (Number.isFinite(x) ? x.toFixed(1) : "--");
-    const [up, down] = CURVE_COLORS[tab.key] || CURVE_COLORS.load;
     const item = (value, label, color) => `<div class="item"><b style="color:${color}">${fmt(value)}<small>kWh</small></b><span>${label}</span></div>`;
-    const e = tab.energy;
-    root.getElementById("sum").innerHTML = tab.net && e.length === 2
-      ? item(kwh(e[0].entity), e[0].label, up) + `<span class="op">−</span>` + item(kwh(e[1].entity), e[1].label, down)
-        + `<span class="op">=</span>` + item(Number.isFinite(kwh(e[0].entity)) && Number.isFinite(kwh(e[1].entity))
-          ? kwh(e[0].entity) - kwh(e[1].entity) : NaN, t.dayNet || "Net", "var(--primary-text-color)")
-      : e.map((x, i) => item(kwh(x.entity), x.label, i ? down : up)).join("")
-        // PV: how much of it the home used itself (generated minus sold), from the today card (11-23).
-        + (tab.exportEnergy && Number.isFinite(kwh(e[0]?.entity)) && kwh(e[0].entity) > 0 && Number.isFinite(kwh(tab.exportEnergy))
-          ? `<div class="item"><b>${Math.round(Math.min(Math.max((kwh(e[0].entity) - Math.max(kwh(tab.exportEnergy), 0)) / kwh(e[0].entity), 0), 1) * 100)}<small>%</small></b>`
-            + `<span>${(t.selfUse || "").replace(/\s*\{value\}\s*%?\s*/, " ").trim()}</span></div>` : "");
+    const colorsOf = (tab) => CURVE_COLORS[tab.key] || CURVE_COLORS.load;
+    const [up, down] = colorsOf(shown[0]);
+    if (multi) {
+      // Several readings: each one's day in its colour, as on its tile (net for the grid
+      // and the battery, with the direction).
+      root.getElementById("sum").innerHTML = shown.map((tab) => {
+        const v = tomorrow ? (this.forecastTotalsFor(tab) || []) : tab.energy.map((e) => kwh(e.entity));
+        const value = v.length === 2 ? (Number.isFinite(v[0]) && Number.isFinite(v[1]) ? v[0] - v[1] : NaN) : v[0];
+        const way = v.length === 2 && Number.isFinite(value) && Math.abs(value) >= .05
+          ? (tab.key === "grid" ? (value > 0 ? t.importing : t.exporting) : (value > 0 ? t.discharging : t.charging)) : "";
+        return item(Math.abs(value), esc(way ? `${tab.label} · ${way}` : tab.label), colorsOf(tab)[0]);
+      }).join("");
+    } else {
+      // One reading: its figure, or in, out and their difference.
+      const tab = shown[0];
+      const e = tab.energy;
+      const v0 = kwh(e[0]?.entity, tab.key, 0);
+      const v1 = kwh(e[1]?.entity, tab.key, 1);
+      const expVal = tomorrow ? fDay?.totals?.grid_export : kwh(tab.exportEnergy);
+      let extraHtml = "";
+      if (!tomorrow && fDay) {
+        if (tab.key === "solar" && fDay.remaining?.solar >= 0.1 && Number.isFinite(fDay.totals?.solar)) {
+          extraHtml += `<div class="item"><b style="color:${up};opacity:.78">${fmt(fDay.totals.solar)}<small>kWh</small></b><span>${esc(t.dayEstTotal)}</span></div>`;
+        } else if (tab.key === "load" && fDay.remaining?.load >= 0.1 && Number.isFinite(fDay.totals?.load)) {
+          extraHtml += `<div class="item"><b style="color:${up};opacity:.78">${fmt(fDay.totals.load)}<small>kWh</small></b><span>${esc(t.dayEstTotal)}</span></div>`;
+        } else if (tab.key === "battery" && fDay.full_at) {
+          extraHtml += `<div class="item"><b style="color:${up};opacity:.85">${esc(fDay.full_at)}</b><span>${esc(t.dayEstFull)}</span></div>`;
+        }
+      } else if (tomorrow && tab.key === "battery" && fDay?.full_at) {
+        extraHtml += `<div class="item"><b style="color:${up};opacity:.85">${esc(fDay.full_at)}</b><span>${esc(t.dayEstFull)}</span></div>`;
+      }
+      root.getElementById("sum").innerHTML = tab.net && e.length === 2
+        ? item(v0, e[0].label, up) + `<span class="op">−</span>` + item(v1, e[1].label, down)
+          + `<span class="op">=</span>` + item(Number.isFinite(v0) && Number.isFinite(v1)
+            ? v0 - v1 : NaN, t.dayNet || "Net", "var(--primary-text-color)") + extraHtml
+        : e.map((x, i) => item(i ? v1 : v0, x.label, i ? down : up)).join("")
+          // PV: how much of it the home used itself (generated minus sold), from the today card (11-23).
+          + (tab.exportEnergy && Number.isFinite(v0) && v0 > 0 && Number.isFinite(expVal)
+            ? `<div class="item"><b>${Math.round(Math.min(Math.max((v0 - Math.max(expVal, 0)) / v0, 0), 1) * 100)}<small>%</small></b>`
+              + `<span>${(t.selfUse || "").replace(/\s*\{value\}\s*%?\s*/, " ").trim()}</span></div>` : "")
+          + extraHtml;
+    }
 
     const svg = root.getElementById("svg");
     const ns = "http://www.w3.org/2000/svg";
@@ -1792,28 +2218,45 @@ class EnergyLibDayCurveCard extends HTMLElement {
       if (text !== undefined) node.textContent = text;
       return node;
     };
-    const h = this.history[tab.power];
-    let points = h && h.day === day ? h.points : null;
     // A past day: the last reading held until midnight.
     const dayMs = 24 * 3600 * 1000;
-    if (points?.length && this.offset < 0 && points[points.length - 1].t < dayMs - CURVE_BUCKET_MS) {
-      points = [...points, { t: dayMs - CURVE_BUCKET_MS / 2, v: points[points.length - 1].v }];
-    }
-    svg.replaceChildren(el("title", { id: "aria" }, `${tab.label}: ${t.dayAria || ""}`));
+    const series = shown.map((tab) => {
+      if (tomorrow) {
+        const fPts = this.forecastSeriesFor(tab.key);
+        return { tab, points: [], fPoints: fPts, color: colorsOf(tab)[0] };
+      }
+      const h = this.history[tab.power];
+      let points = h && h.day === day ? h.points : null;
+      if (points?.length && this.offset < 0 && points[points.length - 1].t < dayMs - CURVE_BUCKET_MS) {
+        points = [...points, { t: dayMs - CURVE_BUCKET_MS / 2, v: points[points.length - 1].v }];
+      }
+      let fPoints = [];
+      if (this.offset === 0 && fDay) {
+        const rawF = this.forecastSeriesFor(tab.key);
+        const lastReal = points?.length ? points[points.length - 1] : null;
+        const cutT = lastReal ? lastReal.t : (this.forecast?.now_ms ?? 0);
+        const tail = rawF.filter((p) => p.t > cutT);
+        fPoints = lastReal && tail.length ? [{ t: lastReal.t, v: lastReal.v, forecast: true }, ...tail] : tail;
+      }
+      return { tab, points, fPoints, color: colorsOf(tab)[0] };
+    });
+    svg.replaceChildren(el("title", { id: "aria" }, `${shown.map((tab) => tab.label).join(", ")}: ${t.dayAria || ""}`));
+    this.periods(day);
     const { left, right, top, bottom } = CURVE_PAD;
     const plotW = CURVE_W - left - right;
     const plotH = CURVE_H - top - bottom;
-    const span = 24 * 3600 * 1000;
-    const x = (ms) => left + (ms / span) * plotW;
+    const x = (ms) => left + (ms / dayMs) * plotW;
     for (const hour of [0, 6, 12, 18, 24]) {
       svg.append(el("text", { x: x(hour * 3600000), y: CURVE_H - 5, class: "axis", "text-anchor": hour === 0 ? "start" : hour === 24 ? "end" : "middle" }, `${hour}:00`));
     }
-    if (!points) return;
-    if (!points.length) {
+    if (!tomorrow && series.some((sr) => !sr.points)) return; // still loading
+    const drawn = series.filter((sr) => (sr.points?.length || 0) + (sr.fPoints?.length || 0) > 0);
+    if (!drawn.length) {
       svg.append(el("text", { x: CURVE_W / 2, y: CURVE_H / 2, class: "empty", "text-anchor": "middle" }, t.dayNoData || "--"));
       return;
     }
-    const { min, max, step } = curveScale(points);
+    // One scale for all real + forecast lines shown.
+    const { min, max, step } = curveScale(drawn.flatMap((sr) => [...(sr.points || []), ...(sr.fPoints || [])]));
     const y = (v) => top + ((max - v) / (max - min)) * plotH;
     for (let v = min; v <= max + step / 2; v += step) {
       const value = Math.round(v * 100) / 100;
@@ -1821,58 +2264,772 @@ class EnergyLibDayCurveCard extends HTMLElement {
         el("text", { x: left - 4, y: y(value) + 3, class: "axis", "text-anchor": "end" }, String(value)));
     }
     svg.append(el("text", { x: 2, y: top - 2, class: "axis" }, "kW"));
-    // Above zero in one colour, below in the other (import / export, discharge / charge).
-    const id = `c${Math.random().toString(36).slice(2, 8)}`;
-    const defs = el("defs", {});
-    const clip = (name, y1, y2) => {
-      const c = el("clipPath", { id: `${id}-${name}` });
-      c.append(el("rect", { x: 0, y: y1, width: CURVE_W, height: Math.max(y2 - y1, 0) }));
-      defs.append(c);
-    };
-    clip("up", 0, y(0));
-    clip("down", y(0), CURVE_H);
-    const grad = (name, color, flip) => {
-      const g = el("linearGradient", { id: `${id}-${name}g`, x1: 0, x2: 0, y1: flip ? 1 : 0, y2: flip ? 0 : 1 });
-      g.append(el("stop", { offset: 0, "stop-color": color, "stop-opacity": 0.45 }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0.02 }));
-      defs.append(g);
-    };
-    grad("up", up, false);
-    grad("down", down, true);
-    svg.append(defs);
     // History keeps changes only: across a gap the reading held its last value, so
     // the line stays level until just before the next one (no slope over the night).
-    const line = points.map((p, i) => {
+    const lineOf = (points, smooth = false) => points.map((p, i) => {
       const prev = points[i - 1];
-      const hold = prev && p.t - prev.t > 2 * CURVE_BUCKET_MS
+      const hold = !smooth && prev && p.t - prev.t > 2 * CURVE_BUCKET_MS
         ? `L${x(p.t - CURVE_BUCKET_MS).toFixed(1)} ${y(prev.v).toFixed(1)} ` : "";
       return `${hold}${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
     }).join(" ");
-    const area = `${line} L${x(points[points.length - 1].t).toFixed(1)} ${y(0)} L${x(points[0].t).toFixed(1)} ${y(0)} Z`;
-    for (const [name, color] of [["up", up], ["down", down]]) {
-      const g = el("g", { "clip-path": `url(#${id}-${name})` });
-      g.append(el("path", { d: area, fill: `url(#${id}-${name}g)` }),
-        el("path", { d: line, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linejoin": "round" }));
-      svg.append(g);
+    if (!multi) {
+      // Above zero in one colour, below in the other (import / export, discharge / charge).
+      const points = drawn[0].points || [];
+      const fPoints = drawn[0].fPoints || [];
+      const id = `c${Math.random().toString(36).slice(2, 8)}`;
+      const defs = el("defs", {});
+      const clip = (name, y1, y2) => {
+        const c = el("clipPath", { id: `${id}-${name}` });
+        c.append(el("rect", { x: 0, y: y1, width: CURVE_W, height: Math.max(y2 - y1, 0) }));
+        defs.append(c);
+      };
+      clip("up", 0, y(0));
+      clip("down", y(0), CURVE_H);
+      const grad = (name, color, flip, op = 0.45) => {
+        const g = el("linearGradient", { id: `${id}-${name}g`, x1: 0, x2: 0, y1: flip ? 1 : 0, y2: flip ? 0 : 1 });
+        g.append(el("stop", { offset: 0, "stop-color": color, "stop-opacity": op }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0.02 }));
+        defs.append(g);
+      };
+      grad("up", up, false, 0.45);
+      grad("down", down, true, 0.45);
+      grad("fup", up, false, 0.18);
+      grad("fdown", down, true, 0.18);
+      svg.append(defs);
+      if (points.length) {
+        const line = lineOf(points);
+        const area = `${line} L${x(points[points.length - 1].t).toFixed(1)} ${y(0)} L${x(points[0].t).toFixed(1)} ${y(0)} Z`;
+        for (const [name, color] of [["up", up], ["down", down]]) {
+          const g = el("g", { "clip-path": `url(#${id}-${name})` });
+          g.append(el("path", { d: area, fill: `url(#${id}-${name}g)` }),
+            el("path", { d: line, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linejoin": "round" }));
+          svg.append(g);
+        }
+      }
+      if (fPoints.length > 1) {
+        const fLine = lineOf(fPoints, true);
+        const fArea = `${fLine} L${x(fPoints[fPoints.length - 1].t).toFixed(1)} ${y(0)} L${x(fPoints[0].t).toFixed(1)} ${y(0)} Z`;
+        for (const [name, gname, color] of [["up", "fup", up], ["down", "fdown", down]]) {
+          const g = el("g", { "clip-path": `url(#${id}-${name})` });
+          g.append(el("path", { d: fArea, fill: `url(#${id}-${gname}g)` }),
+            el("path", { d: fLine, fill: "none", stroke: color, "stroke-width": 1.6, "stroke-dasharray": "4 3", "stroke-opacity": 0.82, "stroke-linejoin": "round" }));
+          svg.append(g);
+        }
+      }
+    } else {
+      // Several readings: a line each in its tile's colour, no fill (one would hide another).
+      for (const sr of drawn) {
+        if (sr.points?.length) {
+          svg.append(el("path", { d: lineOf(sr.points), fill: "none", stroke: sr.color, "stroke-width": 1.6, "stroke-linejoin": "round" }));
+        }
+        if (sr.fPoints?.length > 1) {
+          svg.append(el("path", { d: lineOf(sr.fPoints, true), fill: "none", stroke: sr.color, "stroke-width": 1.5, "stroke-dasharray": "4 3", "stroke-opacity": 0.8, "stroke-linejoin": "round" }));
+        }
+      }
     }
+    const dotColor = (sr, v) => (multi ? sr.color : (v < 0 ? down : up));
     if (this.offset === 0) {
-      const last = points[points.length - 1];
-      svg.append(el("circle", { cx: x(last.t), cy: y(last.v), r: 3.5, fill: last.v < 0 ? down : up, stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.5 }));
+      for (const sr of drawn) {
+        if (!sr.points?.length) continue;
+        const last = sr.points[sr.points.length - 1];
+        svg.append(el("circle", { cx: x(last.t), cy: y(last.v), r: 3.5, fill: dotColor(sr, last.v), stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.5 }));
+      }
     }
-    // Tap or hover: the reading at that time.
+    // Tap or hover: the readings at that time (spans both real history and dashed forecast!).
     if (this.tip !== null && this.tip !== undefined) {
-      const ms = ((this.tip - left) / plotW) * span;
-      const near = points.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a));
-      const px = x(near.t);
-      const hh = Math.floor(near.t / 3600000);
-      const mm = String(Math.floor((near.t % 3600000) / 60000)).padStart(2, "0");
-      const label = `${hh}:${mm}  ${near.v.toFixed(2)} kW`;
-      svg.append(el("line", { x1: px, x2: px, y1: top, y2: top + plotH, stroke: "var(--secondary-text-color)", "stroke-width": 1 }),
-        el("circle", { cx: px, cy: y(near.v), r: 3.5, fill: near.v < 0 ? down : up }),
-        el("text", { x: Math.min(Math.max(px, left + 40), CURVE_W - right - 40), y: top + 8, class: "tip", "text-anchor": "middle" }, label));
+      const ms = ((this.tip - left) / plotW) * dayMs;
+      const near = drawn.map((sr) => {
+        const all = [...(sr.points || []), ...(sr.fPoints || [])];
+        return { sr, p: all.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a)) };
+      });
+      const at = near[0].p.t;
+      const isFc = Boolean(near[0].p.forecast);
+      const px = x(at);
+      const hm = `${Math.floor(at / 3600000)}:${String(Math.floor((at % 3600000) / 60000)).padStart(2, "0")}`;
+      const hmLabel = isFc ? `${hm} ${t.dayForecastShort}` : hm;
+      svg.append(el("line", { x1: px, x2: px, y1: top, y2: top + plotH, stroke: "var(--secondary-text-color)", "stroke-width": 1, ...(isFc ? { "stroke-dasharray": "2 2" } : {}) }));
+      for (const { sr, p } of near) svg.append(el("circle", { cx: x(p.t), cy: y(p.v), r: 3.5, fill: dotColor(sr, p.v) }));
+      if (!multi) {
+        svg.append(el("text", { x: Math.min(Math.max(px, left + 46), CURVE_W - right - 46), y: top + 8, class: "tip", "text-anchor": "middle" },
+          `${hmLabel}  ${near[0].p.v.toFixed(2)} kW`));
+      } else {
+        // The time, then one line per reading in its colour, beside the cursor.
+        const onLeft = px > left + plotW / 2;
+        const tx = onLeft ? px - 6 : px + 6;
+        const anchor = onLeft ? "end" : "start";
+        const lines = [[hmLabel, "var(--primary-text-color)"], ...near.map(({ sr, p }) => [`${sr.tab.label} ${p.v.toFixed(2)} kW`, sr.color])];
+        const box = el("rect", { x: onLeft ? tx - 98 : tx - 3, y: top, width: 101, height: lines.length * 11 + 4, rx: 4,
+          fill: "var(--card-background-color,#1c1c1c)", "fill-opacity": 0.85 });
+        svg.append(box);
+        lines.forEach(([text, color], i) => svg.append(el("text", { x: tx, y: top + 11 + i * 11, class: "tip", "text-anchor": anchor, style: `fill:${color}` }, text)));
+      }
     }
   }
 
+  // The day's periods under the curve (12-04): one line each, the latest at the bottom.
+  periods(day) {
+    const box = this.shadowRoot.getElementById("segs");
+    const ids = this.config.segments;
+    const t = this.config.text || {};
+    const tomorrow = this.offset === 1;
+    const series = {};
+    if (tomorrow) {
+      const fDay = this.forecastDay();
+      if (!fDay?.points) { box.hidden = true; return; }
+      for (const name of ["solar", "load", "battery", "grid"]) {
+        const pts = this.forecastSeriesFor(name);
+        if (pts.length) series[name] = pts;
+      }
+    } else {
+      for (const [name, id] of Object.entries(ids || {})) {
+        const h = id && this.history[id];
+        if (h && h.day === day) series[name] = h.points;
+      }
+    }
+    if (!ids || !["solar", "load", "grid"].every((n) => series[n]?.length)) { box.hidden = true; return; }
+    const today = this.offset === 0;
+    const until = today ? Date.now() - day : 24 * 3600 * 1000;
+    const list = daySegments(series, until);
+    box.hidden = !list.length;
+    if (!list.length) return;
+    const hm = (ms) => `${String(Math.floor(ms / 3600000)).padStart(2, "0")}:${String(Math.floor((ms % 3600000) / 60000)).padStart(2, "0")}`;
+    const kwh = (v) => `<b>${v.toFixed(1)}</b> kWh`;
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const lines = t.segLine || {}, names = t.segKind || {}, sun = t.segSun || {};
+    // With "fold" (the phone, 12-04): the latest periods only, the earlier ones unfold above.
+    const fold = Number(this.config.fold) || 0;
+    const hidden = this.segOpen || !fold ? 0 : Math.max(0, list.length - fold);
+    const rows = list.map((p, i) => {
+      if (i < hidden) return "";
+      const kind = SEG_KINDS[p.kind];
+      const now = today && i === list.length - 1;
+      const line = esc(lines[p.kind] || "").replace(/\{(pv|load|charge|discharge|imported|exported)\}/g, (_, k) => kwh(p[k]));
+      return `<div class="seg" style="--c:${kind.color}">
+        <div class="ic"><ha-icon icon="${kind.from}"></ha-icon>${kind.to ? `<i>⋮</i><ha-icon icon="${kind.to}"></ha-icon>` : ""}</div>
+        <div class="t">${esc(names[p.kind] || p.kind)} <small>${hm(p.start)}–${now ? esc(t.segNow) : hm(p.end)}</small></div>
+        ${line ? `<div class="line">${line}</div>` : ""}
+        <div class="chips">${now ? `<span class="chip now">${esc(t.segNow)}</span>` : ""}<span class="chip">${esc(sun[p.sun] || "")}</span></div></div>`;
+    }).join("");
+    const more = fold && list.length > fold
+      ? `<button class="segmore" data-act="segs" aria-expanded="${Boolean(this.segOpen)}">`
+        + `${esc(this.segOpen ? t.segLess || "" : (t.segMore || "").replace("{n}", hidden))}`
+        + `<ha-icon icon="mdi:chevron-${this.segOpen ? "up" : "down"}"></ha-icon></button>` : "";
+    const heading = tomorrow ? (t.segTitleTomorrow) : (today ? t.segTitleToday : t.segTitle);
+    const note = tomorrow ? (t.segNoteForecast) : t.segNote;
+    box.innerHTML = `<h4>${esc(heading)}</h4>${more}${rows}<div class="segnote">${esc(note)}</div>`;
+    box.onclick = (e) => {
+      if (!e.composedPath().some((n) => n.dataset?.act === "segs")) return;
+      this.segOpen = !this.segOpen;
+      this.periods(day);
+    };
+  }
+
   getCardSize() { return 5; }
+  getGridOptions() { return { columns: 12 }; }
+}
+
+// The battery's SOC limits on one bar (12-04, after a reference app's battery level
+// settings): discharge cut-off, backup SOC and (when enabled) the highest SOC as
+// handles on one track, with the battery level now. Dragging keeps their order
+// (the backend refuses a cut-off above the backup SOC); a released handle writes its
+// number entity through number.set_value, which the backend checks and reads back.
+const RANGE_KEYS = ["min", "backup", "max"];
+const RANGE_COLORS = { min: "#ff9f43", backup: "#26a69a", max: "#4fc3f7" };
+
+class EnergyLibBatteryRangeCard extends HTMLElement {
+  setConfig(config) {
+    this.config = config;
+    this.draft = {};       // key -> value being dragged or typed, not yet written
+    this.message = "";
+    this.failed = false;
+    this.queue = Promise.resolve();
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{display:block} ha-card{padding:16px 16px 14px}
+      .head{display:flex;align-items:center;gap:8px} .head h3{margin:0;font-size:16px;font-weight:600}
+      .head .now{margin-left:auto;font-size:13px;color:var(--secondary-text-color)} .head .now b{color:var(--primary-text-color);font-size:15px}
+      .wrap{position:relative;margin:18px 10px 4px;height:34px;touch-action:none;cursor:pointer}
+      .track{position:absolute;inset:0;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--secondary-text-color) 16%,transparent)}
+      .zone{position:absolute;top:0;bottom:0}
+      .zone.reserve{background:color-mix(in srgb,${RANGE_COLORS.backup} 38%,transparent)}
+      .zone.daily{background:color-mix(in srgb,#38d39f 45%,transparent)}
+      .zone span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;white-space:nowrap;color:var(--primary-text-color);opacity:.85}
+      .soc{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--primary-text-color);border-radius:1px;pointer-events:none}
+      .knob{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid var(--card-background-color,#1c1c1c);
+        box-shadow:0 1px 4px rgba(0,0,0,.4);padding:0;cursor:grab;outline-offset:2px}
+      .knob:disabled{cursor:default;opacity:.5}
+      .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:12px}
+      .legend div{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--secondary-text-color);white-space:nowrap}
+      .legend b{color:var(--primary-text-color);font-weight:600}
+      .dot{width:10px;height:10px;border-radius:50%;flex:none}
+      .desc{font-size:13px;color:var(--secondary-text-color);margin:10px 2px 0;line-height:1.5}
+      .msg{font-size:13px;margin-top:6px;color:var(--secondary-text-color)} .msg.err{color:var(--error-color,#d32f2f)}
+      [hidden]{display:none!important}
+    </style><ha-card>
+      <div class="head"><ha-icon icon="mdi:battery-sync-outline"></ha-icon><h3 id="title"></h3><span class="now" id="now"></span></div>
+      <div class="wrap" id="wrap"><div class="track"><div class="zone reserve" id="reserve"><span id="reserve-label"></span></div>
+        <div class="zone daily" id="daily"><span id="daily-label"></span></div></div>
+        <div class="soc" id="soc"></div>
+        ${RANGE_KEYS.map((k) => `<button class="knob" id="knob-${k}" data-key="${k}" role="slider" style="background:${RANGE_COLORS[k]}"></button>`).join("")}</div>
+      <div class="legend" id="legend"></div>
+      <div class="desc" id="desc"></div>
+      <div class="msg" id="msg" role="status" hidden></div>
+    </ha-card>`;
+    const wrap = root.getElementById("wrap");
+    wrap.addEventListener("pointerdown", (e) => this.grab(e));
+    wrap.addEventListener("pointermove", (e) => this.drag(e));
+    wrap.addEventListener("pointerup", () => this.release());
+    wrap.addEventListener("pointercancel", () => this.release());
+    root.querySelectorAll(".knob").forEach((k) => k.addEventListener("keydown", (e) => this.key(e, k.dataset.key)));
+  }
+
+  get texts() { return translate(this._hass, "dashboard"); }
+
+  entity(key) { return this.config[`${key}_entity`]; }
+
+  // The handles this device has: min and backup always, max once its entity is enabled.
+  keys() {
+    return RANGE_KEYS.filter((k) => this.entity(k) && this._hass?.states[this.entity(k)]);
+  }
+
+  value(key) {
+    if (this.draft[key] !== undefined) return this.draft[key];
+    const v = Number(this._hass?.states[this.entity(key)]?.state);
+    return Number.isFinite(v) ? v : null;
+  }
+
+  // Lowest and highest value a handle may take: its entity's range, and its neighbours.
+  bounds(key) {
+    const a = this._hass.states[this.entity(key)]?.attributes || {};
+    let lo = Number.isFinite(Number(a.min)) ? Number(a.min) : 0;
+    let hi = Number.isFinite(Number(a.max)) ? Number(a.max) : 100;
+    const keys = this.keys(), i = keys.indexOf(key);
+    const below = i > 0 ? this.value(keys[i - 1]) : null, above = i < keys.length - 1 ? this.value(keys[i + 1]) : null;
+    if (below !== null) lo = Math.max(lo, below);
+    if (above !== null) hi = Math.min(hi, above);
+    return { lo, hi, step: Number(a.step) > 0 ? Number(a.step) : 1 };
+  }
+
+  set(key, raw) {
+    const { lo, hi, step } = this.bounds(key);
+    const v = Math.min(hi, Math.max(lo, Math.round(raw / step) * step));
+    this.limited = raw < lo - step / 2 || raw > hi + step / 2;
+    this.draft[key] = v;
+    this.render();
+  }
+
+  disabled() {
+    return this.busy || this.keys().some((k) => ["unknown", "unavailable"].includes(this._hass.states[this.entity(k)]?.state));
+  }
+
+  percentAt(e) {
+    const rect = this.shadowRoot.getElementById("wrap").getBoundingClientRect();
+    return rect.width ? ((e.clientX - rect.left) / rect.width) * 100 : null;
+  }
+
+  grab(e) {
+    if (this.disabled()) return;
+    const at = this.percentAt(e);
+    if (at === null) return;
+    // The handle under the pointer, else the nearest one (on a tie the one the
+    // pointer is on the side of).
+    const keys = this.keys();
+    const knob = e.composedPath().find((n) => n.dataset?.key);
+    this.active = knob?.dataset.key || keys.reduce((best, k) => {
+      const d = Math.abs(this.value(k) - at), b = Math.abs(this.value(best) - at);
+      return d < b || (d === b && at > this.value(k)) ? k : best;
+    }, keys[0]);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    this.set(this.active, at);
+  }
+
+  drag(e) {
+    if (!this.active) return;
+    const at = this.percentAt(e);
+    if (at !== null) this.set(this.active, at);
+  }
+
+  release() {
+    if (!this.active) return;
+    const key = this.active;
+    this.active = null;
+    this.commit(key);
+  }
+
+  key(e, key) {
+    const step = this.bounds(key).step;
+    const delta = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step }[e.key];
+    if (!delta || this.disabled()) return;
+    e.preventDefault();
+    this.set(key, this.value(key) + delta);
+    clearTimeout(this.typing);
+    this.typing = setTimeout(() => this.commit(key), 700);
+  }
+
+  commit(key) {
+    const target = this.draft[key];
+    const current = Number(this._hass.states[this.entity(key)]?.state);
+    if (target === undefined || target === current) { delete this.draft[key]; this.limited = false; this.render(); return; }
+    this.queue = this.queue.then(() => this.write(key, target));
+  }
+
+  async write(key, value) {
+    const t = this.texts;
+    this.busy = true; this.failed = false; this.message = t.applying; this.render();
+    try {
+      await this._hass.callService("number", "set_value", { entity_id: this.entity(key), value });
+      this.message = t.applied;
+    } catch (error) {
+      // Back to the device's value, with the reason.
+      this.message = error?.message || String(error);
+      this.failed = true;
+    } finally {
+      delete this.draft[key];
+      this.busy = false; this.limited = false;
+      this.render();
+    }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const ids = [...RANGE_KEYS.map((k) => this.entity(k)), this.config.soc_entity].filter(Boolean);
+    const key = ids.map((id) => hass.states[id]).concat(hass.locale?.language);
+    if (this._key && key.every((v, i) => v === this._key[i])) return;
+    this._key = key;
+    this.render();
+  }
+
+  render() {
+    if (!this._hass || !this.config) return;
+    const t = this.texts, root = this.shadowRoot, hass = this._hass;
+    const $ = (id) => root.getElementById(id);
+    const keys = this.keys();
+    const pct = (v) => `${Math.min(100, Math.max(0, v))}%`;
+    const fmt = (v) => (v === null ? "--" : `${Math.round(v)}%`);
+    const name = { min: t.rangeMin, backup: t.rangeBackup, max: t.rangeMax };
+    $("title").textContent = t.rangeTitle;
+    const soc = Number(hass.states[this.config.soc_entity]?.state);
+    $("now").innerHTML = Number.isFinite(soc) ? `${t.rangeNow} <b>${Math.round(soc)}%</b>` : "";
+    $("soc").hidden = !Number.isFinite(soc);
+    if (Number.isFinite(soc)) $("soc").style.left = pct(soc);
+    const min = this.value("min"), backup = this.value("backup");
+    const max = keys.includes("max") ? this.value("max") : 100;
+    const zone = (id, from, to, label) => {
+      const el = $(id);
+      el.hidden = from === null || to === null || to <= from;
+      if (el.hidden) return;
+      el.style.left = pct(from); el.style.width = pct(to - from);
+      // The zone's name only where it fits.
+      $(`${id}-label`).textContent = to - from >= 14 ? label : "";
+    };
+    zone("reserve", min, backup, t.rangeReserve);
+    zone("daily", backup, max, t.rangeDaily);
+    const off = this.disabled();
+    for (const k of RANGE_KEYS) {
+      const knob = $(`knob-${k}`), v = this.value(k);
+      knob.hidden = !keys.includes(k) || v === null;
+      if (knob.hidden) continue;
+      knob.style.left = pct(v);
+      knob.disabled = off;
+      knob.title = `${name[k]} ${fmt(v)}`;
+      knob.setAttribute("aria-label", name[k]);
+      knob.setAttribute("aria-valuenow", String(v));
+      const { lo, hi } = this.bounds(k);
+      knob.setAttribute("aria-valuemin", String(lo)); knob.setAttribute("aria-valuemax", String(hi));
+    }
+    $("legend").innerHTML = keys.map((k) => `<div><span class="dot" style="background:${RANGE_COLORS[k]}"></span>${name[k]} <b>${fmt(this.value(k))}</b></div>`).join("");
+    const fill = (text) => (text || "").replace("{min}", Math.round(min ?? 0)).replace("{backup}", Math.round(backup ?? 0)).replace("{max}", Math.round(max));
+    $("desc").textContent = this.limited ? t.rangeOrder : fill(t.rangeDesc) + (keys.includes("max") ? fill(t.rangeDescMax) : "");
+    $("msg").hidden = !this.message;
+    $("msg").textContent = this.message;
+    $("msg").classList.toggle("err", this.failed);
+  }
+
+  getCardSize() { return 4; }
+  getGridOptions() { return { columns: 12 }; }
+}
+
+// Health check (12-04, after a reference app's diagnosis report): one line each for
+// the link to the inverter, its meter, the grid and the device itself, and who deals
+// with a problem. A grid problem (outage, voltage or frequency out of range) is not
+// a reason to call the installer; a device fault is. Lines without data are left out.
+// The alarm card below keeps the details.
+class EnergyLibHealthCard extends HTMLElement {
+  setConfig(config) { this.config = config; }
+  getCardSize() { return 3; }
+
+  set hass(hass) {
+    if (!this.config) return;
+    const c = this.config;
+    const ids = [...(c.link_entities || []), c.alarm_entity, c.meter_entity, c.running_entity].filter(Boolean);
+    const key = ids.map((id) => hass.states[id]).concat(hass.locale?.language);
+    if (this._key && key.every((v, i) => v === this._key[i])) return;
+    this._key = key;
+    this._hass = hass;
+    this.render();
+  }
+
+  rows() {
+    const hass = this._hass, c = this.config, t = translate(hass, "dashboard");
+    const bad = (id) => !hass.states[id] || ["unknown", "unavailable"].includes(hass.states[id].state);
+    const zh = language(hass).startsWith("zh");
+    const rows = [];
+    const links = c.link_entities || [];
+    const offline = links.length > 0 && links.every(bad);
+    rows.push(offline
+      ? { icon: "mdi:lan-disconnect", name: t.healthLink, level: "bad", text: t.healthOffline, help: t.healthLinkHelp }
+      : { icon: "mdi:lan-connect", name: t.healthLink, level: "ok", text: t.healthOnline });
+    // While the inverter is offline nothing else it reported is current.
+    if (offline) return rows;
+    const meter = c.meter_entity && hass.states[c.meter_entity];
+    if (meter && !bad(c.meter_entity)) {
+      rows.push(meter.state === "on"
+        ? { icon: "mdi:meter-electric-outline", name: t.healthMeter, level: "ok", text: t.healthOnline }
+        : { icon: "mdi:meter-electric-outline", name: t.healthMeter, level: "warn", text: t.healthOffline, help: t.healthMeterHelp });
+    }
+    const alarm = hass.states[c.alarm_entity];
+    const attrs = alarm?.attributes || {};
+    const active = attrs.alarms || [];
+    const gridSide = active.filter((a) => a.grid_side);
+    const deviceSide = active.filter((a) => !a.grid_side);
+    const label = (a) => (zh ? a.name : a.name_en || a.name);
+    const running = hass.states[c.running_entity]?.state;
+    const gridDown = running === "off_grid" || attrs.grid_disconnected === true;
+    if (gridDown || gridSide.length) {
+      rows.push({ icon: "mdi:transmission-tower-off", name: t.healthGrid, level: "warn",
+        text: gridDown ? t.healthGridOff : gridSide.map(label).join(zh ? "、" : ", "), help: t.healthGridHelp });
+    } else if (attrs.grid_disconnected === false || running === "on_grid") {
+      rows.push({ icon: "mdi:transmission-tower", name: t.healthGrid, level: "ok", text: t.healthGridOk });
+    }
+    if (alarm && !bad(c.alarm_entity) && attrs.valid_sources !== false) {
+      const faults = deviceSide.filter((a) => a.severity === "fault").length;
+      const warnings = deviceSide.filter((a) => a.severity === "warning").length;
+      const fill = (text, n) => (text || "").replace("{count}", n);
+      if (faults) rows.push({ icon: "mdi:alert-octagon-outline", name: t.healthDevice, level: "bad",
+        text: [fill(t.healthFault, faults), warnings ? fill(t.healthWarning, warnings) : ""].filter(Boolean).join(" · "), help: t.healthFaultHelp });
+      else if (warnings) rows.push({ icon: "mdi:alert-outline", name: t.healthDevice, level: "warn", text: fill(t.healthWarning, warnings), help: t.healthWarnHelp });
+      else if (attrs.battery_disconnected === true) rows.push({ icon: "mdi:battery-off-outline", name: t.healthDevice, level: "warn", text: t.batteryMissing, help: t.healthBatteryHelp });
+      else if (attrs.complete === true) rows.push({ icon: "mdi:check-decagram-outline", name: t.healthDevice, level: "ok", text: t.healthDeviceOk });
+    }
+    return rows;
+  }
+
+  render() {
+    const t = translate(this._hass, "dashboard");
+    const rows = this.rows();
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const worst = rows.some((r) => r.level === "bad") ? "bad" : rows.some((r) => r.level === "warn") ? "warn" : "ok";
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{display:block} ha-card{padding:14px 16px 8px}
+      .head{display:flex;align-items:center;gap:8px;margin-bottom:6px} .head h3{margin:0;font-size:16px;font-weight:600}
+      .sum{margin-left:auto;font-size:13px;font-weight:600}
+      .row{display:grid;grid-template-columns:28px 52px 1fr;align-items:start;gap:4px 8px;padding:8px 0;border-top:1px solid var(--divider-color)}
+      .row:first-of-type{border-top:0}
+      .row ha-icon{--mdc-icon-size:22px;color:var(--secondary-text-color)}
+      .name{font-size:13px;color:var(--secondary-text-color);line-height:22px}
+      .state{font-size:14px;font-weight:600;line-height:22px;display:flex;align-items:center;gap:6px}
+      .state::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:var(--l)}
+      .help{grid-column:3;font-size:12px;color:var(--secondary-text-color);line-height:1.45;margin-top:-2px}
+      .ok{--l:#38d39f} .warn{--l:#ff9f43} .bad{--l:var(--error-color,#db4437)}
+      .sum.ok{color:#38d39f} .sum.warn{color:#ff9f43} .sum.bad{color:var(--error-color,#db4437)}
+    </style><ha-card>
+      <div class="head"><ha-icon icon="mdi:stethoscope"></ha-icon><h3>${esc(t.healthTitle)}</h3>
+        <span class="sum ${worst}">${esc({ ok: t.healthAllOk, warn: t.healthSomeWarn, bad: t.healthSomeBad }[worst])}</span></div>
+      ${rows.map((r) => `<div class="row ${r.level}"><ha-icon icon="${r.icon}"></ha-icon><span class="name">${esc(r.name)}</span>
+        <span class="state">${esc(r.text)}</span>${r.help ? `<span class="help">${esc(r.help)}</span>` : ""}</div>`).join("")}
+    </ha-card>`;
+  }
+}
+
+// A sheet over the page (12-04, after a reference app's drawers): details or an operation
+// open over the page instead of a jump to another page. Centred on a wide screen, from
+// the bottom on a phone. It sits on <body> (HA's theme variables are on <html>), so its
+// content gets hass from the card that opened it. Esc, the backdrop or X close it.
+class EnergyLibSheet extends HTMLElement {
+  static open({ title, icon, body, owner }) {
+    document.querySelectorAll("energylib-sheet").forEach((s) => s.close());
+    const sheet = document.createElement("energylib-sheet");
+    sheet.show(title, icon, body, owner);
+    document.body.append(sheet);
+    return sheet;
+  }
+
+  show(title, icon, body, owner) {
+    this.owner = owner;
+    this.body = body;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{position:fixed;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;font-family:var(--paper-font-body1_-_font-family,inherit)}
+      .back{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:fade .15s ease-out}
+      .panel{position:relative;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 64px);display:flex;flex-direction:column;
+        background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color);border-radius:20px;overflow:hidden;
+        box-shadow:0 12px 40px rgba(0,0,0,.45);animation:rise .18s ease-out}
+      .head{display:flex;align-items:center;gap:10px;padding:14px 12px 10px 20px;border-bottom:1px solid var(--divider-color)}
+      .head h2{flex:1;margin:0;font-size:18px;font-weight:500} .head ha-icon{color:var(--secondary-text-color)}
+      .x{width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--primary-text-color);cursor:pointer;display:flex;align-items:center;justify-content:center}
+      .x:hover{background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+      .content{overflow:auto;padding:4px 0 8px;--ha-card-background:transparent;--ha-card-border-width:0;--ha-card-border-color:transparent;--ha-card-box-shadow:none}
+      @media (max-width:600px){:host{align-items:flex-end}.panel{width:100vw;max-height:88vh;border-radius:20px 20px 0 0}}
+      @keyframes fade{from{opacity:0}} @keyframes rise{from{transform:translateY(16px);opacity:0}}
+    </style><div class="back" id="back"></div>
+    <div class="panel" role="dialog" aria-modal="true" aria-labelledby="t">
+      <div class="head">${icon ? `<ha-icon icon="${icon}"></ha-icon>` : ""}<h2 id="t"></h2>
+        <button class="x" id="x"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="content" id="content"></div></div>`;
+    root.getElementById("t").textContent = title || "";
+    root.getElementById("x").setAttribute("aria-label", "×");
+    root.getElementById("content").append(body);
+    root.getElementById("back").addEventListener("click", () => this.close());
+    root.getElementById("x").addEventListener("click", () => this.close());
+    this.onKey = (e) => { if (e.key === "Escape") this.close(); };
+    window.addEventListener("keydown", this.onKey);
+  }
+
+  set hass(hass) { if (this.body) this.body.hass = hass; }
+
+  close() {
+    window.removeEventListener("keydown", this.onKey);
+    this.remove();
+    if (this.owner?.sheet === this) this.owner.sheet = null;
+  }
+}
+
+// What a sheet opened from the house shows: the readings of one part (PV strings, the
+// battery's cells, the grid's phases), each with its value; a tap opens HA's own
+// history of that reading. Only the readings enabled in HA are listed.
+class EnergyLibDetailList extends HTMLElement {
+  setConfig(config) {
+    this.config = config;
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{display:block}
+      .row{display:flex;align-items:center;gap:14px;width:100%;padding:10px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .row:hover{background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
+      .row ha-icon{color:var(--secondary-text-color);--mdc-icon-size:22px}
+      .row .n{flex:1;font-size:14px;min-width:0} .row .v{font-size:14px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .row.main .v{font-size:18px}
+      .sub{padding:12px 20px 2px;font-size:12px;color:var(--secondary-text-color)}
+      .hint{padding:8px 20px 4px;font-size:12px;line-height:1.5;color:var(--secondary-text-color)}
+      .all{display:flex;align-items:center;gap:10px;margin:6px 12px 0;padding:10px 8px;border:0;border-top:1px solid var(--divider-color);background:none;
+        color:var(--primary-color);font:inherit;font-size:14px;cursor:pointer;width:calc(100% - 24px)}
+      .all span{flex:1;text-align:left}
+    </style><div id="list"></div><div class="hint" id="hint" hidden></div>
+    <button class="all" id="all"><ha-icon icon="mdi:devices"></ha-icon><span id="all-text"></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
+    root.getElementById("list").addEventListener("click", (e) => {
+      const row = e.composedPath().find((n) => n.dataset?.entity);
+      if (row) this.config.more?.(row.dataset.entity);
+    });
+    root.getElementById("all").addEventListener("click", () => this.config.device?.());
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const key = (this.config.groups || []).flatMap((g) => g.rows.map((r) => hass.states[r.entity])).concat(hass.locale?.language);
+    if (this._key && key.length === this._key.length && key.every((v, i) => v === this._key[i])) return;
+    this._key = key;
+    this.render();
+  }
+
+  render() {
+    const hass = this._hass, c = this.config, t = translate(hass, "dashboard");
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const value = (s) => {
+      if (UNKNOWN_STATES.includes(s.state)) return "--";
+      if (hass.formatEntityState) return hass.formatEntityState(s);
+      const unit = s.attributes?.unit_of_measurement;
+      return unit ? `${s.state} ${unit}` : s.state;
+    };
+    const label = (row, s) => {
+      const name = hass.entities?.[row.entity]?.name || s.attributes?.friendly_name || row.entity;
+      const device = c.device_name;
+      return device && name.startsWith(`${device} `) ? name.slice(device.length + 1) : name;
+    };
+    let missing = false;
+    const html = (c.groups || []).map((g, gi) => {
+      const rows = g.rows.filter((r) => hass.states[r.entity]);
+      if (rows.length < g.rows.length) missing = true;
+      if (!rows.length) return "";
+      return (g.title ? `<div class="sub">${esc(g.title)}</div>` : "") + rows.map((r, i) => {
+        const s = hass.states[r.entity];
+        return `<button class="row${gi === 0 && i === 0 ? " main" : ""}" data-entity="${esc(r.entity)}"><ha-icon icon="${esc(r.icon || s.attributes?.icon || "mdi:chart-line")}"></ha-icon>`
+          + `<span class="n">${esc(label(r, s))}</span><span class="v">${esc(value(s))}</span></button>`;
+      }).join("");
+    }).join("");
+    this.shadowRoot.getElementById("list").innerHTML = html;
+    const hint = this.shadowRoot.getElementById("hint");
+    hint.hidden = !(c.hint && missing);
+    hint.textContent = c.hint || "";
+    this.shadowRoot.getElementById("all-text").textContent = t.detailAll || "";
+    this.shadowRoot.getElementById("all").hidden = !c.device;
+  }
+}
+
+// Manual charge / discharge as one line in the control column (12-04): what runs now and
+// a button; the full operation (direction, power, duration, start and stop) opens in a
+// sheet, so the column stays short when nothing runs.
+class EnergyLibDispatchEntry extends HTMLElement {
+  setConfig(config) {
+    this.config = config;
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{display:block} ha-card{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px}
+      .ic{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;flex:none;
+        color:var(--c,#b28aff);background:color-mix(in srgb,var(--c,#b28aff) 18%,transparent)}
+      .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+      .txt b{font-size:15px;font-weight:500} .txt span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .txt span.run{color:var(--c);font-weight:600}
+      button{font:inherit;font-size:14px;padding:9px 16px;border-radius:10px;cursor:pointer;border:0;background:var(--primary-color);color:var(--text-primary-color,#fff);font-weight:500;white-space:nowrap}
+      button:disabled{opacity:.45;cursor:default}
+    </style><ha-card><div class="ic" id="ic"><ha-icon icon="mdi:battery-sync-outline"></ha-icon></div>
+      <div class="txt"><b id="title"></b><span id="line"></span></div><button id="open"></button></ha-card>`;
+    root.getElementById("open").addEventListener("click", () => this.openSheet());
+  }
+
+  openSheet() {
+    const t = translate(this._hass, "dispatch");
+    const body = document.createElement("energylib-dispatch");
+    body.setConfig({ ...this.config, embedded: true });
+    this.sheet = EnergyLibSheet.open({ title: t.title, icon: "mdi:battery-sync-outline", body, owner: this });
+    this.sheet.hass = this._hass;
+  }
+
+  connectedCallback() { if (!this.timer) this.timer = setInterval(() => { if (onScreen(this)) this.render(); }, 1000); }
+  disconnectedCallback() { clearInterval(this.timer); this.timer = null; }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this.sheet) this.sheet.hass = hass;
+    this.render();
+  }
+
+  render() {
+    if (!this._hass || !this.config) return;
+    const t = translate(this._hass, "dispatch"), d = translate(this._hass, "dashboard");
+    const state = this._hass.states[this.config.status_entity];
+    const status = state?.state;
+    const attrs = state?.attributes || {};
+    const running = ["charging", "discharging", "holding"].includes(status);
+    const $ = (id) => this.shadowRoot.getElementById(id);
+    $("title").textContent = t.title;
+    let line = t[status] || t.unknown;
+    const end = attrs.end_time ? Date.parse(attrs.end_time) : NaN;
+    if (running && Number.isFinite(end)) {
+      const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      line += ` · ${(d.dispatchLeft || "{time}").replace("{time}", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`)}`;
+    } else if (["idle", "stopped", "completed"].includes(status)) line = d.dispatchIdle || line;
+    $("line").textContent = line;
+    $("line").classList.toggle("run", running);
+    this.style.setProperty("--c", status === "discharging" ? "#ff9f43" : "#38d39f");
+    $("ic").style.setProperty("--c", running ? (status === "discharging" ? "#ff9f43" : "#38d39f") : "#b28aff");
+    $("open").textContent = running ? d.dispatchView : d.dispatchOpen;
+  }
+
+  getCardSize() { return 1; }
+  getGridOptions() { return { columns: 12 }; }
+}
+
+// Power cuts (12-04, after a reference app's backup event centre): each time the
+// inverter ran off grid in the days HA keeps (ten by default), when and how long, from
+// the running state's history. Says so when there was none.
+const OUTAGE_DAYS = 10;
+
+function outagePeriods(rows, until = Date.now()) {
+  const out = [];
+  let start = null;
+  for (const row of rows || []) {
+    const state = row.s ?? row.state;
+    const when = row.lu !== undefined ? row.lu * 1000 : Date.parse(row.last_changed || row.last_updated);
+    if (!Number.isFinite(when)) continue;
+    if (state === "off_grid" && start === null) start = when;
+    else if (state !== "off_grid" && start !== null && !UNKNOWN_STATES.includes(state)) { out.push({ start, end: when }); start = null; }
+  }
+  if (start !== null) out.push({ start, end: until, ongoing: true });
+  return out;
+}
+
+class EnergyLibOutageCard extends HTMLElement {
+  setConfig(config) {
+    this.config = config;
+    this.periods = null;
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{display:block} ha-card{padding:14px 16px 12px;container-type:inline-size}
+      .head{display:flex;align-items:center;gap:8px} .head h3{margin:0;font-size:16px;font-weight:600;flex:1}
+      .head small{font-size:12px;color:var(--secondary-text-color)}
+      .sum{display:flex;gap:22px;margin:12px 2px 4px}
+      .sum div{display:flex;flex-direction:column} .sum b{font-size:22px;font-weight:600;line-height:1.1} .sum b small{font-size:12px;font-weight:400;margin-left:2px}
+      .sum span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap} .sum b{white-space:nowrap}
+      /* A phone: the three figures still on one line. */
+      @container (max-width:380px){.sum{gap:14px}.sum b{font-size:17px}}
+      .none{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--secondary-text-color)}
+      .none ha-icon{color:#38d39f}
+      .row{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--divider-color);font-size:13px}
+      .row:first-of-type{margin-top:8px}
+      .row ha-icon{--mdc-icon-size:18px;color:#ff9f43} .row .when{flex:1;font-variant-numeric:tabular-nums} .row b{font-weight:600}
+      .row .on{font-size:11px;padding:1px 7px;border-radius:9px;color:#ff9f43;background:color-mix(in srgb,#ff9f43 18%,transparent)}
+    </style><ha-card><div class="head"><ha-icon icon="mdi:transmission-tower-off"></ha-icon><h3 id="title"></h3><small id="range"></small></div>
+      <div id="body"></div></ha-card>`;
+  }
+
+  connectedCallback() {
+    this.timer = setInterval(() => this.fetch(), 10 * 60 * 1000);
+    requestAnimationFrame(() => this.fetch());
+  }
+  disconnectedCallback() { clearInterval(this.timer); }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    const state = hass.states[this.config.entity];
+    // A change of the running state (going off grid or back) is fetched at once.
+    if (first || (state !== this.seen && this.seen !== undefined)) this.fetch();
+    this.seen = state;
+    this.render();
+  }
+
+  async fetch() {
+    const hass = this._hass;
+    if (!hass?.callWS || this.loading) return;
+    this.loading = true;
+    const start = new Date(Date.now() - OUTAGE_DAYS * 86400000);
+    try {
+      const r = await hass.callWS({ type: "history/history_during_period", start_time: start.toISOString(), entity_ids: [this.config.entity],
+        minimal_response: true, no_attributes: true, significant_changes_only: false });
+      this.periods = outagePeriods(r?.[this.config.entity]);
+    } catch (e) { /* HA still starting: the next update tries again */ } finally { this.loading = false; }
+    this.render();
+  }
+
+  render() {
+    if (!this._hass) return;
+    const t = translate(this._hass, "dashboard"), $ = (id) => this.shadowRoot.getElementById(id);
+    const lang = this._hass.locale?.language || this._hass.language || undefined;
+    $("title").textContent = t.outageTitle || "";
+    $("range").textContent = (t.outageRange || "").replace("{days}", OUTAGE_DAYS);
+    const list = this.periods;
+    if (!list) { $("body").innerHTML = ""; return; }
+    const dur = (ms) => {
+      const m = Math.max(1, Math.round(ms / 60000));
+      return m < 60 ? (t.outageMin || "{m} min").replace("{m}", m)
+        : (t.outageHour || "{h} h {m} min").replace("{h}", Math.floor(m / 60)).replace("{m}", m % 60);
+    };
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    if (!list.length) {
+      $("body").innerHTML = `<div class="none"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${esc(t.outageNone)}</div>`;
+      return;
+    }
+    const total = list.reduce((s, p) => s + p.end - p.start, 0);
+    const longest = Math.max(...list.map((p) => p.end - p.start));
+    const when = (ms) => {
+      try { return new Date(ms).toLocaleString(lang, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return new Date(ms).toLocaleString(); }
+    };
+    const item = (label, value) => `<div><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
+    $("body").innerHTML = `<div class="sum">${item(t.outageCount, (t.outageTimes || "{n}").replace("{n}", list.length))}${item(t.outageTotal, dur(total))}${item(t.outageLongest, dur(longest))}</div>`
+      + list.slice(-5).reverse().map((p) => `<div class="row"><ha-icon icon="mdi:flash-off"></ha-icon><span class="when">${esc(when(p.start))}</span>`
+        + (p.ongoing ? `<span class="on">${esc(t.outageNow)}</span>` : "") + `<b>${esc(dur(p.end - p.start))}</b></div>`).join("");
+  }
+
+  getCardSize() { return 3; }
   getGridOptions() { return { columns: 12 }; }
 }
 
@@ -1903,7 +3060,7 @@ class EnergyLibAlarmCard extends HTMLElement {
     const status = !state || !attrs.valid_sources || (state.state === "unavailable" && attrs.complete)
       ? labels.offline : !complete ? labels.partial : attrs.unknown_count ? labels.unrecognized
       : active.length ? labels.abnormal : labels.normal;
-    add(body, "h3", labels.title).style.marginTop = "0";
+    if (!this.config.embedded) add(body, "h3", labels.title).style.marginTop = "0";
     // Active alarms as counts ("Warning 1 · Notice 4") instead of a second heading.
     const count = (sev) => active.filter((a) => a.severity === sev).length;
     const counts = ["fault", "warning", "info", "unknown"].filter((sev) => count(sev)).map((sev) => `${labels[sev]} ${count(sev)}`);
@@ -1938,7 +3095,9 @@ class EnergyLibAlarmCard extends HTMLElement {
     }
     const details = document.createElement("details");
     details.dataset.key = "history";
-    details.open = opened.has("history");
+    // In the alarm-records sheet the history is what was asked for: open from the start.
+    details.open = opened.has("history") || (this.config.embedded && !this._shownOnce);
+    this._shownOnce = true;
     add(details, "summary", `${labels.history} · ${(attrs.history || []).length}`);
     const records = document.createElement("div");
     records.style.cssText = "max-height:400px;overflow:auto";
@@ -2369,8 +3528,9 @@ class EnergyLibTouCard extends HTMLElement {
         <select data-outside ${locked ? "disabled" : ""}>${TOU_OUTSIDE.map((m) => `<option value="${m}" ${m === plan.outside_mode ? "selected" : ""}>${esc(this.modeWord(m))}</option>`).join("")}</select></label>` : "";
     const note = offline ? "" : remote ? t.touRemote : "";
     // While the plan is not in use (another EMS mode) only the title line shows; a
-    // tap opens it. Never folded with unsaved edits.
-    const foldable = sensor?.state === "inactive";
+    // tap opens it. Never folded with unsaved edits, nor on the phone's control page
+    // ("unfolded", 12-04, user: the page has the room).
+    const foldable = sensor?.state === "inactive" && !this.config.unfolded;
     const folded = foldable && !this.open && !this.draft && !this.form;
     const summary = plan.periods.length ? ` · ${plan.periods.length}` : "";
     this.root.innerHTML = `<style>
@@ -2448,7 +3608,7 @@ class EnergyLibTabsCard extends HTMLElement {
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     root.innerHTML = `<style>
-      :host{display:block;max-width:760px;margin:0 auto}
+      :host{display:block;width:100%;max-width:760px;margin:0 auto}
       /* Bottom navigation like a phone app (user decision 2026-11-23): the top of the
          screen goes to the house. Fixed to the screen bottom, across this card's width
          (set from script, so HA's sidebar on a tablet stays clear). */
@@ -2460,14 +3620,18 @@ class EnergyLibTabsCard extends HTMLElement {
         font:inherit;font-size:12px;font-weight:500;color:var(--secondary-text-color);background:none}
       .tab ha-icon{--mdc-icon-size:22px}
       .tab[aria-selected="true"]{color:var(--primary-color)}
+      .tab .ico{position:relative;display:inline-flex}
+      .tab .dot{position:absolute;top:-1px;right:-4px;width:8px;height:8px;border-radius:50%;
+        background:var(--error-color,#db4437);box-shadow:0 0 0 2px var(--card-background-color,#1c1c1c)}
+      .tab .dot[hidden]{display:none}
       .page{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;
         padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
       .bar[hidden]{display:none}
-      .cell{grid-column:span 12;min-width:0}
+      .cell{grid-column:span 12;min-width:0} .cell[hidden]{display:none}
       .cell.half{grid-column:span 6}
     </style>
     <div class="bar" role="tablist">${(config.tabs || []).map((tab, i) => `<button class="tab" role="tab" data-i="${i}"
-      aria-selected="${i === this.index}"><ha-icon icon="${esc(tab.icon)}"></ha-icon>${esc(tab.title)}</button>`).join("")}</div>
+      aria-selected="${i === this.index}"><span class="ico"><ha-icon icon="${esc(tab.icon)}"></ha-icon><span class="dot" hidden></span></span>${esc(tab.title)}</button>`).join("")}</div>
     <div class="page" id="page" role="tabpanel"></div>`;
     root.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => this.show(Number(b.dataset.i))));
     // A single page needs no navigation.
@@ -2514,7 +3678,7 @@ class EnergyLibTabsCard extends HTMLElement {
       const cell = document.createElement("div");
       cell.className = Number(card.grid_options?.columns) === 6 ? "cell half" : "cell";
       cell.append(make(card));
-      return { cell };
+      return { cell, card };
     }));
     this.show(this.index);
   }
@@ -2524,10 +3688,33 @@ class EnergyLibTabsCard extends HTMLElement {
     if (!this.started) {
       this.started = true;
       this.build();
+      this.dots();
       return;
     }
     // Only the page on screen gets updates; the others catch up when shown.
-    for (const { cell } of this.pages?.[this.index] || []) cell.firstElementChild.hass = hass;
+    for (const p of this.pages?.[this.index] || []) this.update(p);
+    this.dots();
+  }
+
+  // One "state" condition, as HA's sections apply them on the web.
+  holds(c) {
+    if (c.condition !== "state") return true;
+    const v = this._hass?.states[c.entity]?.state;
+    return c.state !== undefined ? [].concat(c.state).includes(v) : ![].concat(c.state_not).includes(v);
+  }
+
+  // A page whose button has a dot (a current alarm on the maintenance page) shows it while
+  // its condition holds.
+  dots() {
+    (this.config.tabs || []).forEach((tab, i) => {
+      const dot = this.shadowRoot?.querySelector(`.tab[data-i="${i}"] .dot`);
+      if (dot) dot.hidden = !(tab.dot && this._hass?.states[tab.dot.entity] && this.holds(tab.dot));
+    });
+  }
+
+  update({ cell, card }) {
+    cell.firstElementChild.hass = this._hass;
+    cell.hidden = !(card.visibility || []).every((c) => this.holds(c));
   }
 
   show(index) {
@@ -2536,7 +3723,7 @@ class EnergyLibTabsCard extends HTMLElement {
     this.shadowRoot.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(Number(b.dataset.i) === index)));
     if (!this.pages) return;
     const page = this.pages[index] || [];
-    for (const { cell } of page) cell.firstElementChild.hass = this._hass;
+    for (const p of page) this.update(p);
     this.shadowRoot.getElementById("page").replaceChildren(...page.map((p) => p.cell));
     window.scrollTo?.({ top: 0 });
   }
@@ -2556,22 +3743,46 @@ class EnergyLibLinksCard extends HTMLElement {
       a{display:flex;align-items:center;gap:12px;padding:10px 16px;color:var(--primary-text-color);text-decoration:none;font-size:14px}
       a:hover{background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
       a ha-icon{color:var(--secondary-text-color)} a span{flex:1} a .go{--mdc-icon-size:18px}
-    </style><ha-card>${(config.links || []).map((l) => `<a href="${esc(l.path)}"><ha-icon icon="${esc(l.icon)}"></ha-icon>`
-      + `<span>${esc(l.name)}</span><ha-icon class="go" icon="mdi:chevron-right"></ha-icon></a>`).join("")}</ha-card>`;
+      a small{color:var(--secondary-text-color);font-size:13px} a[hidden]{display:none}
+    </style><ha-card>${(config.links || []).map((l, i) => `<a href="${esc(l.path || "#")}" data-i="${i}"><ha-icon icon="${esc(l.icon)}"></ha-icon>`
+      + `<span>${esc(l.name)}</span><small id="detail-${i}"></small><ha-icon class="go" icon="mdi:chevron-right"></ha-icon></a>`).join("")}</ha-card>`;
     root.querySelectorAll?.("a").forEach((a) => a.addEventListener("click", (e) => {
       e.preventDefault();
+      const row = config.links[Number(a.dataset.i)];
+      if (row?.sheet) { this.openSheet(row); return; }
       // HA's own in-app navigation.
       history.pushState(null, "", a.getAttribute("href"));
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }));
   }
-  set hass(hass) { this._hass = hass; }
+  // A row with "sheet" opens its card over the page (12-04): the alarm records.
+  openSheet(row) {
+    const body = document.createElement("energylib-alarms");
+    body.setConfig({ entity: row.entity, embedded: true });
+    this.sheet = EnergyLibSheet.open({ title: row.name, icon: row.icon, body, owner: this });
+    this.sheet.hass = this._hass;
+  }
+  set hass(hass) {
+    this._hass = hass;
+    if (this.sheet) this.sheet.hass = hass;
+    const t = translate(hass, "dashboard");
+    (this.config?.links || []).forEach((row, i) => {
+      if (row.sheet !== "alarms") return;
+      const rowEl = this.shadowRoot.querySelector?.(`a[data-i="${i}"]`);
+      if (rowEl && row.only_normal) rowEl.hidden = hass.states[row.entity]?.state !== "normal";
+      const n = (hass.states[row.entity]?.attributes?.history || []).length;
+      const el = this.shadowRoot.getElementById?.(`detail-${i}`);
+      if (el) el.textContent = (t.recordCount || "{n}").replace("{n}", n);
+    });
+  }
   getCardSize() { return (this.config?.links || []).length; }
   getGridOptions() { return { columns: 12 }; }
 }
 
 // One everyday operation card. Native entities remain available for automation;
 // users do not need to assemble them or visit the entity registry.
+const DISPATCH_PRESETS = [30, 60, 90, 120];
+
 class EnergyLibDispatchCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
@@ -2600,6 +3811,10 @@ class EnergyLibDispatchCard extends HTMLElement {
         #access::before{content:"";width:24px;height:24px;border-radius:50%;background:var(--disabled-color,#888)}
         #access[aria-checked="true"]{background:color-mix(in srgb,var(--primary-color) 18%,var(--secondary-background-color));border-color:var(--primary-color)}
         #access[aria-checked="true"]::before{background:var(--primary-color)}
+        .presets{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+        .presets button{min-height:32px;padding:4px 10px;font-size:13px;border-radius:16px}
+        :host(.embedded) ha-card{background:none;border:0;box-shadow:none;padding:8px 20px 20px}
+        :host(.embedded) h3{display:none}
         [hidden]{display:none!important}
       </style>
       <ha-card>
@@ -2613,7 +3828,8 @@ class EnergyLibDispatchCard extends HTMLElement {
         </div>
         <div class="fields">
           <label><span id="power-label"></span><div class="input"><input id="power" type="number" min="0" step="0.1" inputmode="decimal" required><span class="unit">kW</span></div></label>
-          <label><span id="duration-label"></span><div class="input"><input id="duration" type="number" min="1" max="1440" step="1" inputmode="numeric" required><span class="unit" id="minutes"></span></div></label>
+          <label><span id="duration-label"></span><div class="input"><input id="duration" type="number" min="1" max="1440" step="1" inputmode="numeric" required><span class="unit" id="minutes"></span></div>
+            <div class="presets" id="presets">${DISPATCH_PRESETS.map((m) => `<button type="button" id="preset-${m}" aria-pressed="false"></button>`).join("")}</div></label>
         </div>
         <div class="result" aria-live="polite"><strong id="status"></strong><div id="remaining"></div><div id="target"></div><div id="actual"></div><small id="end"></small></div>
         <p id="note"></p><p id="warning" role="status"></p><button id="leave-tou" type="button" hidden></button><p id="error" role="alert" hidden></p>
@@ -2624,6 +3840,11 @@ class EnergyLibDispatchCard extends HTMLElement {
     this.el = (id) => this.root.getElementById(id);
     ["charge", "discharge"].forEach((direction) => {
       this.el(direction).onclick = () => { this.direction = direction; this.render(); };
+    });
+    this.classList?.toggle("embedded", Boolean(config.embedded));
+    // Common durations in one tap (12-04); any other is typed in minutes.
+    DISPATCH_PRESETS.forEach((m) => {
+      this.el(`preset-${m}`).onclick = () => { this.el("duration").value = String(m); this.el("duration").oninput(); };
     });
     ["power", "duration"].forEach((id) => {
       this.el(id).oninput = () => {
@@ -2756,6 +3977,11 @@ class EnergyLibDispatchCard extends HTMLElement {
     this.el("charge").setAttribute("aria-pressed", String(this.direction === "charge"));
     this.el("discharge").setAttribute("aria-pressed", String(this.direction === "discharge"));
     text("power-label", t.power); text("duration-label", t.duration); text("minutes", t.minutes);
+    DISPATCH_PRESETS.forEach((m) => {
+      const b = this.el(`preset-${m}`);
+      b.textContent = `${m} ${t.minutes}`;
+      b.setAttribute("aria-pressed", String(Number(this.el("duration").value) === m));
+    });
     this.el("power").setAttribute("aria-label", `${t.power} kW`); this.el("duration").setAttribute("aria-label", `${t.duration} ${t.minutes}`);
     text("status", t[status] || t.unknown);
     text("note", running ? t.runningNote : t.note);

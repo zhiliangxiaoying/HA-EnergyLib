@@ -237,6 +237,10 @@ class SinexcelProfile:
     work_mode_codes = WORK_MODE_CODES
     # FC02 codes meaning a link is missing: "grid disconnected", "battery 1 disconnected".
     link_alarms = {"grid": frozenset({"110C"}), "battery": frozenset({"1058"})}
+    # Grid voltage abnormal, grid frequency abnormal, islanding protection, grid
+    # disconnected: problems of the grid, not of the inverter. Phase sequence and
+    # missing phase (104A, 104B) are wiring, for the installer, so not listed.
+    grid_side_alarms = frozenset({"1048", "1049", "1057", "110C"})
 
     def __init__(self):
         self.capabilities = set()
