@@ -1833,6 +1833,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .date ha-icon{--mdc-icon-size:18px}
       .date span{font-size:13px;min-width:64px;text-align:center;white-space:nowrap}
       .sum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:0 0 4px;min-height:44px}
+      .fnote{font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px}
       .item{display:flex;flex-direction:column}
       .item b{font-size:20px;font-weight:600;line-height:1.1} .item b small{font-size:12px;font-weight:400;margin-left:2px}
       .item span{font-size:12px;color:var(--secondary-text-color)}
@@ -1868,6 +1869,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
           <button id="next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div>
       <div class="sum" id="sum"></div>
       <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg>
+      <div class="fnote" id="fnote" hidden></div>
       <div class="segs" id="segs" hidden></div></ha-card>`;
     root.querySelectorAll(".tile").forEach((b) => b.addEventListener("click", () => this.toggle(b.dataset.key)));
     root.getElementById("prev").addEventListener("click", () => this.go(-1));
@@ -2150,6 +2152,12 @@ class EnergyLibDayCurveCard extends HTMLElement {
     } else {
       titleEl.textContent = baseTitle;
     }
+    // The forecast service stops today's forecast while the inverter reads all zero (standby):
+    // say so, or the curve just looks broken (12-07).
+    const fnote = root.getElementById("fnote");
+    const paused = this.offset === 0 && Boolean(this.config.forecast && this.forecast?.today_paused && t.dayForecastPaused);
+    fnote.hidden = !paused;
+    fnote.textContent = paused ? t.dayForecastPaused : "";
     const lang = this._hass?.locale?.language || this._hass?.language || undefined;
     let dayText;
     try { dayText = start.toLocaleDateString(lang, { month: "short", day: "numeric" }); } catch (e) { dayText = start.toDateString(); }

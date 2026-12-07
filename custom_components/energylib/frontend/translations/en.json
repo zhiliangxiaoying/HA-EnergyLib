@@ -210,7 +210,8 @@
     "dayEstTotal": "Expected all day",
     "dayEstFull": "Full by",
     "segTitleTomorrow": "Tomorrow, expected",
-    "segNoteForecast": "Estimated from the weather forecast and past use; for reference only."
+    "segNoteForecast": "Estimated from the weather forecast and past use; for reference only.",
+    "dayForecastPaused": "The inverter is on standby, so there is no forecast for the rest of today."
   },
   "sankey": {
     "title": "Live power distribution",

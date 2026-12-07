@@ -210,7 +210,8 @@
     "dayEstTotal": "预计全天",
     "dayEstFull": "预计充满",
     "segTitleTomorrow": "明天预计时段",
-    "segNoteForecast": "基于天气预报与历史用电规律预测，仅供参考。"
+    "segNoteForecast": "基于天气预报与历史用电规律预测，仅供参考。",
+    "dayForecastPaused": "逆变器待机中，今天暂不预测。"
   },
   "sankey": {
     "title": "实时功率分配 · 桑基图",
