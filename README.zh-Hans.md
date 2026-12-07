@@ -4,9 +4,11 @@
 通过通讯棒提供 **Modbus TCP**。集成读取功率、电量和电池数据，供能源面板使用，
 并提供控制功能（工作模式、SOC 限制、出口限制、远程充放电、定时充放电），新添加的设备默认开放控制。
 
-![Home Assistant 里的 EnergyLIB 页面：实时能流、累计电量和运行控制](docs/images/readme/overview-zh-Hans.webp)
+| 实时能流 | 运行模式与电池电量区间 |
+| --- | --- |
+| ![实时能流：光伏、家庭负载、电网和正在充电的电池](docs/images/readme/flow-zh-Hans.webp) | ![运行模式选择和电池电量区间（放电截止、备电 SOC）](docs/images/readme/control-zh-Hans.webp) |
 
-*EnergyLIB 页面，数据来自一台未接电池的实机。*
+*EnergyLIB 页面，数据来自一台带电池和充电桩的模拟逆变器。*
 
 [English](README.md)
 

@@ -6,11 +6,11 @@ Local Home Assistant integration for **EnergyLIB hybrid inverters** that speak t
 offers controls (work mode, SOC limits, export limit, remote charge/discharge and a
 time-of-use schedule), allowed by default for newly added devices.
 
-| Live energy flow | Last 24 hours |
+| Live energy flow | Battery range and health check |
 | --- | --- |
-| ![Live energy flow and today's grid energy](docs/images/readme/flow-en.webp) | ![Power over the last 24 hours](docs/images/readme/power-en.webp) |
+| ![Live energy flow: solar, home, grid and a charging battery](docs/images/readme/flow-en.webp) | ![Battery range with discharge cut-off and backup SOC, and the health check](docs/images/readme/control-en.webp) |
 
-*From the EnergyLIB page, on a physical inverter without a battery connected.*
+*From the EnergyLIB page, with a simulated inverter that has a battery and an EV charger.*
 
 [中文说明](README.zh-Hans.md)
 
