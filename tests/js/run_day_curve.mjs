@@ -154,7 +154,11 @@ assert.equal(batCard.classList.contains("nobattery"), true, "returning to discon
 // Today & Tomorrow forecast: dashed continuation today + '>' unlocks Tomorrow (offset = +1).
 const fcConfig = {
   ...batConfig,
-  forecast: true,
+  forecast_ws: "mock/energy_forecast",
+  soc_entity: "sensor.soc",
+  mode_entity: "sensor.mode",
+  backup_soc_entity: "number.backup_soc",
+  min_soc_entity: "number.min_soc",
   segments: { solar: "sensor.solar", load: "sensor.load", battery: "sensor.bat", grid: "sensor.grid" },
   text: {
     ...batConfig.text,
@@ -166,16 +170,43 @@ const fcConfig = {
     segKind: { pv_export: "光伏供家，余电上网", pv: "光伏供家", grid: "电网供家", idle: "待机" },
     segLine: { pv_export: "光伏约 {pv}，上网约 {exported}", pv: "光伏约 {pv}，家里用电约 {load}", grid: "", idle: "" },
     segSun: { strong: "光伏充足", weak: "光伏不足", night: "无光伏" },
+    segReason: { bat_full: "电池已满", bat_low: "接近备电下限", mode_backup: "备电模式保留", mode_tou: "分时计划时段", mode_remote: "远程调度" },
+    socLine: "SOC",
+    recapPast: "自给率 {selfUse}% · 电网购电 {imp} kWh · 上网 {exp} kWh",
+    recapToday: "今日自用 {selfUse}% · 预计全天发电 {estSolar} kWh · 用电 {estLoad} kWh",
+    recapTodayEst: "预计全天：发电 {estSolar} kWh · 用电 {estLoad} kWh",
+    recapTodayFull: " · 约 {full} 充满",
+    recapTomorrow: "明日预计光伏 {solar} kWh · 用电 {load} kWh",
+    recapTomorrowSurplus: " · 光伏充足，余电可充入电池",
+    recapTomorrowGrid: " · 光伏偏少，预计需电网补充约 {imp} kWh",
+    weatherConds: { partlycloudy: "多云" },
   },
 };
 const fcPoints = (fn) => Array.from({ length: 96 }, (_, i) => [i * 900000 + 450000, fn(i)]);
 const fcHass = {
   ...hass,
+  states: {
+    ...hass.states,
+    "sensor.bat": { state: "0", attributes: { unit_of_measurement: "W" } },
+    "sensor.soc": { state: "82", attributes: { unit_of_measurement: "%" } },
+    "sensor.mode": { state: "self_consumption", attributes: {} },
+    "number.backup_soc": { state: "20", attributes: {} },
+    "number.min_soc": { state: "10", attributes: {} },
+  },
   async callWS(msg) {
-    if (msg.type === "energylib_home/energy_forecast") {
+    if (msg.type === "history/history_during_period") {
+      return Object.fromEntries(msg.entity_ids.map((id) => [
+        id,
+        id === "sensor.soc"
+          ? [{ s: "60", lu: now - 3600 }, { s: "82", lu: now - 60 }]
+          : [{ s: "800", lu: now - 3600 }, { s: "1200", lu: now - 60 }],
+      ]));
+    }
+    if (msg.type === "mock/energy_forecast") {
       return {
         available: true,
         source: "open_meteo",
+        weather: "partlycloudy",
         has_battery: true,
         now_ms: 12 * 3600 * 1000,
         days: {
@@ -188,6 +219,7 @@ const fcHass = {
               load: fcPoints(() => 0.4),
               battery: fcPoints(() => 0),
               grid: fcPoints((i) => (i >= 48 && i < 68 ? -1.8 : 0.4)),
+              soc: fcPoints((i) => (i >= 48 && i < 68 ? 98 : 80)),
             },
           },
           "1": {
@@ -199,6 +231,7 @@ const fcHass = {
               load: fcPoints(() => 0.4),
               battery: fcPoints(() => 0),
               grid: fcPoints((i) => (i >= 32 && i < 64 ? -2.1 : 0.4)),
+              soc: fcPoints((i) => (i >= 32 && i < 64 ? 99 : 20)),
             },
           },
         },
@@ -211,15 +244,51 @@ store.set("energylib.curveTab", "solar");
 const fcCard = new Card(); fcCard.setConfig(fcConfig); fcCard.hass = fcHass; await settle();
 assert.equal(fcCard.shadowRoot.getElementById("next").disabled, false, "next button enabled when tomorrow forecast exists");
 assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /预计全天/);
-fcCard.go(1); await settle();
+assert.equal(fcCard.shadowRoot.getElementById("recap").hidden, false, "today shows one-line recap");
+assert.match(fcCard.shadowRoot.getElementById("recap").textContent, /11\.4 kWh.*14:15/);
+assert.equal(fcCard.shadowRoot.getElementById("soc-btn").hidden, false, "SOC toggle shown when battery present");
+assert.match(fcCard.shadowRoot.getElementById("soc-lbl").textContent, /82%/);
+assert.ok(lines(fcCard).includes("#26a69a"), "today renders SOC overlay line");
+fcCard.toggleSoc();
+assert.ok(!lines(fcCard).includes("#26a69a"), "toggling SOC hides SOC overlay line");
+fcCard.toggleSoc();
+assert.ok(lines(fcCard).includes("#26a69a"), "toggling SOC again restores SOC overlay line");
+fcCard.go(-1); await settle();
+assert.match(fcCard.shadowRoot.getElementById("recap").textContent, /自给率 50% · 电网购电 1\.0 kWh/);
+fcCard.go(2); await settle();
 assert.equal(fcCard.offset, 1);
 assert.equal(fcCard.shadowRoot.getElementById("day").textContent, "明天");
-assert.match(fcCard.shadowRoot.getElementById("title").innerHTML, /趋势预测/);
+assert.match(fcCard.shadowRoot.getElementById("title").innerHTML, /趋势预测 · 多云/);
+assert.match(fcCard.shadowRoot.getElementById("recap").textContent, /明日预计光伏 13\.6 kWh · 用电 4\.8 kWh.*0\.8 kWh/);
 assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /13\.6/);
 assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /明天预计时段/);
+assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /电池已满/);
+assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /接近备电下限/);
 const dashed = fcCard.shadowRoot.getElementById("svg").children
   .flatMap((n) => (n.tagName === "g" ? n.children : [n]))
   .filter((n) => n.tagName === "path" && n.attrs["stroke-dasharray"] === "4 3");
 assert.ok(dashed.length >= 1, "tomorrow renders dashed forecast path");
+
+// External forecast hook injection: standalone config (no forecast_ws) picks up global hook automatically.
+globalThis.ENERGYLIB_FORECAST_HOOK = {
+  ws: "mock/energy_forecast",
+  text: () => ({
+    dayTomorrow: "明天",
+    dayForecastShort: "预计",
+    dayForecastBadge: "趋势预测",
+    dayEstTotal: "预计全天",
+    segTitleTomorrow: "明天预计时段",
+    recapTomorrow: "明日预计光伏 {solar} kWh · 用电 {load} kWh",
+    weatherConds: { partlycloudy: "多云" },
+  }),
+};
+const hookCard = new Card();
+hookCard.setConfig({ ...batConfig, segments: fcConfig.segments, text: { ...batConfig.text, segKind: fcConfig.text.segKind, segLine: fcConfig.text.segLine, segSun: fcConfig.text.segSun } });
+hookCard.hass = fcHass;
+await settle();
+assert.equal(hookCard.hasTomorrow(), true, "external hook unlocks tomorrow forecast without coupling");
+hookCard.go(1); await settle();
+assert.match(hookCard.shadowRoot.getElementById("title").innerHTML, /趋势预测 · 多云/);
+delete globalThis.ENERGYLIB_FORECAST_HOOK;
 
 console.log(JSON.stringify({ result: "passed" }));

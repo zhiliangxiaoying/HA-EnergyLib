@@ -451,16 +451,20 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   ].filter((tab) => tab.power);
   const curve = curveTabs.length > 0 && {
     type: "custom:energylib-day-curve", alarm_entity: s("alarm_status"), tabs: curveTabs,
+    ...(s("battery_total_soc") ? { soc_entity: s("battery_total_soc") } : {}),
+    ...(s("work_mode") ? { mode_entity: s("work_mode") } : {}),
+    ...(ent["number.backup_soc"] ? { backup_soc_entity: ent["number.backup_soc"] } : {}),
+    ...(ent["number.min_soc"] ? { min_soc_entity: ent["number.min_soc"] } : {}),
     // The day's periods need the PV, home and grid readings; always pass battery when the
     // sensor exists so past days with a battery still show its curve and periods even if unplugged today.
     segments: has(power[0], power[1], power[3])
       ? { solar: power[0], load: power[1], battery: power[2], grid: power[3] } : undefined,
     text: {
       segTitle: t.segTitle, segTitleToday: t.segTitleToday, segNow: t.segNow, segNote: t.segNote,
-      segKind: t.segKind, segLine: t.segLine, segSun: t.segSun, segMore: t.segMore, segLess: t.segLess,
+      segKind: t.segKind, segLine: t.segLine, segSun: t.segSun, segReason: t.segReason, segMore: t.segMore, segLess: t.segLess,
       dayNet: t.dayNet, dayAria: t.dayAria, dayToday: t.dayToday, dayPrefix: t.dayPrefix, dayYesterday: t.dayYesterday, dayNoData: t.dayNoData,
       importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging,
-      selfUse: t.selfUse,
+      selfUse: t.selfUse, socLine: t.socLine, recapPast: t.recapPast,
     },
   };
   // One set of pages for the phone and the web (user decision 2026-11-23): the web
@@ -1627,6 +1631,8 @@ class EnergyLibTodayCard extends HTMLElement {
 // keep the integration's signs: import and discharge above zero, export and charge
 // below. Power comes from HA's recorded history; energy from long-term statistics.
 const CURVE_KEY = "energylib.curveTab";
+const CURVE_SOC_KEY = "energylib.curveSoc";
+const CURVE_SOC_COLOR = "#26a69a";
 const CURVE_COLORS = { grid: ["#5299ff", "#38d39f"], solar: ["#f7b731", "#f7b731"], load: ["#38d39f", "#38d39f"], battery: ["#b28aff", "#ff9f43"] };
 const CURVE_W = 360;
 const CURVE_H = 150;
@@ -1641,9 +1647,9 @@ function midnight(now = new Date()) {
   return d;
 }
 
-// History rows to 5-minute averages in kW: [{t: ms since midnight, v: kW}].
-function curvePoints(rows, start, unit) {
-  const scale = ({ W: 0.001, kW: 1, MW: 1000 }[unit] ?? 0.001);
+// History rows to 5-minute averages in kW (or raw unit when raw=true): [{t: ms since midnight, v}].
+function curvePoints(rows, start, unit, raw = false) {
+  const scale = raw ? 1 : ({ W: 0.001, kW: 1, MW: 1000 }[unit] ?? 0.001);
   const buckets = new Map();
   for (const row of rows || []) {
     const value = Number(row.s ?? row.state);
@@ -1701,15 +1707,15 @@ function segKind({ solar, battery, grid }) {
   return grid > SEG_TH ? "grid" : "idle";
 }
 
-// series: {solar, load, battery, grid} -> 5-minute points ({t, v kW}) of one day;
+// series: {solar, load, battery, grid, soc?} -> 5-minute points ({t, v}) of one day;
 // until: ms since midnight to stop at (now for today). Returns
-// [{kind, start, end (ms since midnight), pv, load, charge, discharge, imported, exported (kWh), sun}].
+// [{kind, start, end (ms since midnight), pv, load, charge, discharge, imported, exported (kWh), sun, socEnd}].
 function daySegments(series, until = 24 * 3600 * 1000) {
   const slots = Math.max(0, Math.min(96, Math.ceil(until / SEG_SLOT_MS)));
   const names = ["solar", "load", "battery", "grid"];
   // Each reading per 15 minutes: the mean of its points there, else the last value held.
   const means = {};
-  for (const name of names) {
+  for (const name of [...names, ...(series.soc ? ["soc"] : [])]) {
     const points = series[name] || [];
     const out = new Array(slots).fill(null);
     let held = null, i = 0;
@@ -1728,6 +1734,7 @@ function daySegments(series, until = 24 * 3600 * 1000) {
     const v = Object.fromEntries(names.map((n) => [n, means[n][slot]]));
     if (names.some((n) => v[n] === null)) { kinds.push(null); continue; }
     v.solar = Math.max(v.solar, 0);
+    if (means.soc) v.soc = means.soc[slot];
     kinds.push({ kind: segKind(v), ...v });
   }
   let runs = [];
@@ -1778,6 +1785,7 @@ function daySegments(series, until = 24 * 3600 * 1000) {
       pv, load,
       charge: total(r.slots, (v) => -v.battery), discharge: total(r.slots, (v) => v.battery),
       imported: total(r.slots, (v) => v.grid), exported: total(r.slots, (v) => -v.grid),
+      socEnd: r.slots[r.slots.length - 1]?.soc ?? null,
       // The sun in this period: none, less than the home used, or enough.
       sun: pv / n / h < SEG_TH ? "night" : pv >= load ? "strong" : "weak",
     };
@@ -1791,9 +1799,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
     // Several readings at once (12-04, user): a tap adds or removes one, one always stays.
     // Kept per browser as "solar,load" (an older single key reads the same way).
     let saved = "";
-    try { saved = localStorage.getItem(CURVE_KEY) || ""; } catch (e) { /* no storage */ }
+    let socSaved = "";
+    try {
+      saved = localStorage.getItem(CURVE_KEY) || "";
+      socSaved = localStorage.getItem(CURVE_SOC_KEY) || "";
+    } catch (e) { /* no storage */ }
     const picked = saved.split(",").filter((key) => this.tabs.some((tab) => tab.key === key));
     this.keys = picked.length ? picked : [this.tabs[0]?.key].filter(Boolean);
+    this.socOn = socSaved !== "0";
     this.seen = {};
     // 0 = today, -1 = yesterday, ... (HA keeps about ten days of history by default).
     this.offset = 0;
@@ -1805,6 +1818,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{display:block}
+      [hidden]{display:none!important}
       ha-card{padding:12px 14px 10px}
       /* Two wide tiles a row, as in the reference app (user 11-23): the icon, then the name over
          one line of small text, "今日 2.0 kWh · 卖电". An odd last tile keeps its half width (user 11-23). A tap
@@ -1823,16 +1837,26 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .tile > div > b em{font-style:normal;font-weight:400;font-size:12px;margin-left:6px}
       :host(.nobattery) .tile[data-key="battery"]{display:none}
       .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
-      .head h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px}
+      .head h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+      .head-r{display:flex;align-items:center;gap:6px;flex:none}
       .fbadge{font-size:11px;font-weight:500;padding:1px 7px;border-radius:999px;
         background:color-mix(in srgb,var(--primary-color,#38bdf8) 18%,transparent);
         color:var(--primary-color,#38bdf8)}
+      .soc-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid transparent;border-radius:999px;
+        padding:3px 8px;font:inherit;font-size:11px;font-weight:600;cursor:pointer;color:var(--secondary-text-color);
+        background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent)}
+      .soc-btn i{width:7px;height:7px;border-radius:50%;background:${CURVE_SOC_COLOR};opacity:.45}
+      .soc-btn[aria-pressed="true"]{border-color:color-mix(in srgb,${CURVE_SOC_COLOR} 55%,transparent);
+        background:color-mix(in srgb,${CURVE_SOC_COLOR} 14%,transparent);color:var(--primary-text-color)}
+      .soc-btn[aria-pressed="true"] i{opacity:1}
       .date{display:flex;align-items:center;gap:2px;border-radius:10px;background:color-mix(in srgb,var(--secondary-text-color) 14%,transparent)}
       .date button{display:flex;border:0;background:none;color:var(--primary-text-color);padding:5px 6px;cursor:pointer;border-radius:10px}
       .date button:disabled{opacity:.3;cursor:default}
       .date ha-icon{--mdc-icon-size:18px}
       .date span{font-size:13px;min-width:64px;text-align:center;white-space:nowrap}
       .sum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:0 0 4px;min-height:44px}
+      .recap{font-size:12px;line-height:1.45;color:var(--secondary-text-color);padding:6px 9px;margin:2px 0 6px;border-radius:8px;
+        background:color-mix(in srgb,var(--secondary-text-color) 9%,transparent)}
       .fnote{font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px}
       .item{display:flex;flex-direction:column}
       .item b{font-size:20px;font-weight:600;line-height:1.1} .item b small{font-size:12px;font-weight:400;margin-left:2px}
@@ -1865,13 +1889,16 @@ class EnergyLibDayCurveCard extends HTMLElement {
         style="--c:${(CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0]}"><ha-icon icon="${tab.icon}"></ha-icon>
         <div><b>${tab.label}<em id="way-${tab.key}"></em></b><span id="live-${tab.key}">--</span></div></button>`).join("")}</div>
       <div class="head"><h3 id="title"></h3>
+        <div class="head-r"><button class="soc-btn" id="soc-btn" aria-pressed="true" hidden><i></i><span id="soc-lbl"></span></button>
         <div class="date"><button id="prev"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span id="day"></span>
-          <button id="next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div>
+          <button id="next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div></div>
       <div class="sum" id="sum"></div>
+      <div class="recap" id="recap" hidden></div>
       <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg>
       <div class="fnote" id="fnote" hidden></div>
       <div class="segs" id="segs" hidden></div></ha-card>`;
     root.querySelectorAll(".tile").forEach((b) => b.addEventListener("click", () => this.toggle(b.dataset.key)));
+    root.getElementById("soc-btn").addEventListener("click", () => this.toggleSoc());
     root.getElementById("prev").addEventListener("click", () => this.go(-1));
     root.getElementById("next").addEventListener("click", () => this.go(1));
     const svg = root.getElementById("svg");
@@ -1892,12 +1919,38 @@ class EnergyLibDayCurveCard extends HTMLElement {
     this.refresh();
   }
 
+  toggleSoc() {
+    this.socOn = !this.socOn;
+    try { localStorage.setItem(CURVE_SOC_KEY, this.socOn ? "1" : "0"); } catch (e) { /* no storage */ }
+    this.draw();
+  }
+
+  hasSocOverlay(day) {
+    if (!this.config?.soc_entity) return false;
+    if (this.offset === 1) return Boolean(this.forecast?.has_battery && this.forecastSeriesFor("soc").length);
+    return !this.classList.contains("nobattery") || this.hasBatteryOn(day);
+  }
+
+  forecastHook() {
+    return typeof globalThis !== "undefined" ? globalThis.ENERGYLIB_FORECAST_HOOK : null;
+  }
+
+  forecastWs() {
+    if (this.config?.forecast === false) return null;
+    return this.config?.forecast_ws || this.forecastHook()?.ws || null;
+  }
+
+  curveText() {
+    const hookText = this.forecastHook()?.text?.(this._hass) || {};
+    return { ...hookText, ...(this.config?.text || {}) };
+  }
+
   hasTomorrow() {
-    return Boolean(this.config?.forecast && this.forecast?.available && this.forecast?.days?.["1"]);
+    return Boolean(this.forecastWs() && this.forecast?.available && this.forecast?.days?.["1"]);
   }
 
   forecastDay() {
-    if (!this.config?.forecast || !this.forecast?.available) return null;
+    if (!this.forecastWs() || !this.forecast?.available) return null;
     return this.forecast.days?.[String(this.offset)] || null;
   }
 
@@ -1933,6 +1986,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       for (const id of Object.keys(this.energy)) if (id.endsWith(`@${today}`)) delete this.energy[id];
       this.refresh();
     }, 5 * 60 * 1000);
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      this._onForecastHook = () => { this.tileSignature = null; this.tiles(); this.refresh(); };
+      window.addEventListener("energylib-forecast-hook", this._onForecastHook);
+    }
     // The phone pages set hass before putting the card on screen: fetch once it is
     // laid out, and whenever it comes on screen still unfetched, instead of waiting for
     // the next state change.
@@ -1940,7 +1997,13 @@ class EnergyLibDayCurveCard extends HTMLElement {
     this.shownWatch = this.shownWatch || watchShown(this, () => { if (this._hass && this.stale) this.refresh(); });
   }
 
-  disconnectedCallback() { clearInterval(this.timer); this.shownWatch?.disconnect(); this.shownWatch = null; }
+  disconnectedCallback() {
+    clearInterval(this.timer);
+    if (this._onForecastHook && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("energylib-forecast-hook", this._onForecastHook);
+    }
+    this.shownWatch?.disconnect(); this.shownWatch = null;
+  }
 
   // True if the viewed day recorded any battery charge/discharge or power flow.
   hasBatteryOn(day) {
@@ -1979,7 +2042,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
   // grid and the battery the balance with its direction (net bought / sold, discharged /
   // charged). Follows the date switch.
   tiles() {
-    const t = this.config.text || {};
+    const t = this.curveText();
     const start = this.dayStart(), day = start.getTime();
     // Which day the figures are for, before them (user 11-23: "今日"): 今日 / 昨天 / 明天 / the date.
     let when = t.dayPrefix || t.dayToday || "";
@@ -2053,8 +2116,9 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const today = this.offset === 0;
     const tomorrow = this.offset === 1;
     const jobs = [];
-    if (this.config.forecast && (!this.forecast || Date.now() - this.forecastAt > 15 * 60 * 1000)) {
-      jobs.push(hass.callWS({ type: "energylib_home/energy_forecast" })
+    const forecastWs = this.forecastWs();
+    if (forecastWs && (!this.forecast || Date.now() - this.forecastAt > 15 * 60 * 1000)) {
+      jobs.push(hass.callWS({ type: forecastWs })
         .then((r) => {
           this.forecast = r?.available ? r : null;
           this.forecastAt = Date.now();
@@ -2066,7 +2130,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
       // The shown readings, the battery power (to detect historical battery days even if unplugged today),
       // and every power reading needed for the day's periods (one request).
       const batPower = this.tabs.find((tab) => tab.key === "battery")?.power;
-      const wanted = [...new Set([...shown.map((tab) => tab.power), batPower, ...Object.values(this.config.segments || {})].filter(Boolean))]
+      const socEnt = this.config.soc_entity;
+      const wanted = [...new Set([...shown.map((tab) => tab.power), batPower, socEnt, ...Object.values(this.config.segments || {})].filter(Boolean))]
         .filter((id) => !this.history[id] || this.history[id].day !== day);
       if (wanted.length) {
         jobs.push(hass.callWS({
@@ -2075,7 +2140,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
         }).then((r) => {
           for (const id of wanted) {
             const unit = hass.states[id]?.attributes?.unit_of_measurement;
-            this.history[id] = { day, points: curvePoints(r?.[id], day, unit) };
+            const isSoc = id === socEnt;
+            this.history[id] = { day, points: curvePoints(r?.[id], day, unit, isSoc) };
           }
         // A failed fetch (HA still starting: "unknown command") is not cached as an
         // empty day; the next update tries again.
@@ -2122,6 +2188,22 @@ class EnergyLibDayCurveCard extends HTMLElement {
       } else h.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: w / 1000, n: 1 });
       changed = true;
     }
+    const socEnt = this.config?.soc_entity;
+    const hSoc = socEnt && this.history[socEnt];
+    const socSt = socEnt && this._hass.states[socEnt];
+    if (hSoc && hSoc.day === midnight().getTime() && socSt && socSt !== this.seen[socEnt]) {
+      this.seen[socEnt] = socSt;
+      const pct = Number(socSt.state);
+      if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+        const t = Date.now() - hSoc.day;
+        const last = hSoc.points[hSoc.points.length - 1];
+        if (last && Math.floor(last.t / CURVE_BUCKET_MS) === Math.floor(t / CURVE_BUCKET_MS)) {
+          last.n = (last.n || 1) + 1;
+          last.v += (pct - last.v) / last.n;
+        } else hSoc.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: pct, n: 1 });
+        changed = true;
+      }
+    }
     if (changed) this.draw();
   }
 
@@ -2136,7 +2218,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
   draw() {
     const root = this.shadowRoot;
     const shown = this.shown();
-    const t = this.config.text || {};
+    const t = this.curveText();
     if (!shown.length) return;
     const multi = shown.length > 1;
     const start = this.dayStart();
@@ -2148,14 +2230,26 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const titleEl = root.getElementById("title");
     const baseTitle = shown.map((tab) => tab.label).join(" · ");
     if (tomorrow) {
-      titleEl.innerHTML = `${esc(baseTitle)}<span class="fbadge">${esc(t.dayForecastBadge)}</span>`;
+      const wKey = this.forecast?.weather;
+      const wLabel = wKey ? (t.weatherConds?.[wKey] || "") : "";
+      const badge = wLabel ? `${t.dayForecastBadge} · ${wLabel}` : t.dayForecastBadge;
+      titleEl.innerHTML = `${esc(baseTitle)}<span class="fbadge">${esc(badge)}</span>`;
     } else {
       titleEl.textContent = baseTitle;
+    }
+    const socBtn = root.getElementById("soc-btn");
+    const hasSoc = this.hasSocOverlay(day);
+    socBtn.hidden = !hasSoc;
+    if (hasSoc) {
+      socBtn.setAttribute("aria-pressed", String(this.socOn));
+      const socVal = this.offset === 0 && this.config.soc_entity ? Number(this._hass?.states?.[this.config.soc_entity]?.state) : NaN;
+      const socLbl = t.socLine || "SOC";
+      root.getElementById("soc-lbl").textContent = Number.isFinite(socVal) ? `${socLbl} ${Math.round(socVal)}%` : socLbl;
     }
     // The forecast service stops today's forecast while the inverter reads all zero (standby):
     // say so, or the curve just looks broken (12-07).
     const fnote = root.getElementById("fnote");
-    const paused = this.offset === 0 && Boolean(this.config.forecast && this.forecast?.today_paused && t.dayForecastPaused);
+    const paused = this.offset === 0 && Boolean(this.forecastWs() && this.forecast?.today_paused && t.dayForecastPaused);
     fnote.hidden = !paused;
     fnote.textContent = paused ? t.dayForecastPaused : "";
     const lang = this._hass?.locale?.language || this._hass?.language || undefined;
@@ -2217,6 +2311,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
               + `<span>${(t.selfUse || "").replace(/\s*\{value\}\s*%?\s*/, " ").trim()}</span></div>` : "")
           + extraHtml;
     }
+    this.drawRecap(day, fDay, tomorrow);
 
     const svg = root.getElementById("svg");
     const ns = "http://www.w3.org/2000/svg";
@@ -2250,7 +2345,27 @@ class EnergyLibDayCurveCard extends HTMLElement {
     });
     svg.replaceChildren(el("title", { id: "aria" }, `${shown.map((tab) => tab.label).join(", ")}: ${t.dayAria || ""}`));
     this.periods(day);
-    const { left, right, top, bottom } = CURVE_PAD;
+    const socEnt = this.config?.soc_entity;
+    const showSoc = hasSoc && this.socOn;
+    let socReal = [], socForecast = [];
+    if (showSoc) {
+      if (tomorrow) {
+        socForecast = this.forecastSeriesFor("soc");
+      } else {
+        const hs = socEnt && this.history[socEnt];
+        if (hs && hs.day === day) socReal = hs.points || [];
+        if (this.offset === 0 && fDay) {
+          const rawS = this.forecastSeriesFor("soc");
+          const lastS = socReal.length ? socReal[socReal.length - 1] : null;
+          const cutS = lastS ? lastS.t : (this.forecast?.now_ms ?? 0);
+          const tailS = rawS.filter((p) => p.t > cutS);
+          socForecast = lastS && tailS.length ? [{ t: lastS.t, v: lastS.v, forecast: true }, ...tailS] : tailS;
+        }
+      }
+    }
+    const drawSoc = showSoc && (socReal.length + socForecast.length > 0);
+    const { left, top, bottom } = CURVE_PAD;
+    const right = drawSoc ? 28 : CURVE_PAD.right;
     const plotW = CURVE_W - left - right;
     const plotH = CURVE_H - top - bottom;
     const x = (ms) => left + (ms / dayMs) * plotW;
@@ -2259,7 +2374,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
     }
     if (!tomorrow && series.some((sr) => !sr.points)) return; // still loading
     const drawn = series.filter((sr) => (sr.points?.length || 0) + (sr.fPoints?.length || 0) > 0);
-    if (!drawn.length) {
+    if (!drawn.length && !drawSoc) {
       svg.append(el("text", { x: CURVE_W / 2, y: CURVE_H / 2, class: "empty", "text-anchor": "middle" }, t.dayNoData || "--"));
       return;
     }
@@ -2342,29 +2457,55 @@ class EnergyLibDayCurveCard extends HTMLElement {
         svg.append(el("circle", { cx: x(last.t), cy: y(last.v), r: 3.5, fill: dotColor(sr, last.v), stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.5 }));
       }
     }
+    const ySoc = (pct) => top + ((100 - Math.max(0, Math.min(100, pct))) / 100) * plotH;
+    if (drawSoc) {
+      for (const pct of [0, 50, 100]) {
+        svg.append(el("text", { x: CURVE_W - right + 4, y: ySoc(pct) + 3, class: "axis", style: `fill:${CURVE_SOC_COLOR};opacity:.85` }, `${pct}%`));
+      }
+      const socLineOf = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${ySoc(p.v).toFixed(1)}`).join(" ");
+      if (socReal.length > 1) {
+        svg.append(el("path", { d: socLineOf(socReal), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.5, "stroke-opacity": 0.9, "stroke-linejoin": "round" }));
+      }
+      if (socForecast.length > 1) {
+        svg.append(el("path", { d: socLineOf(socForecast), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.5, "stroke-dasharray": "3 3", "stroke-opacity": 0.8, "stroke-linejoin": "round" }));
+      }
+      if (this.offset === 0 && socReal.length) {
+        const lastS = socReal[socReal.length - 1];
+        svg.append(el("circle", { cx: x(lastS.t), cy: ySoc(lastS.v), r: 3, fill: CURVE_SOC_COLOR, stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.2 }));
+      }
+    }
     // Tap or hover: the readings at that time (spans both real history and dashed forecast!).
-    if (this.tip !== null && this.tip !== undefined) {
+    if (this.tip !== null && this.tip !== undefined && (drawn.length || drawSoc)) {
       const ms = ((this.tip - left) / plotW) * dayMs;
       const near = drawn.map((sr) => {
         const all = [...(sr.points || []), ...(sr.fPoints || [])];
         return { sr, p: all.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a)) };
       });
-      const at = near[0].p.t;
-      const isFc = Boolean(near[0].p.forecast);
+      const allSoc = drawSoc ? [...socReal, ...socForecast] : [];
+      const nearSoc = allSoc.length ? allSoc.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a)) : null;
+      const refPt = near[0]?.p || nearSoc;
+      const at = refPt.t;
+      const isFc = Boolean(refPt.forecast);
       const px = x(at);
       const hm = `${Math.floor(at / 3600000)}:${String(Math.floor((at % 3600000) / 60000)).padStart(2, "0")}`;
       const hmLabel = isFc ? `${hm} ${t.dayForecastShort}` : hm;
       svg.append(el("line", { x1: px, x2: px, y1: top, y2: top + plotH, stroke: "var(--secondary-text-color)", "stroke-width": 1, ...(isFc ? { "stroke-dasharray": "2 2" } : {}) }));
       for (const { sr, p } of near) svg.append(el("circle", { cx: x(p.t), cy: y(p.v), r: 3.5, fill: dotColor(sr, p.v) }));
-      if (!multi) {
-        svg.append(el("text", { x: Math.min(Math.max(px, left + 46), CURVE_W - right - 46), y: top + 8, class: "tip", "text-anchor": "middle" },
-          `${hmLabel}  ${near[0].p.v.toFixed(2)} kW`));
+      if (nearSoc) svg.append(el("circle", { cx: x(nearSoc.t), cy: ySoc(nearSoc.v), r: 3.2, fill: CURVE_SOC_COLOR }));
+      if (!multi && near.length) {
+        const socText = nearSoc ? `  ·  ${t.socLine || "SOC"} ${Math.round(nearSoc.v)}%` : "";
+        svg.append(el("text", { x: Math.min(Math.max(px, left + 54), CURVE_W - right - 54), y: top + 8, class: "tip", "text-anchor": "middle" },
+          `${hmLabel}  ${near[0].p.v.toFixed(2)} kW${socText}`));
       } else {
         // The time, then one line per reading in its colour, beside the cursor.
         const onLeft = px > left + plotW / 2;
         const tx = onLeft ? px - 6 : px + 6;
         const anchor = onLeft ? "end" : "start";
-        const lines = [[hmLabel, "var(--primary-text-color)"], ...near.map(({ sr, p }) => [`${sr.tab.label} ${p.v.toFixed(2)} kW`, sr.color])];
+        const lines = [
+          [hmLabel, "var(--primary-text-color)"],
+          ...near.map(({ sr, p }) => [`${sr.tab.label} ${p.v.toFixed(2)} kW`, sr.color]),
+          ...(nearSoc ? [[`${t.socLine || "SOC"} ${Math.round(nearSoc.v)}%`, CURVE_SOC_COLOR]] : []),
+        ];
         const box = el("rect", { x: onLeft ? tx - 98 : tx - 3, y: top, width: 101, height: lines.length * 11 + 4, rx: 4,
           fill: "var(--card-background-color,#1c1c1c)", "fill-opacity": 0.85 });
         svg.append(box);
@@ -2373,17 +2514,61 @@ class EnergyLibDayCurveCard extends HTMLElement {
     }
   }
 
+  drawRecap(day, fDay, tomorrow) {
+    const box = this.shadowRoot.getElementById("recap");
+    if (!box) return;
+    const t = this.curveText();
+    const fill = (tpl, vars) => String(tpl || "").replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
+    const valOf = (tabKey, idx = 0) => {
+      const tab = this.tabs.find((x) => x.key === tabKey);
+      const eid = tab?.energy?.[idx]?.entity;
+      return eid ? this.energy[`${eid}@${day}`] : undefined;
+    };
+    let text = "";
+    if (tomorrow && fDay?.totals && t.recapTomorrow) {
+      const ft = fDay.totals;
+      text = fill(t.recapTomorrow, { solar: ft.solar.toFixed(1), load: ft.load.toFixed(1) });
+      if (ft.grid_import >= 0.5 && t.recapTomorrowGrid) {
+        text += fill(t.recapTomorrowGrid, { imp: ft.grid_import.toFixed(1) });
+      } else if (ft.solar >= ft.load * 0.9 && t.recapTomorrowSurplus) {
+        text += t.recapTomorrowSurplus;
+      }
+    } else if (this.offset === 0 && fDay?.totals && !this.forecast?.today_paused && (t.recapToday || t.recapTodayEst)) {
+      const load = valOf("load", 0), imp = valOf("grid", 0);
+      const selfUse = Number.isFinite(load) && load > 0.1 && Number.isFinite(imp)
+        ? Math.round(Math.max(0, Math.min(100, (1 - Math.max(imp, 0) / load) * 100)))
+        : null;
+      const ft = fDay.totals;
+      text = selfUse !== null && t.recapToday
+        ? fill(t.recapToday, { selfUse, estSolar: ft.solar.toFixed(1), estLoad: ft.load.toFixed(1) })
+        : fill(t.recapTodayEst, { estSolar: ft.solar.toFixed(1), estLoad: ft.load.toFixed(1) });
+      if (fDay.full_at && t.recapTodayFull) text += fill(t.recapTodayFull, { full: fDay.full_at });
+    } else if (t.recapPast) {
+      const load = valOf("load", 0), imp = valOf("grid", 0), exp = valOf("grid", 1);
+      if (Number.isFinite(load) && load > 0.1 && Number.isFinite(imp)) {
+        const selfUse = Math.round(Math.max(0, Math.min(100, (1 - Math.max(imp, 0) / load) * 100)));
+        text = fill(t.recapPast, {
+          selfUse,
+          imp: Math.max(imp, 0).toFixed(1),
+          exp: (Number.isFinite(exp) ? Math.max(exp, 0) : 0).toFixed(1),
+        });
+      }
+    }
+    box.hidden = !text;
+    box.textContent = text;
+  }
+
   // The day's periods under the curve (12-04): one line each, the latest at the bottom.
   periods(day) {
     const box = this.shadowRoot.getElementById("segs");
     const ids = this.config.segments;
-    const t = this.config.text || {};
+    const t = this.curveText();
     const tomorrow = this.offset === 1;
     const series = {};
     if (tomorrow) {
       const fDay = this.forecastDay();
       if (!fDay?.points) { box.hidden = true; return; }
-      for (const name of ["solar", "load", "battery", "grid"]) {
+      for (const name of ["solar", "load", "battery", "grid", "soc"]) {
         const pts = this.forecastSeriesFor(name);
         if (pts.length) series[name] = pts;
       }
@@ -2392,6 +2577,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
         const h = id && this.history[id];
         if (h && h.day === day) series[name] = h.points;
       }
+      const hs = this.config.soc_entity && this.history[this.config.soc_entity];
+      if (hs && hs.day === day) series.soc = hs.points;
     }
     if (!ids || !["solar", "load", "grid"].every((n) => series[n]?.length)) { box.hidden = true; return; }
     const today = this.offset === 0;
@@ -2402,7 +2589,15 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const hm = (ms) => `${String(Math.floor(ms / 3600000)).padStart(2, "0")}:${String(Math.floor((ms % 3600000) / 60000)).padStart(2, "0")}`;
     const kwh = (v) => `<b>${v.toFixed(1)}</b> kWh`;
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-    const lines = t.segLine || {}, names = t.segKind || {}, sun = t.segSun || {};
+    const lines = t.segLine || {}, names = t.segKind || {}, sun = t.segSun || {}, reasons = t.segReason || {};
+    const states = this._hass?.states || {};
+    const liveMode = this.config.mode_entity ? states[this.config.mode_entity]?.state : null;
+    const liveSoc = this.config.soc_entity ? Number(states[this.config.soc_entity]?.state) : NaN;
+    const floorSoc = Math.max(
+      this.config.backup_soc_entity ? (Number(states[this.config.backup_soc_entity]?.state) || 0) : 0,
+      this.config.min_soc_entity ? (Number(states[this.config.min_soc_entity]?.state) || 0) : 0,
+    );
+    const hasBat = Boolean(this.config.soc_entity && !this.classList.contains("nobattery"));
     // With "fold" (the phone, 12-04): the latest periods only, the earlier ones unfold above.
     const fold = Number(this.config.fold) || 0;
     const hidden = this.segOpen || !fold ? 0 : Math.max(0, list.length - fold);
@@ -2411,11 +2606,25 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const kind = SEG_KINDS[p.kind];
       const now = today && i === list.length - 1;
       const line = esc(lines[p.kind] || "").replace(/\{(pv|load|charge|discharge|imported|exported)\}/g, (_, k) => kwh(p[k]));
+      const reasonChips = [];
+      const segSoc = now && Number.isFinite(liveSoc) ? liveSoc : p.socEnd;
+      if (hasBat && Number.isFinite(segSoc)) {
+        if ((p.kind === "pv_export" || p.kind === "pv") && p.charge < 0.05 && segSoc >= 97 && reasons.bat_full) {
+          reasonChips.push(reasons.bat_full);
+        } else if (p.kind === "grid" && p.discharge < 0.05 && (now || tomorrow) && floorSoc > 0 && segSoc <= floorSoc + 2 && reasons.bat_low) {
+          reasonChips.push(reasons.bat_low);
+        }
+      }
+      if (now && liveMode) {
+        if (liveMode === "backup" && p.discharge < 0.05 && reasons.mode_backup) reasonChips.push(reasons.mode_backup);
+        else if (liveMode === "time_of_use" && ["grid_charge", "battery", "battery_export"].includes(p.kind) && reasons.mode_tou) reasonChips.push(reasons.mode_tou);
+        else if (liveMode === "remote" && ["grid_charge", "pv_charge", "battery", "battery_export"].includes(p.kind) && reasons.mode_remote) reasonChips.push(reasons.mode_remote);
+      }
       return `<div class="seg" style="--c:${kind.color}">
         <div class="ic"><ha-icon icon="${kind.from}"></ha-icon>${kind.to ? `<i>⋮</i><ha-icon icon="${kind.to}"></ha-icon>` : ""}</div>
         <div class="t">${esc(names[p.kind] || p.kind)} <small>${hm(p.start)}–${now ? esc(t.segNow) : hm(p.end)}</small></div>
         ${line ? `<div class="line">${line}</div>` : ""}
-        <div class="chips">${now ? `<span class="chip now">${esc(t.segNow)}</span>` : ""}<span class="chip">${esc(sun[p.sun] || "")}</span></div></div>`;
+        <div class="chips">${now ? `<span class="chip now">${esc(t.segNow)}</span>` : ""}<span class="chip">${esc(sun[p.sun] || "")}</span>${reasonChips.map((r) => `<span class="chip">${esc(r)}</span>`).join("")}</div></div>`;
     }).join("");
     const more = fold && list.length > fold
       ? `<button class="segmore" data-act="segs" aria-expanded="${Boolean(this.segOpen)}">`

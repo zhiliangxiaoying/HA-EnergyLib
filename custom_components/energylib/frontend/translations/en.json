@@ -67,8 +67,8 @@
     "noPeriods": "No periods.",
     "activeDays": "Active",
     "powerConfirm": "Switch the inverter on or off? When off, PV and the battery stop; without the grid the home loses power.",
-    "exportLimitIdle":"Export limit off",
-    "exportNoFeed":"No export",
+    "exportLimitIdle": "Export limit off",
+    "exportNoFeed": "No export",
     "offlineTitle": "Inverter offline",
     "offlineSince": "Last online {time}",
     "offlineLong": "No data for over 2 days",
@@ -211,7 +211,16 @@
     "dayEstFull": "Full by",
     "segTitleTomorrow": "Tomorrow, expected",
     "segNoteForecast": "Estimated from the weather forecast and past use; for reference only.",
-    "dayForecastPaused": "The inverter is on standby, so there is no forecast for the rest of today."
+    "dayForecastPaused": "The inverter is on standby, so there is no forecast for the rest of today.",
+    "socLine": "SOC",
+    "recapPast": "{selfUse}% self-powered · Grid import {imp} kWh · Export {exp} kWh",
+    "segReason": {
+      "bat_full": "Battery full",
+      "bat_low": "At backup reserve",
+      "mode_backup": "Backup mode",
+      "mode_tou": "TOU schedule",
+      "mode_remote": "Remote dispatch"
+    }
   },
   "sankey": {
     "title": "Live power distribution",

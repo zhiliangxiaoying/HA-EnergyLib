@@ -211,7 +211,16 @@
     "dayEstFull": "预计充满",
     "segTitleTomorrow": "明天预计时段",
     "segNoteForecast": "基于天气预报与历史用电规律预测，仅供参考。",
-    "dayForecastPaused": "逆变器待机中，今天暂不预测。"
+    "dayForecastPaused": "逆变器待机中，今天暂不预测。",
+    "socLine": "SOC",
+    "recapPast": "自给率 {selfUse}% · 电网购电 {imp} kWh · 上网 {exp} kWh",
+    "segReason": {
+      "bat_full": "电池已满",
+      "bat_low": "接近备电下限",
+      "mode_backup": "备电模式保留",
+      "mode_tou": "分时计划时段",
+      "mode_remote": "远程调度"
+    }
   },
   "sankey": {
     "title": "实时功率分配 · 桑基图",
