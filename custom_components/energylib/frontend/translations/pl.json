@@ -220,7 +220,21 @@
       "mode_backup": "Tryb awaryjny",
       "mode_tou": "Harmonogram TOU",
       "mode_remote": "Zdalne sterowanie"
-    }
+    },
+    "touStandby": "Tryb EMS to „{mode}”. Zmiany można zapisać teraz, ale zadziałają po przełączeniu na Harmonogram.",
+    "touInactive": "Harmonogram jest nieaktywny w obecnym trybie; przełącz na Harmonogram, aby go uruchomić.",
+    "touModeLocked": "Sterowane przez „{mode}”; harmonogram jest wstrzymany do zakończenia.",
+    "touActivate": "Przełącz na Harmonogram",
+    "touGridChargeOff": "„Zezwól na ładowanie z sieci” jest wyłączone: zaplanowane ładowanie użyje tylko nadwyżki PV.",
+    "touEnableGridCharge": "Włącz ładowanie z sieci",
+    "rangeModeBackup": "Tryb zasilania awaryjnego utrzymuje baterię naładowaną bez codziennego rozładowania; w awarii dostęp do {min}%.",
+    "rangeModePvPriority": "Priorytet PV ładuje najpierw baterię; dzienne limity cykli są w tym trybie wstrzymane.",
+    "rangeModeRemote": "Aktywne ręczne ładowanie/rozładowanie; bateria realizuje teraz zadaną moc.",
+    "detailEnable": "Włącz",
+    "detailEnableAll": "Włącz wszystko",
+    "detailEnabling": "Włączanie…",
+    "detailEnabledWait": "Włączono; odczyty pojawią się wkrótce.",
+    "detailOff": "Wyłączony"
   },
   "sankey": {
     "title": "Rozkład mocy na żywo",
@@ -238,7 +252,15 @@
     "note": "Moc bieżąca, nie energia dzienna. Szerokość pasm pokazuje moc w jednej skali. Szyna łączy źródła; przypisanie źródeł do odbiorów nie jest mierzone osobno.",
     "imbalance": "Różnica pomiaru to rozbieżność wejścia i wyjścia. Może obejmować różnice czasu lub straty; przyczyna nie jest potwierdzona.",
     "gridMissing": "Sieć odłączona.",
-    "batteryMissing": "Bateria odłączona."
+    "batteryMissing": "Bateria odłączona.",
+    "titleEnergy": "Rozkład energii",
+    "tabLive": "Teraz",
+    "tabToday": "Dziś",
+    "tabYesterday": "Wczoraj",
+    "energyNote": "Dzienne sumy kWh z liczników urządzenia. Różnice wynikają głównie ze strat konwersji.",
+    "energyUnavailable": "Brak statystyk energii dla tego dnia.",
+    "energyIdle": "Brak istotnego przepływu energii w tym dniu.",
+    "loading": "Ładowanie danych energii…"
   },
   "alarms": {
     "title": "Alerty urządzenia",
@@ -317,6 +339,8 @@
     "offNote": "Włącz, aby przywrócić encje sterujące; naciśnij Start, aby uruchomić zadanie.",
     "onNote": "Encje sterujące włączone. Wyłączenie najpierw zatrzyma trwające zadanie.",
     "syncing": "Włączanie encji sterujących. Poczekaj, aż Home Assistant je wczyta, zanim uruchomisz zadanie.",
-    "controlsOff": "Dostęp do sterowania jest wyłączony. Włącz Zezwól na sterowanie w opcjach integracji; zdalne ładowanie/rozładowanie wymaga osobnej zgody."
+    "controlsOff": "Dostęp do sterowania jest wyłączony. Włącz Zezwól na sterowanie w opcjach integracji; zdalne ładowanie/rozładowanie wymaga osobnej zgody.",
+    "hold": "Wstrzymaj (0 kW)",
+    "startHold": "Rozpocznij wstrzymanie"
   }
 }

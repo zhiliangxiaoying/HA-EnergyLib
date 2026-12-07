@@ -182,4 +182,152 @@ assert.match(plain.shadowRoot.innerHTML, /各最多 3 段/);
 // This model runs a period across midnight; it must not overlap one in the morning.
 plainClick({ action: "close" });
 
+// Mode-aware conflict hints: standby mode, grid-charge off, locked mode, battery range & dispatch entry.
+const modeCardCfg = {
+  device_id: "dev",
+  entity: "sensor.tou",
+  mode_entity: "sensor.mode",
+  select_entity: "select.ems",
+  grid_charge_entity: "switch.grid_charge",
+  unfolded: true,
+};
+const modeCalls = [];
+const modeHass = {
+  language: "zh-Hans",
+  states: {
+    "sensor.tou": { state: "inactive", attributes: { periods: [{ type: "charge", start: "02:00", end: "05:00", power: 3 }], weekdays: ["mon"] } },
+    "sensor.mode": { state: "self_consumption", attributes: {} },
+    "select.ems": { state: "自发自用", attributes: { options: ["自发自用", "定时充放电", "电池备电"] } },
+    "switch.grid_charge": { state: "off", attributes: {} },
+  },
+  localize: (key) => ({ self_consumption: "自发自用", time_of_use: "定时充放电", backup: "电池备电", dynamic_tariff: "动态电价" })[key.split(".").pop()] || "",
+  formatEntityState: (s, v) => ({ self_consumption: "自发自用", time_of_use: "定时充放电", backup: "电池备电", dynamic_tariff: "动态电价", inactive: "未启用" })[v ?? s.state] || "",
+  async callService(domain, service, data) { modeCalls.push([domain, service, data]); },
+};
+const hinted = new Card(); hinted.setConfig(modeCardCfg); hinted.hass = modeHass;
+html = hinted.shadowRoot.innerHTML;
+assert.match(html, /当前为“自发自用”模式/);
+assert.match(html, /data-action="activate-tou"/);
+assert.match(html, /“允许电网充电”已关闭/);
+assert.match(html, /data-action="enable-grid-charge"/);
+
+hinted.onClick({ composedPath: () => [{ dataset: { action: "activate-tou" } }] });
+await hinted.queue;
+assert.deepEqual(modeCalls, [["energylib", "set_ems_mode", { device_id: "dev", mode: "time_of_use" }]]);
+
+modeCalls.length = 0;
+hinted.onClick({ composedPath: () => [{ dataset: { action: "enable-grid-charge" } }] });
+await hinted.queue;
+assert.deepEqual(modeCalls, [["switch", "turn_on", { entity_id: "switch.grid_charge" }]]);
+
+// Locked mode (e.g. dynamic tariff) hides quick switch button and explains pause.
+modeHass.states["sensor.mode"] = { state: "dynamic_tariff", attributes: {} };
+hinted.hass = { ...modeHass, states: { ...modeHass.states } };
+html = hinted.shadowRoot.innerHTML;
+assert.match(html, /当前由“动态电价”控制/);
+assert.doesNotMatch(html, /data-action="activate-tou"/);
+
+// Battery range card shows backup / pv_charge_priority / remote hints cleanly.
+const RangeCard = classes.get("energylib-battery-range");
+const rangeNodes = new Map();
+const rangeRoot = {
+  set innerHTML(h) {
+    for (const [, id] of h.matchAll(/id="([^"]+)"/g)) {
+      rangeNodes.set(id, { id, hidden: false, style: {}, textContent: "", innerHTML: "", disabled: false, attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }, addEventListener() {}, classList: { classes: new Set(), toggle(c, on) { if (on) this.classes.add(c); else this.classes.delete(c); } } });
+    }
+  },
+  getElementById(id) { return rangeNodes.get(id) || null; },
+  querySelectorAll() { return []; },
+};
+const origAttach = globalThis.HTMLElement.prototype.attachShadow;
+globalThis.HTMLElement.prototype.attachShadow = function () { return this.shadowRoot = rangeRoot; };
+const rangeCard = new RangeCard();
+rangeCard.setConfig({ min_entity: "number.min", backup_entity: "number.backup", soc_entity: "sensor.soc", mode_entity: "sensor.mode" });
+rangeCard.hass = {
+  language: "zh-Hans",
+  states: {
+    "number.min": { state: "10", attributes: { min: 0, max: 100 } },
+    "number.backup": { state: "30", attributes: { min: 0, max: 100 } },
+    "sensor.soc": { state: "60", attributes: {} },
+    "sensor.mode": { state: "backup", attributes: {} },
+  },
+};
+assert.equal(rangeNodes.get("mode-hint").hidden, false);
+assert.match(rangeNodes.get("mode-hint-text").textContent, /电池备电.*10%/);
+assert.equal(rangeNodes.get("daily").classList.classes.has("paused"), true);
+rangeCard.hass = { ...rangeCard._hass, states: { ...rangeCard._hass.states, "sensor.mode": { state: "self_consumption", attributes: {} } } };
+assert.equal(rangeNodes.get("mode-hint").hidden, true);
+assert.equal(rangeNodes.get("daily").classList.classes.has("paused"), false);
+
+// Dispatch entry warns inline when EMS mode is time_of_use.
+const entryNodes = new Map();
+const entryRoot = {
+  set innerHTML(h) {
+    for (const [, id] of h.matchAll(/id="([^"]+)"/g)) {
+      entryNodes.set(id, { id, style: { setProperty() {} }, textContent: "", addEventListener() {}, classList: { classes: new Set(), toggle(c, on) { if (on) this.classes.add(c); else this.classes.delete(c); } } });
+    }
+  },
+  getElementById(id) { return entryNodes.get(id) || null; },
+};
+globalThis.HTMLElement.prototype.attachShadow = function () { return this.shadowRoot = entryRoot; };
+const DispatchEntry = classes.get("energylib-dispatch-entry");
+const entryCard = new DispatchEntry();
+entryCard.style = { setProperty() {} };
+entryCard.setConfig({ device_id: "dev", status_entity: "sensor.task", work_mode_entity: "sensor.mode" });
+entryCard.hass = {
+  language: "zh-Hans",
+  states: { "sensor.task": { state: "idle", attributes: {} }, "sensor.mode": { state: "time_of_use", attributes: {} } },
+};
+assert.match(entryNodes.get("line").textContent, /定时充放电/);
+assert.equal(entryNodes.get("line").classList.classes.has("warn"), true);
+
+// Detail list shows disabled strings/cells and lets admins enable them in one click.
+const detailNodes = new Map();
+const detailListeners = {};
+const detailRoot = {
+  set innerHTML(h) {
+    for (const [, id] of h.matchAll(/id="([^"]+)"/g)) {
+      detailNodes.set(id, { id, hidden: false, disabled: false, textContent: "", innerHTML: "", addEventListener(t, fn) { detailListeners[id] = detailListeners[id] || {}; detailListeners[id][t] = fn; }, classList: { classes: new Set(), toggle(c, on) { if (on) this.classes.add(c); else this.classes.delete(c); } } });
+    }
+  },
+  getElementById(id) { return detailNodes.get(id) || null; },
+};
+globalThis.HTMLElement.prototype.attachShadow = function () { return this.shadowRoot = detailRoot; };
+const DetailList = classes.get("energylib-detail-list");
+const wsCalls = [];
+const detailCard = new DetailList();
+const detHass = {
+  language: "zh-Hans",
+  user: { is_admin: true },
+  entities: {
+    "sensor.inv_solar": { entity_id: "sensor.inv_solar", platform: "energylib", device_id: "d1", translation_key: "solar_power", name: "光伏功率" },
+    "sensor.inv_pv1": { entity_id: "sensor.inv_pv1", platform: "energylib", device_id: "d1", translation_key: "pv1_power", name: "PV1 功率" },
+    "sensor.inv_pv2": { entity_id: "sensor.inv_pv2", platform: "energylib", device_id: "d1", translation_key: "pv2_power", name: "PV2 功率" },
+  },
+  states: {
+    "sensor.inv_solar": { state: "3.2", attributes: { unit_of_measurement: "kW" } },
+  },
+  callWS: async (msg) => { wsCalls.push(msg); return {}; },
+};
+const built = window.energyLibDashboard.houseDetails(detHass, { id: "d1", name: "EnergyLIB" });
+assert.equal(built.solar.groups[1].rows.length, 2);
+detailCard.setConfig({ groups: built.solar.groups, hint: "部分读数未启用，可在设备页打开。", device_name: "EnergyLIB", device: () => {} });
+detailCard.hass = detHass;
+assert.match(detailNodes.get("list").innerHTML, /data-enable="sensor\.inv_pv1"/);
+assert.match(detailNodes.get("list").innerHTML, /PV2 功率/);
+assert.equal(detailNodes.get("hint").hidden, false);
+assert.equal(detailNodes.get("enable-all").hidden, false);
+await detailCard.enableEntities(["sensor.inv_pv1", "sensor.inv_pv2"]);
+assert.deepEqual(wsCalls, [
+  { type: "config/entity_registry/update", entity_id: "sensor.inv_pv1", disabled_by: null },
+  { type: "config/entity_registry/update", entity_id: "sensor.inv_pv2", disabled_by: null },
+]);
+assert.match(detailNodes.get("detail-msg").textContent, /已发送开启请求/);
+detailHassLive: {
+  const nextStates = { ...detHass.states, "sensor.inv_pv1": { state: "1.6", attributes: { unit_of_measurement: "kW" } } };
+  detailCard.hass = { ...detHass, states: nextStates };
+  assert.doesNotMatch(detailNodes.get("list").innerHTML, /data-enable="sensor\.inv_pv1"/);
+}
+globalThis.HTMLElement.prototype.attachShadow = origAttach;
+
 process.stdout.write(JSON.stringify({ result: "passed" }));

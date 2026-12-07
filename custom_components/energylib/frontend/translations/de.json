@@ -220,7 +220,21 @@
       "mode_backup": "Backup-Modus",
       "mode_tou": "Zeitplan (TOU)",
       "mode_remote": "Fernsteuerung"
-    }
+    },
+    "touStandby": "Der EMS-Modus ist „{mode}“. Änderungen lassen sich speichern, greifen aber erst im Zeitplan-Modus.",
+    "touInactive": "Der Zeitplan ist im aktuellen Modus inaktiv; zum Ausführen auf Zeitplan wechseln.",
+    "touModeLocked": "Wird von „{mode}“ gesteuert; der Zeitplan pausiert bis zum Ende.",
+    "touActivate": "Auf Zeitplan wechseln",
+    "touGridChargeOff": "„Netzladung erlauben“ ist aus: Geplante Ladezeiten nutzen nur Solarüberschuss, kein Netz.",
+    "touEnableGridCharge": "Netzladung aktivieren",
+    "rangeModeBackup": "Der Notstrom-Modus hält den Akku voll und überspringt die tägliche Entladung; bei Ausfall nutzbar bis {min}%.",
+    "rangeModePvPriority": "Solarpriorität lädt zuerst den Akku; tägliche Zyklusgrenzen pausieren in diesem Modus.",
+    "rangeModeRemote": "Manuelles Laden/Entladen aktiv; der Akku folgt derzeit der Vorgabeleistung.",
+    "detailEnable": "Aktivieren",
+    "detailEnableAll": "Alle aktivieren",
+    "detailEnabling": "Aktiviere…",
+    "detailEnabledWait": "Aktiviert; Werte erscheinen in Kürze.",
+    "detailOff": "Deaktiviert"
   },
   "sankey": {
     "title": "Leistungsverteilung live",
@@ -238,7 +252,15 @@
     "note": "Aktuelle Leistung, nicht Tagesenergie. Die Bandbreiten zeigen die Leistung im selben Maßstab. Die Sammelschiene fasst die Quellen zusammen; einzelne Zuordnungen von Quelle zu Last werden nicht gemessen.",
     "imbalance": "Die Messdifferenz ist die Abweichung zwischen Ein- und Ausgang. Sie kann Zeitversatz oder Verluste enthalten; ihre Ursache ist unbestätigt.",
     "gridMissing": "Netz getrennt.",
-    "batteryMissing": "Batterie getrennt."
+    "batteryMissing": "Batterie getrennt.",
+    "titleEnergy": "Energieverteilung",
+    "tabLive": "Live",
+    "tabToday": "Heute",
+    "tabYesterday": "Gestern",
+    "energyNote": "Tages-kWh aus Gerätezählern (ohne Energie-Dashboard). Abweichungen spiegeln meist Umwandlungsverluste wider.",
+    "energyUnavailable": "Noch keine Energiestatistik für diesen Tag.",
+    "energyIdle": "Kein nennenswerter Energiefluss an diesem Tag.",
+    "loading": "Lade Energiewerte…"
   },
   "alarms": {
     "title": "Gerätemeldungen",
@@ -317,6 +339,8 @@
     "offNote": "Einschalten, um die Bedienentitäten wiederherzustellen; Start drücken, um eine Aufgabe auszuführen.",
     "onNote": "Bedienentitäten aktiviert. Beim Ausschalten wird zuerst eine laufende Aufgabe gestoppt.",
     "syncing": "Bedienentitäten werden aktiviert. Warten Sie, bis Home Assistant sie geladen hat, bevor Sie eine Aufgabe starten.",
-    "controlsOff": "Steuerzugriff ist aus. Aktivieren Sie Steuerung erlauben in den Integrationsoptionen; Fernladen/-entladen braucht zusätzlich seine eigene Freigabe."
+    "controlsOff": "Steuerzugriff ist aus. Aktivieren Sie Steuerung erlauben in den Integrationsoptionen; Fernladen/-entladen braucht zusätzlich seine eigene Freigabe.",
+    "hold": "Halten (0 kW)",
+    "startHold": "Halten starten"
   }
 }

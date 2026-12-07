@@ -220,7 +220,21 @@
       "mode_backup": "Backup mode",
       "mode_tou": "TOU schedule",
       "mode_remote": "Remote dispatch"
-    }
+    },
+    "touStandby": "EMS mode is \"{mode}\". Edits can be saved now, but only run once switched to Time of use.",
+    "touInactive": "Schedule is inactive under the current mode; switch to Time of use to run it.",
+    "touModeLocked": "Controlled by \"{mode}\"; the schedule is paused until it ends.",
+    "touActivate": "Switch to Time of use",
+    "touGridChargeOff": "\"Allow grid charge\" is off: scheduled charge periods will only use excess solar, not the grid.",
+    "touEnableGridCharge": "Enable grid charge",
+    "rangeModeBackup": "Backup mode keeps the battery charged and skips daily discharge; outage reserve still reaches {min}%.",
+    "rangeModePvPriority": "Solar priority charges the battery first; daily cycling limits are paused in this mode.",
+    "rangeModeRemote": "Manual charge / discharge is active; the battery follows the task target power right now.",
+    "detailEnable": "Enable",
+    "detailEnableAll": "Enable all",
+    "detailEnabling": "Enabling…",
+    "detailEnabledWait": "Enabled; values will appear shortly.",
+    "detailOff": "Disabled"
   },
   "sankey": {
     "title": "Live power distribution",
@@ -238,7 +252,15 @@
     "note": "Live power, not daily energy. Ribbon widths show power on one scale. The bus combines sources; individual source-to-load allocations are not measured.",
     "imbalance": "Meter difference is the input/output mismatch. It may include timing differences or losses; its cause is unconfirmed.",
     "gridMissing": "Grid disconnected.",
-    "batteryMissing": "Battery disconnected."
+    "batteryMissing": "Battery disconnected.",
+    "titleEnergy": "Energy distribution",
+    "tabLive": "Live",
+    "tabToday": "Today",
+    "tabYesterday": "Yesterday",
+    "energyNote": "Daily kWh totals from device counters (no Energy setup needed). Ribbon widths scale with kWh; gaps mainly reflect conversion losses.",
+    "energyUnavailable": "No energy statistics recorded for this day yet.",
+    "energyIdle": "No significant energy flow recorded for this day.",
+    "loading": "Loading energy totals…"
   },
   "alarms": {
     "title": "Device alerts",
@@ -317,6 +339,8 @@
     "offNote": "Enable to restore operation entities; press Start to run a task.",
     "onNote": "Operation entities enabled. Disabling first stops any active task.",
     "syncing": "Enabling operation entities. Wait for Home Assistant to load them before starting a task.",
-    "controlsOff": "Control access is off. Enable Allow control in the integration options; remote charge/discharge still requires its separate opt-in."
+    "controlsOff": "Control access is off. Enable Allow control in the integration options; remote charge/discharge still requires its separate opt-in.",
+    "hold": "Hold (0 kW)",
+    "startHold": "Start holding"
   }
 }

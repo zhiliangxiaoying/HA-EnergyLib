@@ -220,7 +220,21 @@
       "mode_backup": "備電模式保留",
       "mode_tou": "分時計劃時段",
       "mode_remote": "遠端調度"
-    }
+    },
+    "touStandby": "目前為「{mode}」模式，可先儲存計畫，切換到定時充放電後生效。",
+    "touInactive": "目前運行模式下計畫未執行；切換到定時充放電後生效。",
+    "touModeLocked": "目前由「{mode}」控制，定時計畫暫不生效，結束後才能切換模式。",
+    "touActivate": "切換到定時充放電",
+    "touGridChargeOff": "「允許電網充電」已關閉，計畫中的充電時段只用餘電，不會從電網充電。",
+    "touEnableGridCharge": "開啟電網充電",
+    "rangeModeBackup": "目前為「電池備電」模式，系統保持滿電待備，不按日常下限放電；停電時可用至 {min}%。",
+    "rangeModePvPriority": "目前為「光電優先」模式，光電優先為電池充電，日常下限暫不參與循環。",
+    "rangeModeRemote": "手動充放電任務進行中，電池目前依任務目標功率執行。",
+    "detailEnable": "開啟",
+    "detailEnableAll": "一鍵開啟",
+    "detailEnabling": "開啟中…",
+    "detailEnabledWait": "已傳送開啟請求，稍後自動重新整理讀數。",
+    "detailOff": "未啟用"
   },
   "sankey": {
     "title": "即時功率分配 · 桑基圖",
@@ -238,7 +252,15 @@
     "note": "顯示目前功率，線條粗細按同一比例表示功率大小。各來源經匯流後分配，具體來源到負載的占比暫無獨立計量。",
     "imbalance": "計量差額為輸入與輸出的差值，可能包含取樣時差或損耗，原因待核對。",
     "gridMissing": "市電已中斷。",
-    "batteryMissing": "電池未接入。"
+    "batteryMissing": "電池未接入。",
+    "titleEnergy": "電量流向 · 桑基圖",
+    "tabLive": "即時",
+    "tabToday": "今日",
+    "tabYesterday": "昨日",
+    "energyNote": "依裝置當日電量統計（kWh）計算，無需設定能源面板；差額主要來自逆變與電池充放轉換損耗。",
+    "energyUnavailable": "暫無這一天的電量統計記錄。",
+    "energyIdle": "這一天暫無明顯電量流動。",
+    "loading": "正在載入電量統計…"
   },
   "alarms": {
     "title": "裝置警告",
@@ -317,6 +339,8 @@
     "offNote": "開啟後恢復操作實體；點開始才執行充放電。",
     "onNote": "操作實體已啟用。關閉時會先停止正在執行的任務。",
     "syncing": "正在啟用操作實體，請稍候。HA 完成載入後才能開始任務。",
-    "controlsOff": "尚未開啟控制權限。請在整合設定 → 控制權限中開啟「允許控制」；充放電權限仍需單獨開啟。"
+    "controlsOff": "尚未開啟控制權限。請在整合設定 → 控制權限中開啟「允許控制」；充放電權限仍需單獨開啟。",
+    "hold": "保持 (0 kW)",
+    "startHold": "開始保持"
   }
 }

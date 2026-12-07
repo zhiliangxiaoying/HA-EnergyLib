@@ -220,7 +220,21 @@
       "mode_backup": "Back-upmodus",
       "mode_tou": "Tijdschema",
       "mode_remote": "Externe sturing"
-    }
+    },
+    "touStandby": "EMS-modus is \"{mode}\". Wijzigingen kunnen worden opgeslagen, maar worden pas actief in Tijdschema.",
+    "touInactive": "Schema is inactief in de huidige modus; schakel over naar Tijdschema om het uit te voeren.",
+    "touModeLocked": "Beheerd door \"{mode}\"; het schema pauzeert tot dit stopt.",
+    "touActivate": "Naar Tijdschema schakelen",
+    "touGridChargeOff": "\"Laden via net toestaan\" staat uit: geplande laadblokken gebruiken alleen zonne-overschot, geen netstroom.",
+    "touEnableGridCharge": "Netladen inschakelen",
+    "rangeModeBackup": "Noodstroommodus houdt de accu vol en slaat dagelijks ontladen over; bij uitval bruikbaar tot {min}%.",
+    "rangeModePvPriority": "Zon-prioriteit laadt eerst de accu; dagelijkse cyclusgrenzen zijn in deze modus gepauzeerd.",
+    "rangeModeRemote": "Handmatig laden/ontladen actief; de accu volgt nu het doelvermogen van de taak.",
+    "detailEnable": "Inschakelen",
+    "detailEnableAll": "Alles inschakelen",
+    "detailEnabling": "Inschakelen…",
+    "detailEnabledWait": "Ingeschakeld; waarden verschijnen zo.",
+    "detailOff": "Uitgeschakeld"
   },
   "sankey": {
     "title": "Vermogensverdeling live",
@@ -238,7 +252,15 @@
     "note": "Actueel vermogen, geen dagenergie. De breedte van de banden toont vermogen op één schaal. De rail combineert de bronnen; toewijzing van bron naar verbruik wordt niet apart gemeten.",
     "imbalance": "Het meetverschil is het verschil tussen in- en uitgang. Het kan tijdsverschil of verliezen bevatten; de oorzaak is onbevestigd.",
     "gridMissing": "Net losgekoppeld.",
-    "batteryMissing": "Batterij losgekoppeld."
+    "batteryMissing": "Batterij losgekoppeld.",
+    "titleEnergy": "Energieverdeling",
+    "tabLive": "Live",
+    "tabToday": "Vandaag",
+    "tabYesterday": "Gisteren",
+    "energyNote": "Dagtotalen in kWh uit apparaattellers. Verschillen komen vooral door omzettingsverliezen.",
+    "energyUnavailable": "Nog geen energiestatistieken voor deze dag.",
+    "energyIdle": "Geen noemenswaardige energiestroom op deze dag.",
+    "loading": "Energiegegevens laden…"
   },
   "alarms": {
     "title": "Apparaatmeldingen",
@@ -317,6 +339,8 @@
     "offNote": "Aanzetten om de bedieningsentiteiten te herstellen; druk op Start om een taak uit te voeren.",
     "onNote": "Bedieningsentiteiten ingeschakeld. Uitzetten stopt eerst een lopende taak.",
     "syncing": "Bedieningsentiteiten worden ingeschakeld. Wacht tot Home Assistant ze heeft geladen voordat u een taak start.",
-    "controlsOff": "Bedieningstoegang staat uit. Schakel Bediening toestaan in bij de integratieopties; laden/ontladen op afstand vraagt nog een eigen toestemming."
+    "controlsOff": "Bedieningstoegang staat uit. Schakel Bediening toestaan in bij de integratieopties; laden/ontladen op afstand vraagt nog een eigen toestemming.",
+    "hold": "Vasthouden (0 kW)",
+    "startHold": "Vasthouden starten"
   }
 }

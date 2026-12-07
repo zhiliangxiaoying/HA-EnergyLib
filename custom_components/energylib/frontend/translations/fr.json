@@ -220,7 +220,21 @@
       "mode_backup": "Mode secours",
       "mode_tou": "Programme horaire",
       "mode_remote": "Pilotage à distance"
-    }
+    },
+    "touStandby": "Le mode EMS est « {mode} ». Les modifications peuvent être enregistrées mais ne s’exécuteront qu’en mode Heures programmées.",
+    "touInactive": "Le planning est inactif dans le mode actuel ; passez en Heures programmées pour l’exécuter.",
+    "touModeLocked": "Contrôlé par « {mode} » ; le planning est en pause jusqu’à la fin.",
+    "touActivate": "Passer en Heures programmées",
+    "touGridChargeOff": "« Autoriser la charge réseau » est désactivé : les plages de charge n’utiliseront que le surplus solaire, pas le réseau.",
+    "touEnableGridCharge": "Activer la charge réseau",
+    "rangeModeBackup": "Le mode secours garde la batterie chargée sans décharge quotidienne ; en coupure la réserve atteint {min}%.",
+    "rangeModePvPriority": "La priorité solaire charge d’abord la batterie ; les seuils quotidiens sont en pause dans ce mode.",
+    "rangeModeRemote": "Charge/décharge manuelle active ; la batterie suit la puissance cible en cours.",
+    "detailEnable": "Activer",
+    "detailEnableAll": "Tout activer",
+    "detailEnabling": "Activation…",
+    "detailEnabledWait": "Activé ; les valeurs apparaîtront bientôt.",
+    "detailOff": "Désactivé"
   },
   "sankey": {
     "title": "Répartition de la puissance en direct",
@@ -238,7 +252,15 @@
     "note": "Puissance instantanée, pas l’énergie du jour. La largeur des bandes montre la puissance sur une même échelle. Le bus combine les sources ; la répartition de chaque source vers chaque usage n’est pas mesurée.",
     "imbalance": "L’écart de mesure est la différence entre entrée et sortie. Il peut inclure des décalages ou des pertes ; sa cause n’est pas confirmée.",
     "gridMissing": "Réseau déconnecté.",
-    "batteryMissing": "Batterie déconnectée."
+    "batteryMissing": "Batterie déconnectée.",
+    "titleEnergy": "Répartition de l'énergie",
+    "tabLive": "Direct",
+    "tabToday": "Aujourd'hui",
+    "tabYesterday": "Hier",
+    "energyNote": "Totaux quotidiens en kWh d'après les compteurs de l'appareil. Les écarts reflètent surtout les pertes de conversion.",
+    "energyUnavailable": "Aucune statistique d'énergie pour ce jour.",
+    "energyIdle": "Aucun flux d'énergie notable ce jour.",
+    "loading": "Chargement des totaux…"
   },
   "alarms": {
     "title": "Alertes de l’appareil",
@@ -317,6 +339,8 @@
     "offNote": "Activez pour rétablir les entités de commande ; appuyez sur Démarrer pour lancer une tâche.",
     "onNote": "Entités de commande activées. Désactiver arrête d’abord toute tâche en cours.",
     "syncing": "Activation des entités de commande. Attendez que Home Assistant les charge avant de lancer une tâche.",
-    "controlsOff": "L’accès aux commandes est désactivé. Activez Autoriser la commande dans les options de l’intégration ; la charge/décharge à distance demande en plus sa propre autorisation."
+    "controlsOff": "L’accès aux commandes est désactivé. Activez Autoriser la commande dans les options de l’intégration ; la charge/décharge à distance demande en plus sa propre autorisation.",
+    "hold": "Maintien (0 kW)",
+    "startHold": "Démarrer le maintien"
   }
 }

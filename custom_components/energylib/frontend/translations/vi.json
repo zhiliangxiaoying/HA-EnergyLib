@@ -220,7 +220,21 @@
       "mode_backup": "Chế độ dự phòng",
       "mode_tou": "Lịch biểu TOU",
       "mode_remote": "Điều khiển từ xa"
-    }
+    },
+    "touStandby": "Chế độ EMS hiện tại là \"{mode}\". Có thể lưu thay đổi ngay, nhưng chỉ chạy khi chuyển sang Hẹn giờ.",
+    "touInactive": "Lịch biểu đang tạm nghỉ ở chế độ hiện tại; chuyển sang Hẹn giờ để áp dụng.",
+    "touModeLocked": "Đang do \"{mode}\" điều khiển; lịch biểu tạm dừng cho đến khi kết thúc.",
+    "touActivate": "Chuyển sang Hẹn giờ",
+    "touGridChargeOff": "\"Cho phép sạc từ lưới\" đang tắt: các khung giờ sạc chỉ dùng điện mặt trời dư, không lấy từ lưới.",
+    "touEnableGridCharge": "Bật sạc từ lưới",
+    "rangeModeBackup": "Chế độ dự phòng giữ pin đầy và bỏ qua xả hằng ngày; khi mất điện vẫn dùng tới {min}%.",
+    "rangeModePvPriority": "Chế độ ưu tiên mặt trời sạc pin trước; giới hạn chu kỳ hằng ngày tạm ngưng.",
+    "rangeModeRemote": "Đang chạy điều khiển sạc/xả thủ công; pin đang bám theo công suất mục tiêu.",
+    "detailEnable": "Bật",
+    "detailEnableAll": "Bật tất cả",
+    "detailEnabling": "Đang bật…",
+    "detailEnabledWait": "Đã bật; chỉ số sẽ sớm hiển thị.",
+    "detailOff": "Đã tắt"
   },
   "sankey": {
     "title": "Phân bổ công suất trực tiếp",
@@ -238,7 +252,15 @@
     "note": "Đây là công suất tức thời, không phải điện năng trong ngày. Độ rộng dải thể hiện công suất trên cùng thang đo. Thanh cái gộp các nguồn; tỷ lệ từ từng nguồn tới từng tải không được đo riêng.",
     "imbalance": "Chênh lệch đo là sai khác giữa đầu vào và đầu ra. Có thể do lệch thời điểm hoặc tổn hao; nguyên nhân chưa được xác nhận.",
     "gridMissing": "Lưới điện đã ngắt.",
-    "batteryMissing": "Pin chưa kết nối."
+    "batteryMissing": "Pin chưa kết nối.",
+    "titleEnergy": "Phân bổ năng lượng",
+    "tabLive": "Trực tiếp",
+    "tabToday": "Hôm nay",
+    "tabYesterday": "Hôm qua",
+    "energyNote": "Tổng kWh trong ngày từ bộ đếm thiết bị. Chênh lệch chủ yếu do hao hụt chuyển đổi.",
+    "energyUnavailable": "Chưa có thống kê năng lượng cho ngày này.",
+    "energyIdle": "Không có dòng năng lượng đáng kể trong ngày này.",
+    "loading": "Đang tải sản lượng điện…"
   },
   "alarms": {
     "title": "Cảnh báo thiết bị",
@@ -317,6 +339,8 @@
     "offNote": "Bật để khôi phục các thực thể điều khiển; bấm Bắt đầu để chạy tác vụ.",
     "onNote": "Đã bật các thực thể điều khiển. Khi tắt sẽ dừng tác vụ đang chạy trước.",
     "syncing": "Đang bật các thực thể điều khiển. Hãy chờ Home Assistant tải xong rồi mới bắt đầu tác vụ.",
-    "controlsOff": "Quyền điều khiển đang tắt. Bật Cho phép điều khiển trong tùy chọn tích hợp; sạc/xả từ xa còn cần cho phép riêng."
+    "controlsOff": "Quyền điều khiển đang tắt. Bật Cho phép điều khiển trong tùy chọn tích hợp; sạc/xả từ xa còn cần cho phép riêng.",
+    "hold": "Giữ mức (0 kW)",
+    "startHold": "Bắt đầu giữ"
   }
 }

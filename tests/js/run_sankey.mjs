@@ -102,4 +102,74 @@ assert.ok(view.sections[0].cards.some((c) => c.type === "custom:energylib-house-
 // The live power split stays with "now", under the house and today's curve (11-23).
 assert.ok(index > cards.findIndex((c) => c.type === "custom:energylib-day-curve"));
 assert.equal(cards[index].solar_entity, "sensor.pv");
+
+// Energy period switching ("live" / "today" / "yesterday") via device energy counters.
+const { sankeyEnergyModel } = globalThis.window.energyLibDashboard;
+assert.deepEqual(sankeyEnergyModel({}), { ready: false, reason: "energyUnavailable" });
+const energyModel = sankeyEnergyModel({ solar: 12.4, load: 8.1, charge: 4.5, discharge: 2.0, import: 1.2, export: 2.8 });
+assert.equal(energyModel.ready, true);
+assert.equal(values(energyModel.sources).solar, 12.4);
+assert.ok(Math.abs(values(energyModel.sinks).difference - 0.2) < 1e-6);
+const balancedEnergy = sankeyEnergyModel({ solar: 10, load: 10 });
+assert.equal(balancedEnergy.difference, 0);
+assert.equal(balancedEnergy.sinks.some((n) => n.key === "difference"), false);
+
+const energyCard = new Card();
+energyCard.setConfig({
+  ...config,
+  solar_energy_entity: "sensor.pv_e",
+  load_energy_entity: "sensor.load_e",
+  charge_energy_entity: "sensor.chg_e",
+  discharge_energy_entity: "sensor.dis_e",
+  import_energy_entity: "sensor.imp_e",
+  export_energy_entity: "sensor.exp_e",
+});
+const wsCalls = [];
+const wsData = {
+  "sensor.pv_e": 12.4,
+  "sensor.load_e": 8.1,
+  "sensor.chg_e": 4.5,
+  "sensor.dis_e": 2.0,
+  "sensor.imp_e": 1.2,
+  "sensor.exp_e": 2.8,
+};
+energyCard.hass = {
+  ...hass(3, -2, 0, 1),
+  async callWS(msg) {
+    wsCalls.push(msg);
+    return { change: wsData[msg.statistic_id] ?? 0 };
+  },
+};
+assert.equal(energyCard.shadowRoot.querySelector(".tabs").hidden, false);
+assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "实时功率分配 · 桑基图");
+
+energyCard.setPeriod("today");
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(wsCalls.length, 6);
+assert.ok(wsCalls.every((m) => m.type === "recorder/statistic_during_period" && m.calendar?.period === "day"));
+assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "电量流向 · 桑基图");
+const energySvg = energyCard.shadowRoot.querySelector("svg");
+assert.match(energySvg.attributes["aria-label"], /12\.4 kWh/);
+assert.match(energyCard.shadowRoot.querySelector(".note").textContent, /计量差额/);
+
+wsCalls.length = 0;
+wsData["sensor.load_e"] = 9.25;
+energyCard.setPeriod("yesterday");
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(wsCalls.length, 6);
+assert.ok(wsCalls.every((m) => m.fixed_period?.start_time && m.fixed_period?.end_time));
+assert.match(energySvg.attributes["aria-label"], /9\.25 kWh/);
+
+energyCard.setPeriod("live");
+assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "实时功率分配 · 桑基图");
+assert.match(energySvg.attributes["aria-label"], /3\.00 kW/);
+
+// buildView passes energy counter entities when present on the device.
+registry.entities["sensor.pv_e"] = { platform: "energylib", device_id: "dev", entity_id: "sensor.pv_e", translation_key: "solar_energy" };
+registry.entities["sensor.load_e"] = { platform: "energylib", device_id: "dev", entity_id: "sensor.load_e", translation_key: "load_energy" };
+const viewWithEnergy = buildView(registry, { id: "dev", name: "Inverter" }, translate(registry, "dashboard"), false);
+const sankeyWithEnergy = viewWithEnergy.sections[0].cards.find((c) => c.type === "custom:energylib-sankey");
+assert.equal(sankeyWithEnergy.solar_energy_entity, "sensor.pv_e");
+assert.equal(sankeyWithEnergy.load_energy_entity, "sensor.load_e");
+
 process.stdout.write(JSON.stringify({ result: "passed" }));

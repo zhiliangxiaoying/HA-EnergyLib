@@ -220,7 +220,21 @@
       "mode_backup": "Modo respaldo",
       "mode_tou": "Horario programado",
       "mode_remote": "Control remoto"
-    }
+    },
+    "touStandby": "El modo EMS es \"{mode}\". Puedes guardar cambios ahora, pero solo se ejecutarán al pasar a Horario.",
+    "touInactive": "El programa está inactivo en el modo actual; cambia a Horario para activarlo.",
+    "touModeLocked": "Controlado por \"{mode}\"; el programa queda en pausa hasta que termine.",
+    "touActivate": "Cambiar a Horario",
+    "touGridChargeOff": "\"Permitir carga de red\" está desactivado: los tramos de carga solo usarán excedente solar, no la red.",
+    "touEnableGridCharge": "Activar carga de red",
+    "rangeModeBackup": "El modo respaldo mantiene la batería cargada y omite la descarga diaria; en apagón llega hasta {min}%.",
+    "rangeModePvPriority": "Prioridad solar carga primero la batería; los límites diarios quedan en pausa en este modo.",
+    "rangeModeRemote": "Carga/descarga manual activa; la batería sigue ahora la potencia objetivo de la tarea.",
+    "detailEnable": "Activar",
+    "detailEnableAll": "Activar todo",
+    "detailEnabling": "Activando…",
+    "detailEnabledWait": "Activado; los valores aparecerán en breve.",
+    "detailOff": "Desactivado"
   },
   "sankey": {
     "title": "Reparto de potencia en directo",
@@ -238,7 +252,15 @@
     "note": "Potencia instantánea, no energía diaria. El ancho de las bandas muestra la potencia en una misma escala. El bus combina las fuentes; el reparto de cada fuente a cada consumo no se mide por separado.",
     "imbalance": "La diferencia de medida es el desfase entre entrada y salida. Puede incluir diferencias de tiempo o pérdidas; su causa no está confirmada.",
     "gridMissing": "Red desconectada.",
-    "batteryMissing": "Batería desconectada."
+    "batteryMissing": "Batería desconectada.",
+    "titleEnergy": "Distribución de energía",
+    "tabLive": "Ahora",
+    "tabToday": "Hoy",
+    "tabYesterday": "Ayer",
+    "energyNote": "Totales diarios en kWh desde los contadores del equipo. Las diferencias reflejan principalmente pérdidas de conversión.",
+    "energyUnavailable": "Sin estadísticas de energía para este día.",
+    "energyIdle": "Sin flujo de energía significativo este día.",
+    "loading": "Cargando energía…"
   },
   "alarms": {
     "title": "Alertas del dispositivo",
@@ -317,6 +339,8 @@
     "offNote": "Actívelo para recuperar las entidades de control; pulse Iniciar para ejecutar una tarea.",
     "onNote": "Entidades de control activadas. Al desactivar se detiene antes cualquier tarea en curso.",
     "syncing": "Activando entidades de control. Espere a que Home Assistant las cargue antes de iniciar una tarea.",
-    "controlsOff": "El acceso al control está desactivado. Active Permitir el control en las opciones de la integración; la carga/descarga remota necesita además su propio permiso."
+    "controlsOff": "El acceso al control está desactivado. Active Permitir el control en las opciones de la integración; la carga/descarga remota necesita además su propio permiso.",
+    "hold": "Mantener (0 kW)",
+    "startHold": "Iniciar espera"
   }
 }

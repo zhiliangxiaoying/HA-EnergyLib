@@ -220,7 +220,21 @@
       "mode_backup": "备电模式保留",
       "mode_tou": "分时计划时段",
       "mode_remote": "远程调度"
-    }
+    },
+    "touStandby": "当前为“{mode}”模式，可先保存计划，切换到定时充放电后生效。",
+    "touInactive": "当前运行模式下计划未执行；切换到定时充放电后生效。",
+    "touModeLocked": "当前由“{mode}”控制，定时计划暂不生效，结束后才能切换模式。",
+    "touActivate": "切换到定时充放电",
+    "touGridChargeOff": "“允许电网充电”已关闭，计划中的充电时段只用余电，不会从电网充电。",
+    "touEnableGridCharge": "开启电网充电",
+    "rangeModeBackup": "当前为“电池备电”模式，系统保持满电待备，不按日常下限放电；停电时可用至 {min}%。",
+    "rangeModePvPriority": "当前为“光伏优先”模式，光伏优先给电池充电，日常下限暂不参与循环。",
+    "rangeModeRemote": "手动充放电任务进行中，电池当前按任务目标功率执行。",
+    "detailEnable": "开启",
+    "detailEnableAll": "一键开启",
+    "detailEnabling": "开启中…",
+    "detailEnabledWait": "已发送开启请求，稍后自动刷新读数。",
+    "detailOff": "未启用"
   },
   "sankey": {
     "title": "实时功率分配 · 桑基图",
@@ -238,7 +252,15 @@
     "note": "展示当前功率，线条粗细按同一比例表示功率大小。各来源经汇流后分配，具体来源到负载的占比暂无独立计量。",
     "imbalance": "计量差额为输入与输出的差值，可能包含采样时差或损耗，原因待核对。",
     "gridMissing": "电网已断开。",
-    "batteryMissing": "电池未接入。"
+    "batteryMissing": "电池未接入。",
+    "titleEnergy": "电量流向 · 桑基图",
+    "tabLive": "实时",
+    "tabToday": "今日",
+    "tabYesterday": "昨日",
+    "energyNote": "按设备当日电量统计（kWh）计算，无需配置能源面板；差额主要来自逆变与电池充放转换损耗。",
+    "energyUnavailable": "暂无这一天的电量统计记录。",
+    "energyIdle": "这一天暂无明显电量流动。",
+    "loading": "正在加载电量统计…"
   },
   "alarms": {
     "title": "设备告警",
@@ -317,6 +339,8 @@
     "offNote": "开启后恢复操作实体；点击开始才执行充放电。",
     "onNote": "操作实体已启用。关闭时会先停止正在执行的任务。",
     "syncing": "正在启用操作实体，请稍候。HA 完成加载后才能开始任务。",
-    "controlsOff": "尚未开启控制权限。请在集成配置 → 控制权限中开启“允许控制”；充放电权限仍需单独开启。"
+    "controlsOff": "尚未开启控制权限。请在集成配置 → 控制权限中开启“允许控制”；充放电权限仍需单独开启。",
+    "hold": "保持 (0 kW)",
+    "startHold": "开始保持"
   }
 }

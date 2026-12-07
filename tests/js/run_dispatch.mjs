@@ -140,4 +140,25 @@ hass.states["sensor.mode"].attributes.control_access_enabled = true;
 hass.states["sensor.task"].state = "unavailable";
 card.hass = hass;
 assert.match(card.el("access-note").textContent, /检查连接/);
-process.stdout.write(JSON.stringify({ result: "passed", checks: ["parameter edits never dispatch", "signed start snapshot and minutes conversion", "input boundaries", "stop and countdown", "TOU guard", "failure feedback", "Chinese and English", "timer cleanup"] }));
+
+// Hold (0 kW): locks power to 0, submits power_kw: 0, restores previous power on switch back.
+hass.callService = async (domain, action, data) => calls.push({ domain, action, data });
+hass.states["sensor.task"] = { state: "idle", attributes: { remote_access_enabled: true, settings: { power_kw: 2, duration_minutes: 5, max_power_kw: 5 } } };
+hass.states["sensor.ems"].state = "self_consumption";
+card.hass = hass;
+card.el("power").value = "2.5"; card.el("duration").value = "30";
+card.el("hold").onclick();
+assert.equal(card.el("power").disabled, true);
+assert.equal(card.el("power").value, "0");
+assert.equal(card.el("start").textContent, "开始保持");
+calls.length = 0; await card.start();
+assert.deepEqual(calls.at(-1), { domain: "energylib", action: "set_battery_power", data: { device_id: "test-device", power_kw: 0, duration: 1800 } });
+hass.states["sensor.task"] = { state: "holding", attributes: { remote_access_enabled: true, target_power_kw: 0, actual_power_kw: 0 } };
+card.hass = hass;
+assert.match(card.el("status").textContent, /保持任务运行中/);
+assert.match(card.el("target").textContent, /保持.*0\.00 kW/);
+card.el("charge").onclick();
+assert.equal(card.el("power").disabled, false);
+assert.equal(card.el("power").value, "2.5");
+
+process.stdout.write(JSON.stringify({ result: "passed", checks: ["parameter edits never dispatch", "signed start snapshot and minutes conversion", "input boundaries", "stop and countdown", "TOU guard", "failure feedback", "Chinese and English", "timer cleanup", "hold zero-power mode"] }));

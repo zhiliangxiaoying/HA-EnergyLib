@@ -220,7 +220,21 @@
       "mode_backup": "Modalità backup",
       "mode_tou": "Fascia oraria TOU",
       "mode_remote": "Controllo remoto"
-    }
+    },
+    "touStandby": "La modalità EMS è \"{mode}\". Le modifiche possono essere salvate ora, ma si attivano passando a Fasce orarie.",
+    "touInactive": "Il programma è inattivo nella modalità attuale; passa a Fasce orarie per avviarlo.",
+    "touModeLocked": "Controllato da \"{mode}\"; il programma resta in pausa fino al termine.",
+    "touActivate": "Passa a Fasce orarie",
+    "touGridChargeOff": "\"Consenti carica da rete\" è disattivo: le fasce di carica useranno solo il surplus solare, non la rete.",
+    "touEnableGridCharge": "Attiva carica da rete",
+    "rangeModeBackup": "La modalità backup mantiene la batteria carica saltando la scarica giornaliera; in blackout arriva fino a {min}%.",
+    "rangeModePvPriority": "La priorità solare carica prima la batteria; i limiti di ciclo giornaliero sono in pausa.",
+    "rangeModeRemote": "Carica/scarica manuale attiva; la batteria segue ora la potenza impostata.",
+    "detailEnable": "Abilita",
+    "detailEnableAll": "Abilita tutto",
+    "detailEnabling": "Abilitazione…",
+    "detailEnabledWait": "Abilitato; i valori appariranno a breve.",
+    "detailOff": "Disattivato"
   },
   "sankey": {
     "title": "Ripartizione della potenza in tempo reale",
@@ -238,7 +252,15 @@
     "note": "Potenza istantanea, non energia giornaliera. La larghezza delle bande mostra la potenza sulla stessa scala. Il bus unisce le fonti; la ripartizione di ogni fonte verso ogni carico non è misurata.",
     "imbalance": "La differenza di misura è lo scarto tra ingresso e uscita. Può includere sfasamenti o perdite; la causa non è confermata.",
     "gridMissing": "Rete scollegata.",
-    "batteryMissing": "Batteria scollegata."
+    "batteryMissing": "Batteria scollegata.",
+    "titleEnergy": "Distribuzione energia",
+    "tabLive": "Live",
+    "tabToday": "Oggi",
+    "tabYesterday": "Ieri",
+    "energyNote": "Totali giornalieri in kWh dai contatori del dispositivo. Le differenze riflettono soprattutto le perdite di conversione.",
+    "energyUnavailable": "Nessuna statistica energetica per questo giorno.",
+    "energyIdle": "Nessun flusso energetico significativo in questo giorno.",
+    "loading": "Caricamento energia…"
   },
   "alarms": {
     "title": "Avvisi del dispositivo",
@@ -317,6 +339,8 @@
     "offNote": "Attiva per ripristinare le entità di comando; premi Avvia per eseguire un’attività.",
     "onNote": "Entità di comando attive. Disattivando si ferma prima l’attività in corso.",
     "syncing": "Attivazione delle entità di comando. Attendi che Home Assistant le carichi prima di avviare un’attività.",
-    "controlsOff": "L’accesso ai comandi è disattivato. Attiva Consenti il controllo nelle opzioni dell’integrazione; la carica/scarica remota richiede anche un consenso a parte."
+    "controlsOff": "L’accesso ai comandi è disattivato. Attiva Consenti il controllo nelle opzioni dell’integrazione; la carica/scarica remota richiede anche un consenso a parte.",
+    "hold": "Mantieni (0 kW)",
+    "startHold": "Avvia mantenimento"
   }
 }

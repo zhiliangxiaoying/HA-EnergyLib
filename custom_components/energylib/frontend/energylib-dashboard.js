@@ -70,6 +70,43 @@ function energyUses(prefs, ids) {
   return ids.some((id) => used.has(id));
 }
 
+// Node drill-down groups for solar, grid, battery and load sheets.
+function buildHouseDetails(hass, device, t = translate(hass, "dashboard")) {
+  const ent = deviceEntities(hass, device.id);
+  const s = (key) => ent[`sensor.${key}`];
+  const rows = (keys) => keys.map(([raw, icon]) => {
+    const entity = raw.includes(".") ? ent[raw] : s(raw);
+    const key = raw.includes(".") ? raw.split(".", 2)[1] : raw;
+    return entity && { entity, icon, key };
+  }).filter(Boolean);
+  const detailOf = (title, icon, groups, hint) => {
+    const list = groups.map(([sub, keys]) => ({ title: sub, rows: rows(keys) })).filter((g) => g.rows.length);
+    return list.reduce((n, g) => n + g.rows.length, 0) > 1 ? { title, icon, groups: list, hint } : undefined;
+  };
+  return {
+    solar: detailOf(t.solar, "mdi:solar-power-variant", [
+      ["", [["solar_power", "mdi:solar-power-variant"], ["solar_energy", "mdi:counter"], ["inverter_temperature", "mdi:thermometer"]]],
+      [t.detailStrings, ["pv1_power", "pv2_power", "pv3_power", "pv4_power"].map((k) => [k, "mdi:solar-panel"])],
+    ], t.detailMore),
+    grid: detailOf(t.grid, "mdi:transmission-tower", [
+      ["", [["grid_power", "mdi:transmission-tower"], ["binary_sensor.meter_online", "mdi:meter-electric-outline"]]],
+      [t.detailPhases, [["grid_voltage_a", "mdi:sine-wave"], ["grid_voltage_b", "mdi:sine-wave"], ["grid_voltage_c", "mdi:sine-wave"],
+        ["grid_frequency", "mdi:current-ac"]]],
+      [t.detailEnergy, [["grid_import_energy", "mdi:transmission-tower-import"], ["grid_export_energy", "mdi:transmission-tower-export"]]],
+    ], t.detailMore),
+    battery: detailOf(t.batteryShort, "mdi:home-battery", [
+      ["", [["battery_total_soc", "mdi:battery"], ["battery_power", "mdi:battery-charging"], ["battery_remaining_energy", "mdi:battery-high"],
+        ["battery_capacity", "mdi:battery-check-outline"], ["battery_soh", "mdi:battery-heart-variant"]]],
+      [t.detailPack, [["battery_voltage", "mdi:flash-triangle-outline"], ["battery_current", "mdi:current-dc"]]],
+      [t.detailCells, [["battery_cell_voltage_max", "mdi:arrow-up-bold-outline"], ["battery_cell_voltage_min", "mdi:arrow-down-bold-outline"],
+        ["battery_cell_temperature_max", "mdi:thermometer-high"], ["battery_cell_temperature_min", "mdi:thermometer-low"]]],
+    ], t.detailMore),
+    load: detailOf(t.load, "mdi:home-lightning-bolt-outline", [
+      ["", [["load_power", "mdi:home-lightning-bolt-outline"], ["backup_load_power", "mdi:power-plug-battery-outline"], ["load_energy", "mdi:counter"]]],
+    ], t.detailMore),
+  };
+}
+
 function buildView(hass, device, t, multiple, energyPrefs = null) {
   const ent = deviceEntities(hass, device.id);
   const s = (key) => ent[`sensor.${key}`];
@@ -99,34 +136,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
 
   // What a tap on a part of the house shows (12-04): its readings in a sheet. A part
   // with only its power reading opens HA's dialog of that reading instead.
-  const rows = (keys) => keys.map(([key, icon]) => (key.includes(".") ? ent[key] : s(key)) && { entity: key.includes(".") ? ent[key] : s(key), icon })
-    .filter(Boolean);
-  const detailOf = (title, icon, groups, hint) => {
-    const list = groups.map(([sub, keys]) => ({ title: sub, rows: rows(keys) })).filter((g) => g.rows.length);
-    return list.reduce((n, g) => n + g.rows.length, 0) > 1 ? { title, icon, groups: list, hint } : undefined;
-  };
-  const houseDetails = {
-    solar: detailOf(t.solar, "mdi:solar-power-variant", [
-      ["", [["solar_power", "mdi:solar-power-variant"], ["solar_energy", "mdi:counter"]]],
-      [t.detailStrings, ["pv1_power", "pv2_power", "pv3_power", "pv4_power"].map((k) => [k, "mdi:solar-panel"])],
-    ], t.detailMore),
-    grid: detailOf(t.grid, "mdi:transmission-tower", [
-      ["", [["grid_power", "mdi:transmission-tower"], ["binary_sensor.meter_online", "mdi:meter-electric-outline"]]],
-      [t.detailPhases, [["grid_voltage_a", "mdi:sine-wave"], ["grid_voltage_b", "mdi:sine-wave"], ["grid_voltage_c", "mdi:sine-wave"],
-        ["grid_frequency", "mdi:current-ac"]]],
-      [t.detailEnergy, [["grid_import_energy", "mdi:transmission-tower-import"], ["grid_export_energy", "mdi:transmission-tower-export"]]],
-    ], t.detailMore),
-    battery: detailOf(t.batteryShort, "mdi:home-battery", [
-      ["", [["battery_total_soc", "mdi:battery"], ["battery_power", "mdi:battery-charging"], ["battery_remaining_energy", "mdi:battery-high"],
-        ["battery_soh", "mdi:battery-heart-variant"]]],
-      [t.detailPack, [["battery_voltage", "mdi:flash-triangle-outline"], ["battery_current", "mdi:current-dc"]]],
-      [t.detailCells, [["battery_cell_voltage_max", "mdi:arrow-up-bold-outline"], ["battery_cell_voltage_min", "mdi:arrow-down-bold-outline"],
-        ["battery_cell_temperature_max", "mdi:thermometer-high"], ["battery_cell_temperature_min", "mdi:thermometer-low"]]],
-    ], t.detailMore),
-    load: detailOf(t.load, "mdi:home-lightning-bolt-outline", [
-      ["", [["load_power", "mdi:home-lightning-bolt-outline"], ["backup_load_power", "mdi:power-plug-battery-outline"], ["load_energy", "mdi:counter"]]],
-    ], t.detailMore),
-  };
+  const houseDetails = buildHouseDetails(hass, device, t);
 
   // Live flow: the built-in house card. It shows a notice while a power value is missing.
   const flowCards = [heading(t.flow, "mdi:transit-connection-variant")];
@@ -203,6 +213,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     type: "custom:energylib-battery-range",
     min_entity: ent["number.min_soc"], backup_entity: ent["number.backup_soc"], max_entity: ent["number.max_soc"],
     soc_entity: s("battery_total_soc"),
+    ...(s("work_mode") ? { mode_entity: s("work_mode") } : {}),
   };
   const tileControls = (skip = []) => [
     // Power on/off first. It has no toggle feature: tapping the icon asks for confirmation first.
@@ -365,6 +376,12 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       solar_entity: power[0], load_entity: power[1],
       battery_entity: power[2], grid_entity: power[3],
       running_entity: s("running_state"), alarm_entity: s("alarm_status"),
+      ...(s("solar_energy") ? { solar_energy_entity: s("solar_energy") } : {}),
+      ...(s("load_energy") ? { load_energy_entity: s("load_energy") } : {}),
+      ...(s("battery_charge_energy") ? { charge_energy_entity: s("battery_charge_energy") } : {}),
+      ...(s("battery_discharge_energy") ? { discharge_energy_entity: s("battery_discharge_energy") } : {}),
+      ...(s("grid_import_energy") ? { import_energy_entity: s("grid_import_energy") } : {}),
+      ...(s("grid_export_energy") ? { export_energy_entity: s("grid_export_energy") } : {}),
     };
   const powerChart = has(...power) && {
       type: "history-graph",
@@ -398,6 +415,9 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   const controllable = Boolean(s("work_mode") || hasControls);
   const touCards = !controllable ? [] : tou
     ? [{ type: "custom:energylib-tou", device_id: device.id, entity: tou,
+      ...(s("work_mode") ? { mode_entity: s("work_mode") } : {}),
+      ...(ent["select.home_mode"] ? { select_entity: ent["select.home_mode"] } : {}),
+      ...(ent["switch.grid_charge"] ? { grid_charge_entity: ent["switch.grid_charge"] } : {}),
       max_power_entities: compact([ent["number.remote_target_power"], ent["number.export_limit"]]) }]
     : [heading(t.tou, "mdi:calendar-clock"),
       { type: "custom:energylib-links", links: [link(t.touEdit, "mdi:calendar-edit", "/config/integrations/integration/energylib")] }];
@@ -597,7 +617,7 @@ if (!window.customStrategies.some((s) => s.type === "energylib")) {
 
 // Exposed for in-browser checks; not part of the HA strategy API.
 window.energyLibDashboard = {
-  buildView, deviceEntities, energyLibDevices, TRANSLATIONS, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, houseModel, todaySplit,
+  buildView, buildHouseDetails, houseDetails: buildHouseDetails, deviceEntities, energyLibDevices, TRANSLATIONS, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, sankeyEnergyModel, houseModel, todaySplit,
 };
 
 // Built-in live energy flow (no third-party card), laid out like HA's energy card:
@@ -709,6 +729,37 @@ function formatWatts(w) {
   return a < 1000 ? `${Math.round(a)} W` : `${(a / 1000).toFixed(2)} kW`;
 }
 
+function formatKwh(kwh) {
+  const v = Math.abs(kwh);
+  return v >= 100 ? `${v.toFixed(0)} kWh` : v >= 10 ? `${v.toFixed(1)} kWh` : `${v.toFixed(2)} kWh`;
+}
+
+// Build cumulative kWh Sankey nodes from today/yesterday counter deltas.
+function sankeyEnergyModel(totals) {
+  if (!totals || typeof totals !== "object") return { ready: false, reason: "energyUnavailable" };
+  const clean = (k) => (Number.isFinite(totals[k]) && totals[k] > 0.01 ? Number(totals[k]) : 0);
+  const hasAny = ["solar", "load", "charge", "discharge", "import", "export"]
+    .some((k) => Number.isFinite(totals[k]));
+  if (!hasAny) return { ready: false, reason: "energyUnavailable" };
+  const sources = [
+    { key: "solar", color: FLOW_COLORS.solar, value: clean("solar") },
+    { key: "discharging", color: FLOW_COLORS.battery, value: clean("discharge") },
+    { key: "importing", color: FLOW_COLORS.grid, value: clean("import") },
+  ].filter((node) => node.value > 0);
+  const sinks = [
+    { key: "load", color: FLOW_COLORS.home, value: clean("load") },
+    { key: "charging", color: FLOW_COLORS.battery, value: clean("charge") },
+    { key: "exporting", color: FLOW_COLORS.grid, value: clean("export") },
+  ].filter((node) => node.value > 0);
+  const sum = (nodes) => nodes.reduce((total, node) => total + node.value, 0);
+  const diff = sum(sources) - sum(sinks);
+  if (Math.abs(diff) >= 0.05) {
+    (diff > 0 ? sinks : sources).push({ key: "difference", color: "#b58b53", value: Math.abs(diff) });
+  }
+  const total = sum(sources);
+  return { ready: true, sources, sinks, total, difference: Math.abs(diff) >= 0.05 ? diff : 0, missing: {} };
+}
+
 // Keep the shared bus explicit: aggregate meters cannot identify which source
 // supplies each sink. A labelled residual preserves mismatched measurements.
 function sankeyModel(hass, config) {
@@ -739,36 +790,148 @@ function sankeyModel(hass, config) {
 class EnergyLibSankeyCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
-    if (this.shadowRoot) return;
+    this.period = "live";
+    this._energyCache = {};
+    this._loading = false;
+    if (this.shadowRoot) { this._syncTabs(); return; }
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{display:block;min-width:0} ha-card{display:block;box-sizing:border-box;padding:16px;width:100%} h2{font-size:20px;font-weight:400;margin:0 0 8px}
+      :host{display:block;min-width:0} ha-card{display:block;box-sizing:border-box;padding:16px;width:100%}
+      .head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+      h2{font-size:20px;font-weight:400;margin:0}
+      .tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--secondary-background-color)}
+      .tabs button{border:0;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;
+        background:none;color:var(--secondary-text-color)}
+      .tabs button[aria-pressed="true"]{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color);font-weight:600;
+        box-shadow:0 1px 3px rgba(0,0,0,.2)}
       svg{display:block;width:100%;max-width:100%;height:auto} text{fill:var(--primary-text-color);font-family:inherit;font-size:18px}
       .value{fill:var(--secondary-text-color);font-size:16px} .note,.notice{font-size:12px;line-height:1.6;color:var(--secondary-text-color);overflow-wrap:anywhere}
       .notice{padding:24px 0;font-size:14px} [hidden]{display:none!important}
-    </style><ha-card><h2></h2><div class="notice" role="status"></div>
+    </style><ha-card><div class="head"><h2></h2><div class="tabs" hidden><button type="button" data-period="live" aria-pressed="true"></button><button type="button" data-period="today" aria-pressed="false"></button><button type="button" data-period="yesterday" aria-pressed="false"></button></div></div><div class="notice" role="status"></div>
       <svg viewBox="0 0 560 330" role="img"></svg><div class="note"></div></ha-card>`;
+    root.querySelector(".tabs")?.addEventListener?.("click", (e) => {
+      const btn = e.composedPath?.().find((n) => n.dataset?.period);
+      if (btn) this.setPeriod(btn.dataset.period);
+    });
+  }
+
+  hasEnergyCounters() {
+    const c = this.config || {};
+    return Boolean(c.solar_energy_entity || c.load_energy_entity || c.import_energy_entity || c.export_energy_entity);
+  }
+
+  _syncTabs() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const tabs = root.querySelector(".tabs");
+    const showTabs = this.hasEnergyCounters() && typeof this._hass?.callWS === "function";
+    if (tabs) tabs.hidden = !showTabs;
+    const t = this._hass ? translate(this._hass, "sankey") : {};
+    root.querySelectorAll?.("[data-period]")?.forEach((btn) => {
+      const p = btn.dataset.period;
+      btn.setAttribute("aria-pressed", String(this.period === p));
+      btn.textContent = p === "live" ? (t.tabLive || "Live") : p === "today" ? (t.tabToday || "Today") : (t.tabYesterday || "Yesterday");
+    });
+  }
+
+  setPeriod(period) {
+    if (!["live", "today", "yesterday"].includes(period) || this.period === period) return;
+    this.period = period;
+    this._syncTabs();
+    if (period !== "live") {
+      this._render();
+      this._fetchEnergy(period);
+    } else {
+      this._render();
+    }
+  }
+
+  async _fetchEnergy(period) {
+    const hass = this._hass, c = this.config;
+    if (!hass?.callWS || !c || !["today", "yesterday"].includes(period)) return;
+    const cached = this._energyCache[period];
+    if (cached && Date.now() - cached.at < 60000) {
+      this._render();
+      return;
+    }
+    this._loading = true;
+    this._render();
+    const mapping = [
+      ["solar", c.solar_energy_entity],
+      ["load", c.load_energy_entity],
+      ["charge", c.charge_energy_entity],
+      ["discharge", c.discharge_energy_entity],
+      ["import", c.import_energy_entity],
+      ["export", c.export_energy_entity],
+    ];
+    let periodParam = { calendar: { period: "day" } };
+    if (period === "yesterday") {
+      const now = new Date();
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+      periodParam = { fixed_period: { start_time: start.toISOString(), end_time: end.toISOString() } };
+    }
+    const totals = {};
+    try {
+      await Promise.all(mapping.map(async ([key, id]) => {
+        if (!id) return;
+        try {
+          const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...periodParam, types: ["change"] });
+          if (Number.isFinite(r?.change)) totals[key] = r.change;
+        } catch { /* counter missing statistics */ }
+      }));
+      this._energyCache[period] = { at: Date.now(), totals };
+    } finally {
+      this._loading = false;
+      this._render();
+    }
   }
 
   set hass(hass) {
     if (!this.config) return;
+    this._hass = hass;
+    this._syncTabs();
+    if (this.period !== "live") {
+      const cached = this._energyCache[this.period];
+      if (!cached || Date.now() - cached.at >= 5 * 60 * 1000) this._fetchEnergy(this.period);
+    }
+    this._render();
+  }
+
+  _render() {
+    const hass = this._hass;
+    if (!hass || !this.config) return;
     const t = translate(hass, "sankey");
     const root = this.shadowRoot;
-    root.querySelector("h2").textContent = t.title;
+    const energyMode = this.period !== "live";
+    root.querySelector("h2").textContent = energyMode ? (t.titleEnergy || t.title) : t.title;
     const svg = root.querySelector("svg");
     const notice = root.querySelector(".notice");
     const note = root.querySelector(".note");
-    const model = sankeyModel(hass, this.config);
+
+    if (energyMode && this._loading && !this._energyCache[this.period]) {
+      svg.toggleAttribute("hidden", true);
+      svg.replaceChildren();
+      notice.hidden = false;
+      notice.textContent = t.loading || t.unavailable;
+      note.hidden = true;
+      return;
+    }
+
+    const model = energyMode ? sankeyEnergyModel(this._energyCache[this.period]?.totals) : sankeyModel(hass, this.config);
+    const fmt = energyMode ? formatKwh : formatWatts;
     const visible = model.ready && model.total > 0;
     // SVG does not implement the HTML hidden property consistently.
     svg.toggleAttribute("hidden", !visible);
     svg.replaceChildren();
     notice.hidden = visible;
-    notice.textContent = !model.ready ? t[model.reason] : t.idle;
+    notice.textContent = !model.ready ? (t[model.reason] || t.unavailable) : (energyMode ? (t.energyIdle || t.idle) : t.idle);
     note.hidden = !visible;
     if (!visible) return;
-    note.textContent = [t.note, model.difference !== 0 ? t.imbalance : "",
-      model.missing.grid ? t.gridMissing : "", model.missing.battery ? t.batteryMissing : ""].filter(Boolean).join(" ");
+    note.textContent = energyMode
+      ? [t.energyNote || t.note, model.difference !== 0 ? t.imbalance : ""].filter(Boolean).join(" ")
+      : [t.note, model.difference !== 0 ? t.imbalance : "",
+        model.missing.grid ? t.gridMissing : "", model.missing.battery ? t.batteryMissing : ""].filter(Boolean).join(" ");
     const element = (tag, attributes, text) => {
       const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
       for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
@@ -776,9 +939,10 @@ class EnergyLibSankeyCard extends HTMLElement {
       return node;
     };
     const summary = [...model.sources, ...model.sinks]
-      .map((node) => `${t[node.key]} ${formatWatts(node.value)}`).join(", ");
-    svg.setAttribute("aria-label", `${t.title}. ${summary}`);
-    svg.append(element("title", {}, `${t.title}. ${summary}`));
+      .map((node) => `${t[node.key]} ${fmt(node.value)}`).join(", ");
+    const cardTitle = energyMode ? (t.titleEnergy || t.title) : t.title;
+    svg.setAttribute("aria-label", `${cardTitle}. ${summary}`);
+    svg.append(element("title", {}, `${cardTitle}. ${summary}`));
     const height = 200;
     const top = 65;
     // One linear scale for all ribbons. Nodes get spacing outside the bus.
@@ -798,13 +962,13 @@ class EnergyLibSankeyCard extends HTMLElement {
             + ` V${endY + size} C${middleX} ${endY + size} ${middleX} ${startY + size} ${startX} ${startY + size} Z`,
           fill: item.color, "fill-opacity": "0.48",
         });
-        ribbon.append(element("title", {}, `${t[item.key]} ${formatWatts(item.value)}`));
+        ribbon.append(element("title", {}, `${t[item.key]} ${fmt(item.value)}`));
         svg.append(ribbon, element("rect", { x: source ? 158 : 394, y: nodeY, width: 8, height: size, fill: item.color }));
         const labelX = source ? 148 : 412;
         const align = source ? "end" : "start";
         const center = nodeY + size / 2;
         svg.append(element("text", { x: labelX, y: center - 3, "text-anchor": align }, t[item.key]),
-          element("text", { x: labelX, y: center + 14, "text-anchor": align, class: "value" }, formatWatts(item.value)));
+          element("text", { x: labelX, y: center + 14, "text-anchor": align, class: "value" }, fmt(item.value)));
         busY += size;
         // Reserve label room even for tiny readings. The bus scale stays linear.
         nodeY += Math.max(size, 40) + 24;
@@ -2669,6 +2833,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
       .zone{position:absolute;top:0;bottom:0}
       .zone.reserve{background:color-mix(in srgb,${RANGE_COLORS.backup} 38%,transparent)}
       .zone.daily{background:color-mix(in srgb,#38d39f 45%,transparent)}
+      .zone.daily.paused{opacity:.42}
       .zone span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;white-space:nowrap;color:var(--primary-text-color);opacity:.85}
       .soc{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--primary-text-color);border-radius:1px;pointer-events:none}
       .knob{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid var(--card-background-color,#1c1c1c);
@@ -2679,6 +2844,9 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
       .legend b{color:var(--primary-text-color);font-weight:600}
       .dot{width:10px;height:10px;border-radius:50%;flex:none}
       .desc{font-size:13px;color:var(--secondary-text-color);margin:10px 2px 0;line-height:1.5}
+      .mode-hint{display:flex;align-items:center;gap:6px;margin-top:8px;padding:7px 10px;border-radius:9px;font-size:12.5px;line-height:1.45;
+        color:var(--primary-text-color);background:var(--secondary-background-color)}
+      .mode-hint ha-icon{--mdc-icon-size:16px;color:var(--secondary-text-color);flex:none}
       .msg{font-size:13px;margin-top:6px;color:var(--secondary-text-color)} .msg.err{color:var(--error-color,#d32f2f)}
       [hidden]{display:none!important}
     </style><ha-card>
@@ -2689,6 +2857,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
         ${RANGE_KEYS.map((k) => `<button class="knob" id="knob-${k}" data-key="${k}" role="slider" style="background:${RANGE_COLORS[k]}"></button>`).join("")}</div>
       <div class="legend" id="legend"></div>
       <div class="desc" id="desc"></div>
+      <div class="mode-hint" id="mode-hint" hidden><ha-icon icon="mdi:information-outline"></ha-icon><span id="mode-hint-text"></span></div>
       <div class="msg" id="msg" role="status" hidden></div>
     </ha-card>`;
     const wrap = root.getElementById("wrap");
@@ -2808,7 +2977,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    const ids = [...RANGE_KEYS.map((k) => this.entity(k)), this.config.soc_entity].filter(Boolean);
+    const ids = [...RANGE_KEYS.map((k) => this.entity(k)), this.config.soc_entity, this.config.mode_entity].filter(Boolean);
     const key = ids.map((id) => hass.states[id]).concat(hass.locale?.language);
     if (this._key && key.every((v, i) => v === this._key[i])) return;
     this._key = key;
@@ -2856,6 +3025,14 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
     $("legend").innerHTML = keys.map((k) => `<div><span class="dot" style="background:${RANGE_COLORS[k]}"></span>${name[k]} <b>${fmt(this.value(k))}</b></div>`).join("");
     const fill = (text) => (text || "").replace("{min}", Math.round(min ?? 0)).replace("{backup}", Math.round(backup ?? 0)).replace("{max}", Math.round(max));
     $("desc").textContent = this.limited ? t.rangeOrder : fill(t.rangeDesc) + (keys.includes("max") ? fill(t.rangeDescMax) : "");
+    const mode = this.config.mode_entity && hass.states[this.config.mode_entity]?.state;
+    const paused = ["backup", "pv_charge_priority", "remote"].includes(mode);
+    $("daily").classList.toggle("paused", paused);
+    const modeHint = mode === "backup" ? fill(t.rangeModeBackup)
+      : mode === "pv_charge_priority" ? (t.rangeModePvPriority || "")
+      : mode === "remote" ? (t.rangeModeRemote || "") : "";
+    $("mode-hint").hidden = !modeHint;
+    if (modeHint) $("mode-hint-text").textContent = modeHint;
     $("msg").hidden = !this.message;
     $("msg").textContent = this.message;
     $("msg").classList.toggle("err", this.failed);
@@ -3017,39 +3194,80 @@ class EnergyLibSheet extends HTMLElement {
 class EnergyLibDetailList extends HTMLElement {
   setConfig(config) {
     this.config = config;
+    this._enabling = new Set();
+    this._enabledPending = new Set();
+    this._enableError = "";
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{display:block}
-      .row{display:flex;align-items:center;gap:14px;width:100%;padding:10px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .row{display:flex;align-items:center;gap:14px;width:100%;padding:10px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;box-sizing:border-box}
       .row:hover{background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
-      .row ha-icon{color:var(--secondary-text-color);--mdc-icon-size:22px}
+      .row.off{cursor:default;opacity:.76}
+      .row.off:hover{background:none}
+      .row ha-icon{color:var(--secondary-text-color);--mdc-icon-size:22px;flex:none}
       .row .n{flex:1;font-size:14px;min-width:0} .row .v{font-size:14px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
       .row.main .v{font-size:18px}
+      .off-tag{font-size:12px;color:var(--secondary-text-color);white-space:nowrap}
+      .en-btn{border:1px solid var(--primary-color);border-radius:8px;padding:3px 10px;background:color-mix(in srgb,var(--primary-color) 12%,transparent);
+        color:var(--primary-color);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+      .en-btn:disabled{opacity:.5;cursor:default}
       .sub{padding:12px 20px 2px;font-size:12px;color:var(--secondary-text-color)}
-      .hint{padding:8px 20px 4px;font-size:12px;line-height:1.5;color:var(--secondary-text-color)}
+      .hint{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 20px 4px;font-size:12px;line-height:1.5;color:var(--secondary-text-color)}
+      .msg{padding:4px 20px 0;font-size:12px;color:var(--secondary-text-color)} .msg.err{color:var(--error-color,#d32f2f)}
       .all{display:flex;align-items:center;gap:10px;margin:6px 12px 0;padding:10px 8px;border:0;border-top:1px solid var(--divider-color);background:none;
         color:var(--primary-color);font:inherit;font-size:14px;cursor:pointer;width:calc(100% - 24px)}
       .all span{flex:1;text-align:left}
-    </style><div id="list"></div><div class="hint" id="hint" hidden></div>
+      [hidden]{display:none!important}
+    </style><div id="list"></div><div class="hint" id="hint" hidden><span id="hint-text"></span><button type="button" class="en-btn" id="enable-all" hidden></button></div>
+    <div class="msg" id="detail-msg" hidden></div>
     <button class="all" id="all"><ha-icon icon="mdi:devices"></ha-icon><span id="all-text"></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
     root.getElementById("list").addEventListener("click", (e) => {
+      const btn = e.composedPath().find((n) => n.dataset?.enable);
+      if (btn) { this.enableEntities([btn.dataset.enable]); return; }
       const row = e.composedPath().find((n) => n.dataset?.entity);
       if (row) this.config.more?.(row.dataset.entity);
+    });
+    root.getElementById("enable-all").addEventListener("click", () => {
+      if (this._missingIds?.length) this.enableEntities(this._missingIds);
     });
     root.getElementById("all").addEventListener("click", () => this.config.device?.());
   }
 
   set hass(hass) {
     this._hass = hass;
-    const key = (this.config.groups || []).flatMap((g) => g.rows.map((r) => hass.states[r.entity])).concat(hass.locale?.language);
+    for (const id of [...this._enabledPending]) {
+      if (hass.states[id]) this._enabledPending.delete(id);
+    }
+    const key = (this.config.groups || []).flatMap((g) => g.rows.map((r) => hass.states[r.entity])).concat(hass.locale?.language, this._enabling.size, this._enabledPending.size, this._enableError);
     if (this._key && key.length === this._key.length && key.every((v, i) => v === this._key[i])) return;
     this._key = key;
     this.render();
   }
 
+  async enableEntities(entityIds) {
+    const hass = this._hass;
+    const ids = entityIds.filter((id) => !hass.states[id] && !this._enabling.has(id));
+    if (!ids.length || !hass?.user?.is_admin || typeof hass.callWS !== "function") return;
+    ids.forEach((id) => this._enabling.add(id));
+    this._enableError = "";
+    this.render();
+    try {
+      for (const entity_id of ids) {
+        await hass.callWS({ type: "config/entity_registry/update", entity_id, disabled_by: null });
+        this._enabledPending.add(entity_id);
+      }
+    } catch (error) {
+      this._enableError = error?.message || String(error);
+    } finally {
+      ids.forEach((id) => this._enabling.delete(id));
+      this.render();
+    }
+  }
+
   render() {
     const hass = this._hass, c = this.config, t = translate(hass, "dashboard");
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const isAdmin = Boolean(hass?.user?.is_admin && typeof hass?.callWS === "function");
     const value = (s) => {
       if (UNKNOWN_STATES.includes(s.state)) return "--";
       if (hass.formatEntityState) return hass.formatEntityState(s);
@@ -3057,25 +3275,49 @@ class EnergyLibDetailList extends HTMLElement {
       return unit ? `${s.state} ${unit}` : s.state;
     };
     const label = (row, s) => {
-      const name = hass.entities?.[row.entity]?.name || s.attributes?.friendly_name || row.entity;
+      const domain = row.entity.split(".")[0];
+      const key = row.key || hass.entities?.[row.entity]?.translation_key;
+      const localized = key ? hass.localize?.(`component.energylib.entity.${domain}.${key}.name`) : "";
+      const name = hass.entities?.[row.entity]?.name || s?.attributes?.friendly_name || localized || key || row.entity;
       const device = c.device_name;
       return device && name.startsWith(`${device} `) ? name.slice(device.length + 1) : name;
     };
-    let missing = false;
+    const missingIds = [];
     const html = (c.groups || []).map((g, gi) => {
-      const rows = g.rows.filter((r) => hass.states[r.entity]);
-      if (rows.length < g.rows.length) missing = true;
-      if (!rows.length) return "";
-      return (g.title ? `<div class="sub">${esc(g.title)}</div>` : "") + rows.map((r, i) => {
-        const s = hass.states[r.entity];
-        return `<button class="row${gi === 0 && i === 0 ? " main" : ""}" data-entity="${esc(r.entity)}"><ha-icon icon="${esc(r.icon || s.attributes?.icon || "mdi:chart-line")}"></ha-icon>`
-          + `<span class="n">${esc(label(r, s))}</span><span class="v">${esc(value(s))}</span></button>`;
-      }).join("");
+      const live = g.rows.filter((r) => hass.states[r.entity]);
+      const disabled = g.rows.filter((r) => !hass.states[r.entity]);
+      disabled.forEach((r) => missingIds.push(r.entity));
+      if (!live.length && !disabled.length) return "";
+      return (g.title ? `<div class="sub">${esc(g.title)}</div>` : "")
+        + live.map((r, i) => {
+          const s = hass.states[r.entity];
+          return `<button class="row${gi === 0 && i === 0 ? " main" : ""}" data-entity="${esc(r.entity)}"><ha-icon icon="${esc(r.icon || s.attributes?.icon || "mdi:chart-line")}"></ha-icon>`
+            + `<span class="n">${esc(label(r, s))}</span><span class="v">${esc(value(s))}</span></button>`;
+        }).join("")
+        + disabled.map((r) => {
+          const busy = this._enabling.has(r.entity);
+          const pending = this._enabledPending.has(r.entity);
+          const action = !isAdmin ? `<span class="off-tag">${esc(t.detailOff)}</span>`
+            : pending ? `<span class="off-tag">${esc(t.detailEnabledWait)}</span>`
+            : `<button type="button" class="en-btn" data-enable="${esc(r.entity)}" ${busy ? "disabled" : ""}>${esc(busy ? t.detailEnabling : t.detailEnable)}</button>`;
+          return `<div class="row off"><ha-icon icon="${esc(r.icon || "mdi:chart-line")}"></ha-icon><span class="n">${esc(label(r, null))}</span>${action}</div>`;
+        }).join("");
     }).join("");
+    this._missingIds = missingIds;
     this.shadowRoot.getElementById("list").innerHTML = html;
     const hint = this.shadowRoot.getElementById("hint");
-    hint.hidden = !(c.hint && missing);
-    hint.textContent = c.hint || "";
+    hint.hidden = !(c.hint && missingIds.length);
+    this.shadowRoot.getElementById("hint-text").textContent = c.hint || "";
+    const enAll = this.shadowRoot.getElementById("enable-all");
+    const actionable = missingIds.filter((id) => !this._enabledPending.has(id));
+    enAll.hidden = !(isAdmin && actionable.length > 1);
+    enAll.disabled = this._enabling.size > 0;
+    enAll.textContent = this._enabling.size > 0 ? (t.detailEnabling || "") : (t.detailEnableAll || "");
+    const msg = this.shadowRoot.getElementById("detail-msg");
+    const msgText = this._enableError || (this._enabledPending.size > 0 ? t.detailEnabledWait : "");
+    msg.hidden = !msgText;
+    msg.textContent = msgText || "";
+    msg.classList.toggle("err", Boolean(this._enableError));
     this.shadowRoot.getElementById("all-text").textContent = t.detailAll || "";
     this.shadowRoot.getElementById("all").hidden = !c.device;
   }
@@ -3094,7 +3336,7 @@ class EnergyLibDispatchEntry extends HTMLElement {
         color:var(--c,#b28aff);background:color-mix(in srgb,var(--c,#b28aff) 18%,transparent)}
       .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
       .txt b{font-size:15px;font-weight:500} .txt span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .txt span.run{color:var(--c);font-weight:600}
+      .txt span.run{color:var(--c);font-weight:600} .txt span.warn{color:var(--warning-color,#e67e22)}
       button{font:inherit;font-size:14px;padding:9px 16px;border-radius:10px;cursor:pointer;border:0;background:var(--primary-color);color:var(--text-primary-color,#fff);font-weight:500;white-space:nowrap}
       button:disabled{opacity:.45;cursor:default}
     </style><ha-card><div class="ic" id="ic"><ha-icon icon="mdi:battery-sync-outline"></ha-icon></div>
@@ -3126,6 +3368,8 @@ class EnergyLibDispatchEntry extends HTMLElement {
     const status = state?.state;
     const attrs = state?.attributes || {};
     const running = ["charging", "discharging", "holding"].includes(status);
+    const touBlocked = !running && ["idle", "stopped", "completed"].includes(status)
+      && this._hass.states[this.config.work_mode_entity]?.state === "time_of_use";
     const $ = (id) => this.shadowRoot.getElementById(id);
     $("title").textContent = t.title;
     let line = t[status] || t.unknown;
@@ -3133,11 +3377,13 @@ class EnergyLibDispatchEntry extends HTMLElement {
     if (running && Number.isFinite(end)) {
       const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
       line += ` · ${(d.dispatchLeft || "{time}").replace("{time}", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`)}`;
-    } else if (["idle", "stopped", "completed"].includes(status)) line = d.dispatchIdle || line;
+    } else if (touBlocked && t.tou) line = t.tou;
+    else if (["idle", "stopped", "completed"].includes(status)) line = d.dispatchIdle || line;
     $("line").textContent = line;
     $("line").classList.toggle("run", running);
+    $("line").classList.toggle("warn", touBlocked);
     this.style.setProperty("--c", status === "discharging" ? "#ff9f43" : "#38d39f");
-    $("ic").style.setProperty("--c", running ? (status === "discharging" ? "#ff9f43" : "#38d39f") : "#b28aff");
+    $("ic").style.setProperty("--c", running ? (status === "discharging" ? "#ff9f43" : "#38d39f") : touBlocked ? "#e67e22" : "#b28aff");
     $("open").textContent = running ? d.dispatchView : d.dispatchOpen;
   }
 
@@ -3577,7 +3823,8 @@ class EnergyLibTouCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    const key = [this.config.entity, this.config.mode_entity, this.config.select_entity].map((id) => hass.states[id]).concat(hass.locale?.language);
+    const key = [this.config.entity, this.config.mode_entity, this.config.select_entity, this.config.grid_charge_entity]
+      .map((id) => hass.states[id]).concat(hass.locale?.language);
     if (this._key && key.every((v, i) => v === this._key[i])) return;
     this._key = key;
     // The saved plan shows until the sensor reports the plan again (equal or, if
@@ -3656,6 +3903,12 @@ class EnergyLibTouCard extends HTMLElement {
     } else if (d.action === "save") {
       this.save();
       return;
+    } else if (d.action === "activate-tou") {
+      this.activateTou();
+      return;
+    } else if (d.action === "enable-grid-charge") {
+      this.enableGridCharge();
+      return;
     } else if (d.action === "cancel") {
       this.draft = null; this.form = null;
     } else {
@@ -3711,15 +3964,60 @@ class EnergyLibTouCard extends HTMLElement {
   }
 
   modeWord(key) {
-    return this._hass.localize?.(`component.energylib.entity.select.home_mode.state.${key}`) || key;
+    return (this.config.mode_entity && EnergyLibModeCard.modeWord(this._hass, this.config, key))
+      || this._hass.localize?.(`component.energylib.entity.select.home_mode.state.${key}`)
+      || key;
+  }
+
+  activateTou() {
+    this.queue = this.queue.then(async () => {
+      const hass = this._hass, t = this.texts, c = this.config;
+      const touOption = EnergyLibModeCard.modes(hass, c).find((m) => m.key === "time_of_use");
+      if (!touOption && !c.device_id) return;
+      this.busy = true; this.message = t.applying; this.failed = false; this.render();
+      try {
+        if (c.device_id && (!c.select_entity || touOption?.key)) {
+          await hass.callService("energylib", "set_ems_mode", { device_id: c.device_id, mode: "time_of_use" });
+        } else if (c.select_entity && touOption) {
+          await hass.callService("select", "select_option", { entity_id: c.select_entity, option: touOption.label });
+        }
+        this.message = t.applied;
+      } catch (error) {
+        this.message = error?.message || String(error);
+        this.failed = true;
+      } finally {
+        this.busy = false; this._key = null; this.render();
+      }
+    });
+    return this.queue;
+  }
+
+  enableGridCharge() {
+    if (!this.config.grid_charge_entity) return this.queue;
+    this.queue = this.queue.then(async () => {
+      const hass = this._hass, t = this.texts;
+      this.busy = true; this.message = t.applying; this.failed = false; this.render();
+      try {
+        await hass.callService("switch", "turn_on", { entity_id: this.config.grid_charge_entity });
+        this.message = t.applied;
+      } catch (error) {
+        this.message = error?.message || String(error);
+        this.failed = true;
+      } finally {
+        this.busy = false; this._key = null; this.render();
+      }
+    });
+    return this.queue;
   }
 
   render() {
     if (!this.config || !this._hass || !this.root) return;
     const hass = this._hass, t = this.texts, c = this.config;
     const sensor = hass.states[c.entity];
+    const modeSensor = c.mode_entity ? hass.states[c.mode_entity] : null;
+    const modeState = modeSensor && !UNKNOWN_STATES.includes(modeSensor.state) ? modeSensor.state : null;
     const offline = !sensor || ["unknown", "unavailable"].includes(sensor.state);
-    const remote = sensor?.state === "remote";
+    const remote = sensor?.state === "remote" || modeState === "remote";
     const locked = offline || remote || this.busy;
     const plan = this.shown;
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
@@ -3743,11 +4041,22 @@ class EnergyLibTouCard extends HTMLElement {
     const days = TOU_DAYS.map((d) => `<button class="day" data-day="${d}" aria-pressed="${plan.weekdays.includes(d)}" ${locked ? "disabled" : ""}>${esc((t.weekdays || {})[d] || d)}</button>`).join("");
     const outside = plan.outside_mode !== undefined ? `<label class="outside">${esc(t.touOutside)}
         <select data-outside ${locked ? "disabled" : ""}>${TOU_OUTSIDE.map((m) => `<option value="${m}" ${m === plan.outside_mode ? "selected" : ""}>${esc(this.modeWord(m))}</option>`).join("")}</select></label>` : "";
-    const note = offline ? "" : remote ? t.touRemote : "";
+    const modeLocked = modeState ? LOCKED_MODES.includes(modeState) : false;
+    const inactive = !offline && !remote && (sensor?.state === "inactive" || (modeState !== null && modeState !== "time_of_use"));
+    const touOption = EnergyLibModeCard.modes(hass, c).find((m) => m.key === "time_of_use");
+    const canActivate = inactive && !modeLocked && (Boolean(touOption) || (!c.select_entity && Boolean(c.device_id)));
+    const standbyText = !inactive ? "" : modeLocked ? (t.touModeLocked || "").replace("{mode}", this.modeWord(modeState))
+      : modeState ? (t.touStandby || "").replace("{mode}", this.modeWord(modeState)) : (t.touInactive || "");
+    const gridChargeOff = !offline && plan.periods.some((p) => p.type === "charge") && c.grid_charge_entity && hass.states[c.grid_charge_entity]?.state === "off";
+    const hints = [
+      remote && t.touRemote ? `<div class="hint lock"><ha-icon icon="mdi:lock-outline"></ha-icon><span>${esc(t.touRemote)}</span></div>` : "",
+      inactive && standbyText ? `<div class="hint"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>${esc(standbyText)}</span>${canActivate ? `<button type="button" class="hint-btn" data-action="activate-tou" ${this.busy ? "disabled" : ""}>${esc(t.touActivate)}</button>` : ""}</div>` : "",
+      gridChargeOff && t.touGridChargeOff ? `<div class="hint warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${esc(t.touGridChargeOff)}</span><button type="button" class="hint-btn" data-action="enable-grid-charge" ${this.busy ? "disabled" : ""}>${esc(t.touEnableGridCharge)}</button></div>` : "",
+    ].filter(Boolean).join("");
     // While the plan is not in use (another EMS mode) only the title line shows; a
     // tap opens it. Never folded with unsaved edits, nor on the phone's control page
     // ("unfolded", 12-04, user: the page has the room).
-    const foldable = sensor?.state === "inactive" && !this.config.unfolded;
+    const foldable = (sensor?.state === "inactive" || (modeState !== null && !remote && modeState !== "time_of_use")) && !this.config.unfolded;
     const folded = foldable && !this.open && !this.draft && !this.form;
     const summary = plan.periods.length ? ` · ${plan.periods.length}` : "";
     this.root.innerHTML = `<style>
@@ -3787,20 +4096,25 @@ class EnergyLibTouCard extends HTMLElement {
       .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px} .day{min-height:30px;padding:0}
       .outside{margin-top:12px}
       button:disabled{opacity:.5;cursor:default}
+      .hint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;font-size:12.5px;line-height:1.45;margin-bottom:10px;color:var(--primary-text-color);background:var(--secondary-background-color)}
+      .hint ha-icon{--mdc-icon-size:18px;color:var(--secondary-text-color);flex:none}
+      .hint span{flex:1;min-width:160px}
+      .hint.warn{background:color-mix(in srgb,#ff9f43 14%,var(--secondary-background-color))} .hint.warn ha-icon,.hint.lock ha-icon{color:var(--warning-color,#e67e22)}
+      .hint-btn{min-height:30px;padding:4px 10px;border-radius:8px;border:1px solid var(--primary-color);background:color-mix(in srgb,var(--primary-color) 12%,transparent);color:var(--primary-color);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
       .msg{font-size:13px;margin-top:8px;color:var(--secondary-text-color)} .msg.err{color:var(--error-color,#d32f2f)}
       [hidden]{display:none!important}
     </style><ha-card class="${folded ? "folded" : foldable ? "open" : ""}">
       <${foldable ? `button type="button" data-action="fold" aria-expanded="${!folded}"` : "div"} class="head"><ha-icon icon="mdi:calendar-clock"></ha-icon><h3>${esc(t.tou)}</h3>
         <span class="now">${sensor && hass.formatEntityState ? esc(hass.formatEntityState(sensor)) : ""}${esc(summary)}</span>
         ${foldable ? `<ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>` : ""}</${foldable ? "button" : "div"}>
-      ${folded ? "" : `${rows || `<div class="empty">${esc(t.noPeriods)}</div>`}
+      ${folded ? "" : `${hints}${rows || `<div class="empty">${esc(t.noPeriods)}</div>`}
       ${form || `<button class="add" data-action="add" ${locked ? "disabled" : ""}>+ ${esc(t.touAdd)}</button>`}
       ${caps.days ? `<h4>${esc(t.activeDays)}</h4><div class="days">${days}</div>` : ""}
       ${outside}
       <div class="actions" ${this.dirty ? "" : "hidden"}>
         <button class="save" data-action="save" ${this.busy || this.form ? "disabled" : ""}>${esc(this.busy ? t.applying : t.touSave)}</button>
         <button class="plain" data-action="cancel" ${this.busy ? "disabled" : ""}>${esc(t.touUndo)}</button></div>
-      <div class="msg${this.failed ? " err" : ""}" role="status" ${this.message || note ? "" : "hidden"}>${esc(this.message || note)}</div>`}
+      <div class="msg${this.failed ? " err" : ""}" role="status" ${this.message ? "" : "hidden"}>${esc(this.message)}</div>`}
     </ha-card>`;
   }
 
@@ -4010,12 +4324,14 @@ class EnergyLibDispatchCard extends HTMLElement {
       <style>
         :host{display:block}ha-card{padding:20px;color:var(--primary-text-color)}
         h3{margin:0 0 16px;font-size:20px}p{margin:10px 0;color:var(--secondary-text-color);line-height:1.5}
-        .direction,.fields,.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+        .fields,.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+        .direction{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
         button,input{font:inherit;box-sizing:border-box;border-radius:10px;min-height:48px}
         button{cursor:pointer;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);padding:10px 14px}
         button[aria-pressed="true"]{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}
         button:disabled{opacity:.45;cursor:default}label{font-size:14px;display:block}
         .input{display:flex;align-items:center;gap:8px;margin-top:8px}input{width:100%;min-width:0;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);padding:10px}
+        input:disabled{opacity:.5;cursor:default}
         .unit{min-width:32px;color:var(--secondary-text-color)}
         .actions{grid-template-columns:1fr;margin-bottom:0}.actions.running{grid-template-columns:1fr 1fr}
         #start{background:var(--primary-color);color:var(--text-primary-color,#fff);border:0;font-weight:600}
@@ -4042,6 +4358,7 @@ class EnergyLibDispatchCard extends HTMLElement {
         <div class="direction" role="group" id="direction">
           <button id="charge" type="button" aria-pressed="true"></button>
           <button id="discharge" type="button" aria-pressed="false"></button>
+          <button id="hold" type="button" aria-pressed="false"></button>
         </div>
         <div class="fields">
           <label><span id="power-label"></span><div class="input"><input id="power" type="number" min="0" step="0.1" inputmode="decimal" required><span class="unit">kW</span></div></label>
@@ -4055,8 +4372,19 @@ class EnergyLibDispatchCard extends HTMLElement {
         <p id="access-error" role="alert" hidden></p>
       </ha-card>`;
     this.el = (id) => this.root.getElementById(id);
-    ["charge", "discharge"].forEach((direction) => {
-      this.el(direction).onclick = () => { this.direction = direction; this.render(); };
+    ["charge", "discharge", "hold"].forEach((direction) => {
+      this.el(direction).onclick = () => {
+        if (direction === "hold" && this.direction !== "hold") {
+          const cur = this.el("power").value;
+          if (cur && Number(cur) !== 0) this.savedPower = cur;
+          this.el("power").value = "0";
+        } else if (direction !== "hold" && this.direction === "hold" && this.savedPower) {
+          this.el("power").value = this.savedPower;
+        }
+        this.direction = direction;
+        this.el("error").hidden = true;
+        this.render();
+      };
     });
     this.classList?.toggle("embedded", Boolean(config.embedded));
     // Common durations in one tap (12-04); any other is typed in minutes.
@@ -4084,9 +4412,10 @@ class EnergyLibDispatchCard extends HTMLElement {
     return translate(this._hass, "dispatch");
   }
   snapshot(allowZero = false) {
-    const power = Number(this.el("power").value), minutes = Number(this.el("duration").value);
+    const hold = this.direction === "hold";
+    const power = hold ? 0 : Number(this.el("power").value), minutes = Number(this.el("duration").value);
     const limit = Number(this.settings.max_power_kw);
-    if (!Number.isFinite(power) || !Number.isFinite(minutes) || power < 0 || (!allowZero && power === 0) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error(this.texts.invalid);
+    if (!Number.isFinite(power) || !Number.isFinite(minutes) || power < 0 || (!hold && !allowZero && power === 0) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error(this.texts.invalid);
     if (!Number.isFinite(limit) || limit <= 0 || power > limit) throw new Error(`${this.texts.powerLimit}${Number.isFinite(limit) ? ` (${limit} kW)` : ""}`);
     return { power, minutes, direction: this.direction };
   }
@@ -4122,7 +4451,7 @@ class EnergyLibDispatchCard extends HTMLElement {
         // client's later draft edits. The backend still gates/serializes/readbacks.
         await this._hass.callService("energylib", "set_battery_power", {
           device_id: this.config.device_id,
-          power_kw: snapshot.direction === "charge" ? -snapshot.power : snapshot.power,
+          power_kw: snapshot.direction === "hold" ? 0 : snapshot.direction === "charge" ? -snapshot.power : snapshot.power,
           duration: snapshot.minutes * 60,
         });
       });
@@ -4185,14 +4514,20 @@ class EnergyLibDispatchCard extends HTMLElement {
     const available = state && !["unknown", "unavailable"].includes(state.state)
       && [settings.power_kw, settings.duration_minutes, settings.max_power_kw].every((v) => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v)));
     if (!this.initialized && available) {
-      this.el("power").value = settings.power_kw; this.el("duration").value = settings.duration_minutes; this.initialized = true;
+      if (status === "holding") this.direction = "hold";
+      else if (status === "discharging") this.direction = "discharge";
+      this.el("power").value = this.direction === "hold" ? "0" : settings.power_kw;
+      this.el("duration").value = settings.duration_minutes; this.initialized = true;
     }
     this.el("power").max = settings.max_power_kw ?? "";
+    this.el("power").disabled = this.direction === "hold";
+    if (this.direction === "hold") this.el("power").value = "0";
     const text = (id, value) => { this.el(id).textContent = value; };
-    text("title", t.title); text("charge", t.charge); text("discharge", t.discharge);
+    text("title", t.title); text("charge", t.charge); text("discharge", t.discharge); text("hold", t.hold);
     this.el("direction").setAttribute("aria-label", t.title);
     this.el("charge").setAttribute("aria-pressed", String(this.direction === "charge"));
     this.el("discharge").setAttribute("aria-pressed", String(this.direction === "discharge"));
+    this.el("hold").setAttribute("aria-pressed", String(this.direction === "hold"));
     text("power-label", t.power); text("duration-label", t.duration); text("minutes", t.minutes);
     DISPATCH_PRESETS.forEach((m) => {
       const b = this.el(`preset-${m}`);
@@ -4208,11 +4543,12 @@ class EnergyLibDispatchCard extends HTMLElement {
     this.el("leave-tou").disabled = this.busy; text("leave-tou", t.leaveTou);
     let valid = false; try { this.snapshot(); valid = true; } catch { /* inline constraints; no command */ }
     this.el("start").disabled = this.busy || this.controlsDisabled || !this.accessEnabled || syncing || !available || !valid || tou;
-    text("start", this.busy ? t.busy : running ? t.update : this.direction === "charge" ? t.startCharge : t.startDischarge);
+    text("start", this.busy ? t.busy : running ? t.update : this.direction === "hold" ? t.startHold : this.direction === "charge" ? t.startCharge : t.startDischarge);
     this.el("stop").disabled = this.busy; this.el("stop").hidden = !stoppable; text("stop", t.stop);
     this.el("actions").classList.toggle("running", stoppable);
     const formatPower = (value) => typeof value === "number" && Number.isFinite(value) ? `${Math.abs(value).toFixed(2)} kW` : "—";
-    text("target", attrs.target_power_kw == null ? "" : `${t.target}: ${t[attrs.target_power_kw < 0 ? "charge" : "discharge"]} ${formatPower(attrs.target_power_kw)}`);
+    const targetKind = attrs.target_power_kw < 0 ? "charge" : attrs.target_power_kw > 0 ? "discharge" : "hold";
+    text("target", attrs.target_power_kw == null ? "" : `${t.target}: ${t[targetKind]} ${formatPower(attrs.target_power_kw)}`);
     const actualDirection = attrs.actual_power_kw < 0 ? t.charge : attrs.actual_power_kw > 0 ? t.discharge : "";
     text("actual", `${t.actual}: ${actualDirection} ${formatPower(attrs.actual_power_kw)}`);
     const end = attrs.end_time ? Date.parse(attrs.end_time) : NaN;
