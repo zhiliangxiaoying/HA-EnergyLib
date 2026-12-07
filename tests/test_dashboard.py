@@ -599,7 +599,9 @@ class StrategyOutputTests(unittest.TestCase):
         curve = flow["cards"][3]
         self.assertNotIn("fold", curve)  # all of today's periods on the web (12-04)
         self.assertNotIn("forecast", curve)  # standalone EnergyLIB stays forecast-free
-        self.assertNotIn("forecast", self.out["gateway_admin"]["views"][0]["sections"][0]["cards"][3])
+        self.assertNotIn(
+            "forecast", self.out["gateway_admin"]["views"][0]["sections"][0]["cards"][3]
+        )
         self.assertEqual(curve["soc_entity"], "sensor.dev1_renamed_battery_total_soc")
         self.assertEqual(curve["mode_entity"], "sensor.dev1_renamed_work_mode")
         self.assertEqual(curve["backup_soc_entity"], "number.dev1_renamed_backup_soc")

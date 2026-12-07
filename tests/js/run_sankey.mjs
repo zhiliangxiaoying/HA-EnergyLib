@@ -144,6 +144,9 @@ assert.equal(energyCard.shadowRoot.querySelector(".tabs").hidden, false);
 assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "实时功率分配 · 桑基图");
 
 energyCard.setPeriod("today");
+// State updates while the counters load must not fetch them again.
+energyCard.hass = { ...energyCard._hass, states: { ...energyCard._hass.states } };
+energyCard.hass = { ...energyCard._hass, states: { ...energyCard._hass.states } };
 await new Promise((r) => setTimeout(r, 10));
 assert.equal(wsCalls.length, 6);
 assert.ok(wsCalls.every((m) => m.type === "recorder/statistic_during_period" && m.calendar?.period === "day"));

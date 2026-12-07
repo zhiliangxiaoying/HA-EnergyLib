@@ -893,7 +893,7 @@ class EnergyLibSankeyCard extends HTMLElement {
     this._syncTabs();
     if (this.period !== "live") {
       const cached = this._energyCache[this.period];
-      if (!cached || Date.now() - cached.at >= 5 * 60 * 1000) this._fetchEnergy(this.period);
+      if (!this._loading && (!cached || Date.now() - cached.at >= 5 * 60 * 1000)) this._fetchEnergy(this.period);
     }
     this._render();
   }
@@ -2559,7 +2559,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         ? `L${x(p.t - CURVE_BUCKET_MS).toFixed(1)} ${y(prev.v).toFixed(1)} ` : "";
       return `${hold}${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
     }).join(" ");
-    if (!multi) {
+    if (!multi && drawn.length) {
       // Above zero in one colour, below in the other (import / export, discharge / charge).
       const points = drawn[0].points || [];
       const fPoints = drawn[0].fPoints || [];

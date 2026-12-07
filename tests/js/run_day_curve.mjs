@@ -269,6 +269,22 @@ const dashed = fcCard.shadowRoot.getElementById("svg").children
   .filter((n) => n.tagName === "path" && n.attrs["stroke-dasharray"] === "4 3");
 assert.ok(dashed.length >= 1, "tomorrow renders dashed forecast path");
 
+// One reading with no power history but a SOC history: the SOC line still draws, no crash.
+const socOnlyHass = {
+  ...fcHass,
+  async callWS(msg) {
+    if (msg.type === "history/history_during_period") {
+      return Object.fromEntries(msg.entity_ids.map((id) => [
+        id, id === "sensor.soc" ? [{ s: "60", lu: now - 3600 }, { s: "82", lu: now - 60 }] : [],
+      ]));
+    }
+    return fcHass.callWS(msg);
+  },
+};
+store.set("energylib.curveTab", "solar");
+const socOnly = new Card(); socOnly.setConfig({ ...fcConfig, forecast: false }); socOnly.hass = socOnlyHass; await settle();
+assert.ok(lines(socOnly).includes("#26a69a"), "SOC line drawn without power history");
+
 // External forecast hook injection: standalone config (no forecast_ws) picks up global hook automatically.
 globalThis.ENERGYLIB_FORECAST_HOOK = {
   ws: "mock/energy_forecast",
