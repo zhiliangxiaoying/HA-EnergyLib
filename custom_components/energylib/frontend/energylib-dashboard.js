@@ -2110,7 +2110,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
   }
 
   hasTomorrow() {
-    return Boolean(this.forecastWs() && this.forecast?.available && this.forecast?.days?.["1"]);
+    // Tomorrow forecast tab disabled on curve card (2026-12-09).
+    return false;
   }
 
   forecastDay() {
@@ -2281,13 +2282,13 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const tomorrow = this.offset === 1;
     const jobs = [];
     const forecastWs = this.forecastWs();
-    if (forecastWs && (!this.forecast || Date.now() - this.forecastAt > 15 * 60 * 1000)) {
+    if (forecastWs && (!this.forecast || Date.now() - this.forecastAt > 5 * 60 * 1000)) {
       jobs.push(hass.callWS({ type: forecastWs })
         .then((r) => {
           this.forecast = r?.available ? r : null;
           this.forecastAt = Date.now();
         })
-        .catch(() => { this.forecastAt = Date.now() - 12 * 60 * 1000; }));
+        .catch(() => { this.forecastAt = Date.now() - 4 * 60 * 1000; }));
     }
     // Past & today fetch real recorder history & statistics; tomorrow uses forecast payload directly.
     if (!tomorrow) {
@@ -2336,6 +2337,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
   live() {
     if (this.offset !== 0 || !onScreen(this)) return;
     let changed = false;
+    let wokeFromStandby = false;
     for (const tab of this.shown()) {
       const h = this.history[tab.power];
       // Only when this reading changed (hass updates on every entity in HA).
@@ -2346,6 +2348,11 @@ class EnergyLibDayCurveCard extends HTMLElement {
       if (w === null) continue;
       const t = Date.now() - h.day;
       const last = h.points[h.points.length - 1];
+      const prevV = last ? last.v : 0;
+      const curKw = w / 1000;
+      if (Math.abs(prevV) <= 0.003 && Math.abs(curKw) > 0.03) wokeFromStandby = true;
+      const fPts = this.forecast?.days?.["0"]?.points?.[tab.key];
+      if (fPts?.length && Math.abs(curKw - fPts[0][1]) > 0.08) wokeFromStandby = true;
       if (last && Math.floor(last.t / CURVE_BUCKET_MS) === Math.floor(t / CURVE_BUCKET_MS)) {
         last.n = (last.n || 1) + 1;
         last.v += (w / 1000 - last.v) / last.n; // running mean of the 5 minutes so far
@@ -2368,7 +2375,12 @@ class EnergyLibDayCurveCard extends HTMLElement {
         changed = true;
       }
     }
-    if (changed) this.draw();
+    if (wokeFromStandby && this.forecastWs() && Date.now() - this.forecastAt > 15 * 1000) {
+      this.forecastAt = 0;
+      this.refresh();
+    } else if (changed) {
+      this.draw();
+    }
   }
 
   pointAt(e) {
@@ -2485,8 +2497,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       if (text !== undefined) node.textContent = text;
       return node;
     };
-    // A past day: the last reading held until midnight.
+    // A past day: the last reading held until midnight; today: held until now so
+    // an unchanged standby period (0 W since 0:00) stays a flat solid line to now.
     const dayMs = 24 * 3600 * 1000;
+    const nowMs = this.offset === 0 ? Math.max(0, Math.min(dayMs, Date.now() - day)) : dayMs;
     const series = shown.map((tab) => {
       if (tomorrow) {
         const fPts = this.forecastSeriesFor(tab.key);
@@ -2496,12 +2510,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
       let points = h && h.day === day ? h.points : null;
       if (points?.length && this.offset < 0 && points[points.length - 1].t < dayMs - CURVE_BUCKET_MS) {
         points = [...points, { t: dayMs - CURVE_BUCKET_MS / 2, v: points[points.length - 1].v }];
+      } else if (points?.length && this.offset === 0 && points[points.length - 1].t < nowMs - CURVE_BUCKET_MS) {
+        points = [...points, { t: nowMs, v: points[points.length - 1].v }];
       }
       let fPoints = [];
       if (this.offset === 0 && fDay) {
         const rawF = this.forecastSeriesFor(tab.key);
         const lastReal = points?.length ? points[points.length - 1] : null;
-        const cutT = lastReal ? lastReal.t : (this.forecast?.now_ms ?? 0);
+        const cutT = lastReal ? lastReal.t : (this.forecast?.now_ms ?? nowMs);
         const tail = rawF.filter((p) => p.t > cutT);
         fPoints = lastReal && tail.length ? [{ t: lastReal.t, v: lastReal.v, forecast: true }, ...tail] : tail;
       }
@@ -2518,10 +2534,13 @@ class EnergyLibDayCurveCard extends HTMLElement {
       } else {
         const hs = socEnt && this.history[socEnt];
         if (hs && hs.day === day) socReal = hs.points || [];
+        if (this.offset === 0 && socReal.length && socReal[socReal.length - 1].t < nowMs - CURVE_BUCKET_MS) {
+          socReal = [...socReal, { t: nowMs, v: socReal[socReal.length - 1].v }];
+        }
         if (this.offset === 0 && fDay) {
           const rawS = this.forecastSeriesFor("soc");
           const lastS = socReal.length ? socReal[socReal.length - 1] : null;
-          const cutS = lastS ? lastS.t : (this.forecast?.now_ms ?? 0);
+          const cutS = lastS ? lastS.t : (this.forecast?.now_ms ?? nowMs);
           const tailS = rawS.filter((p) => p.t > cutS);
           socForecast = lastS && tailS.length ? [{ t: lastS.t, v: lastS.v, forecast: true }, ...tailS] : tailS;
         }
@@ -2694,7 +2713,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       text = fill(t.recapTomorrow, { solar: ft.solar.toFixed(1), load: ft.load.toFixed(1) });
       if (ft.grid_import >= 0.5 && t.recapTomorrowGrid) {
         text += fill(t.recapTomorrowGrid, { imp: ft.grid_import.toFixed(1) });
-      } else if (ft.solar >= ft.load * 0.9 && t.recapTomorrowSurplus) {
+      } else if (ft.solar >= ft.load * 0.9 && this.forecast?.has_battery && t.recapTomorrowSurplus) {
         text += t.recapTomorrowSurplus;
       }
     } else if (this.offset === 0 && fDay?.totals && !this.forecast?.today_paused && (t.recapToday || t.recapTodayEst)) {
