@@ -3172,7 +3172,7 @@ class EnergyLibSheet extends HTMLElement {
     this.body = body;
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{position:fixed;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;font-family:var(--paper-font-body1_-_font-family,inherit)}
+      :host{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;font-family:var(--paper-font-body1_-_font-family,inherit)}
       .back{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:fade .15s ease-out}
       .panel{position:relative;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 64px);display:flex;flex-direction:column;
         background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color);border-radius:20px;overflow:hidden;
