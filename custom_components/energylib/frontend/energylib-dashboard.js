@@ -1811,22 +1811,53 @@ function midnight(now = new Date()) {
   return d;
 }
 
-// History rows to 5-minute averages in kW (or raw unit when raw=true): [{t: ms since midnight, v}].
-function curvePoints(rows, start, unit, raw = false) {
+// History rows to time-weighted 5-minute averages in kW (or raw unit when raw=true):
+// [{t: ms since midnight, v}] with `.lastV` carrying the actual final recorded state value
+// so brief pulses followed by 0 W do not hold a stale bucket average across hours of standby.
+function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
   const scale = raw ? 1 : ({ W: 0.001, kW: 1, MW: 1000 }[unit] ?? 0.001);
-  const buckets = new Map();
+  const samples = [];
   for (const row of rows || []) {
     const value = Number(row.s ?? row.state);
     const when = row.lu !== undefined ? row.lu * 1000 : Date.parse(row.last_updated || row.last_changed);
     if (!Number.isFinite(value) || !Number.isFinite(when)) continue;
-    const key = Math.floor(Math.max(when - start, 0) / CURVE_BUCKET_MS);
-    const b = buckets.get(key) || { sum: 0, n: 0 };
-    b.sum += value * scale;
-    b.n += 1;
-    buckets.set(key, b);
+    samples.push({ t: Math.max(0, Math.min(endMs, when - start)), v: value * scale });
   }
-  return [...buckets.entries()].sort((a, b) => a[0] - b[0])
-    .map(([key, b]) => ({ t: key * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: b.sum / b.n }));
+  if (!samples.length) {
+    const empty = [];
+    empty.lastV = null;
+    return empty;
+  }
+  samples.sort((a, b) => a.t - b.t);
+  const buckets = new Map();
+  const addWeight = (key, v, w) => {
+    const b = buckets.get(key) || { wsum: 0, w: 0 };
+    b.wsum += v * w;
+    b.w += w;
+    buckets.set(key, b);
+  };
+  for (let i = 0; i < samples.length; i++) {
+    const cur = samples[i];
+    const nextT = i + 1 < samples.length
+      ? samples[i + 1].t
+      : Math.min(endMs, (Math.floor(cur.t / CURVE_BUCKET_MS) + 1) * CURVE_BUCKET_MS);
+    if (nextT <= cur.t) {
+      addWeight(Math.floor(cur.t / CURVE_BUCKET_MS), cur.v, 1);
+      continue;
+    }
+    let pos = cur.t;
+    while (pos < nextT) {
+      const key = Math.floor(pos / CURVE_BUCKET_MS);
+      const bEnd = Math.min(nextT, (key + 1) * CURVE_BUCKET_MS);
+      addWeight(key, cur.v, bEnd - pos);
+      pos = bEnd;
+    }
+  }
+  const pts = [...buckets.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([key, b]) => ({ t: key * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: b.w > 0 ? b.wsum / b.w : 0 }));
+  pts.lastV = samples[samples.length - 1].v;
+  return pts;
 }
 
 // A round axis step for the readings' range (kW).
@@ -2357,6 +2388,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         last.n = (last.n || 1) + 1;
         last.v += (w / 1000 - last.v) / last.n; // running mean of the 5 minutes so far
       } else h.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: w / 1000, n: 1 });
+      h.points.lastV = curKw;
       changed = true;
     }
     const socEnt = this.config?.soc_entity;
@@ -2508,10 +2540,22 @@ class EnergyLibDayCurveCard extends HTMLElement {
       }
       const h = this.history[tab.power];
       let points = h && h.day === day ? h.points : null;
-      if (points?.length && this.offset < 0 && points[points.length - 1].t < dayMs - CURVE_BUCKET_MS) {
-        points = [...points, { t: dayMs - CURVE_BUCKET_MS / 2, v: points[points.length - 1].v }];
-      } else if (points?.length && this.offset === 0 && points[points.length - 1].t < nowMs - CURVE_BUCKET_MS) {
-        points = [...points, { t: nowMs, v: points[points.length - 1].v }];
+      if (points?.length) {
+        const liveW = this.offset === 0 ? stateWatts(this._hass, tab.power) : null;
+        const holdV = liveW !== null ? liveW / 1000 : (Number.isFinite(points.lastV) ? points.lastV : points[points.length - 1].v);
+        const lastPt = points[points.length - 1];
+        if (this.offset < 0 && lastPt.t < dayMs - CURVE_BUCKET_MS) {
+          const endT = dayMs - CURVE_BUCKET_MS / 2;
+          const stepT = Math.min(endT, lastPt.t + CURVE_BUCKET_MS);
+          points = Math.abs(holdV - lastPt.v) > 0.002 && stepT < endT
+            ? [...points, { t: stepT, v: holdV }, { t: endT, v: holdV }]
+            : [...points, { t: endT, v: holdV }];
+        } else if (this.offset === 0 && lastPt.t < nowMs - CURVE_BUCKET_MS) {
+          const stepT = Math.min(nowMs, lastPt.t + CURVE_BUCKET_MS);
+          points = Math.abs(holdV - lastPt.v) > 0.002 && stepT < nowMs
+            ? [...points, { t: stepT, v: holdV }, { t: nowMs, v: holdV }]
+            : [...points, { t: nowMs, v: holdV }];
+        }
       }
       let fPoints = [];
       if (this.offset === 0 && fDay) {
