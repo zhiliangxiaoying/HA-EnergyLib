@@ -2714,12 +2714,17 @@ class EnergyLibDayCurveCard extends HTMLElement {
 
   drawSparks(day) {
     const dayMs = 24 * 3600 * 1000;
+    const nowMs = this.offset === 0 ? Math.max(CURVE_BUCKET_MS, Math.min(dayMs, Date.now() - day)) : dayMs;
     for (const tab of this.tabs) {
       const sp = this.shadowRoot?.getElementById(`spark-${tab.key}`);
       if (!sp) continue;
       const h = this.history[tab.power];
-      const pts = h && h.day === day ? h.points : null;
-      if (!pts || pts.length < 2) { sp.innerHTML = ""; continue; }
+      let pts = h && h.day === day ? h.points : null;
+      if (!pts || !pts.length) { sp.innerHTML = ""; continue; }
+      if (pts.length === 1) {
+        const endT = Math.max(pts[0].t + CURVE_BUCKET_MS, nowMs);
+        pts = [pts[0], { t: endT, v: pts[0].v }];
+      }
       const vals = pts.map((p) => Math.abs(p.v));
       const max = Math.max(0.2, ...vals);
       const col = (CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0];
@@ -2770,17 +2775,27 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const day = start.getTime();
     const today = this.offset === 0;
     const tomorrow = this.offset === 1;
-    const jobs = [];
+    const localJobs = [];
     const forecastWs = this.forecastWs();
-    if (forecastWs && (!this.forecast || Date.now() - this.forecastAt > 5 * 60 * 1000)) {
-      jobs.push(hass.callWS({ type: forecastWs })
+    // Never let slow external Open-Meteo / 28-day forecast computation block local today/past history paint.
+    if (forecastWs && !this._fcLoading && (!this.forecast || Date.now() - this.forecastAt > 5 * 60 * 1000)) {
+      this._fcLoading = true;
+      const fcJob = hass.callWS({ type: forecastWs })
         .then((r) => {
           this.forecast = r?.available ? r : null;
           this.forecastAt = Date.now();
+          if (this._hass) {
+            this.syncBattery();
+            this.mark();
+            this.tiles();
+            this.draw();
+          }
         })
-        .catch(() => { this.forecastAt = Date.now() - 4 * 60 * 1000; }));
+        .catch(() => { this.forecastAt = Date.now() - 4 * 60 * 1000; })
+        .finally(() => { this._fcLoading = false; });
+      if (tomorrow) localJobs.push(fcJob);
     }
-    // Past & today fetch real recorder history & statistics; tomorrow uses forecast payload directly.
+    // Past & today fetch real recorder history & statistics first for instant paint.
     if (!tomorrow) {
       // The shown readings, the battery power (to detect historical battery days even if unplugged today),
       // and every power reading needed for the day's periods (one request).
@@ -2788,7 +2803,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const wanted = [...new Set([...this.tabs.map((tab) => tab.power), socEnt, ...Object.values(this.config.segments || {})].filter(Boolean))]
         .filter((id) => !this.history[id] || this.history[id].day !== day);
       if (wanted.length) {
-        jobs.push(hass.callWS({
+        localJobs.push(hass.callWS({
           type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: wanted,
           minimal_response: true, no_attributes: true, significant_changes_only: false,
         }).then((r) => {
@@ -2806,14 +2821,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
         if (this.energy[key] !== undefined) continue;
         const period = today ? { calendar: { period: "day" } }
           : { fixed_period: { start_time: start.toISOString(), end_time: end.toISOString() } };
-        jobs.push(hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...period, types: ["change"] })
+        localJobs.push(hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...period, types: ["change"] })
           .then((r) => { this.energy[key] = Number.isFinite(r?.change) ? r.change : null; })
           .catch(() => { delete this.energy[key]; this.stale = true; this.retryAt = Date.now() + 15000; }));
       }
     }
-    if (!jobs.length) { this.syncBattery(); this.mark(); this.tiles(); this.draw(); return; }
+    if (!localJobs.length) { this.syncBattery(); this.mark(); this.tiles(); this.draw(); return; }
     this.loading = true;
-    try { await Promise.all(jobs); } finally { this.loading = false; }
+    try { await Promise.all(localJobs); } finally { this.loading = false; }
     this.syncBattery();
     this.mark();
     this.tiles();
