@@ -138,6 +138,15 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // with only its power reading opens HA's dialog of that reading instead.
   const houseDetails = buildHouseDetails(hass, device, t);
 
+  // EV chargers are their own devices under this one (one for the inverter's charger,
+  // one per charger an EMS manages): state and power on the live page, settings with
+  // the controls. Advanced settings appear once enabled.
+  const chargers = Object.values(hass.devices || {})
+    .filter((d) => d.via_device_id === device.id)
+    .map((d) => ({ ...deviceEntities(hass, d.id), title: d.name_by_user || d.name }))
+    .filter((e) => e["sensor.ev_charger_status"] || e["sensor.ev_charge_power"]);
+  const evPowerEntities = chargers.map((ev) => ev["sensor.ev_charge_power"]).filter(Boolean);
+
   // Live flow: the built-in house card. It shows a notice while a power value is missing.
   const flowCards = [heading(t.flow, "mdi:transit-connection-variant")];
   if (has(...power)) {
@@ -153,6 +162,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       // The EMS mode beside the running state (11-23: from the today card, now gone); a tap opens the selector.
       mode_entity: s("work_mode"), mode_select_entity: ent["select.home_mode"],
       alarm_entity: s("alarm_status"),
+      ...(ent["number.backup_soc"] ? { backup_soc_entity: ent["number.backup_soc"] } : {}),
+      ...(ent["number.min_soc"] ? { min_soc_entity: ent["number.min_soc"] } : {}),
+      ...(ent["number.export_limit"] ? { export_limit_entity: ent["number.export_limit"] } : {}),
+      ...(ent["switch.export_limit_enable"] ? { export_limit_enable_entity: ent["switch.export_limit_enable"] } : {}),
+      ...(evPowerEntities.length ? { ev_power_entities: evPowerEntities } : {}),
       details: houseDetails, device_name: device.name_by_user || device.name,
       device_path: `/config/devices/device/${device.id}`,
       text: {
@@ -160,6 +174,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
         importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging,
         gridMissing: t.gridMissing, batteryMissing: t.batteryMissing, offGrid: t.offGrid,
         negativeLoad: t.negativeLoad, unavailable: t.flowMissing, standby: t.standby, aria: t.houseAria, toDiagram: t.toDiagram, toHouse: t.toHouse,
+        segKind: t.segKind, segReason: t.segReason,
       },
     });
   }
@@ -282,13 +297,6 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   const controlCards = modeCard
     ? compact([powerTile, modeCard, ...tileControls(["switch.inverter_power", "select.home_mode"])])
     : compact([powerTile, ...tileControls(["switch.inverter_power"])]);
-  // EV chargers are their own devices under this one (one for the inverter's charger,
-  // one per charger an EMS manages): state and power on the live page, settings with
-  // the controls. Advanced settings appear once enabled.
-  const chargers = Object.values(hass.devices || {})
-    .filter((d) => d.via_device_id === device.id)
-    .map((d) => ({ ...deviceEntities(hass, d.id), title: d.name_by_user || d.name }))
-    .filter((e) => e["sensor.ev_charger_status"] || e["sensor.ev_charge_power"]);
   // With more than one charger, each one's tiles sit under its own name.
   const byCharger = (ev) => (chargers.length > 1 ? [heading(ev.title, "mdi:ev-station", "subtitle")] : []);
   const evCards = titled(heading(t.evCharger, "mdi:ev-station"), chargers.flatMap((ev) => [
@@ -475,6 +483,8 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ...(s("work_mode") ? { mode_entity: s("work_mode") } : {}),
     ...(ent["number.backup_soc"] ? { backup_soc_entity: ent["number.backup_soc"] } : {}),
     ...(ent["number.min_soc"] ? { min_soc_entity: ent["number.min_soc"] } : {}),
+    ...(ent["number.export_limit"] ? { export_limit_entity: ent["number.export_limit"] } : {}),
+    ...(ent["switch.export_limit_enable"] ? { export_limit_enable_entity: ent["switch.export_limit_enable"] } : {}),
     // The day's periods need the PV, home and grid readings; always pass battery when the
     // sensor exists so past days with a battery still show its curve and periods even if unplugged today.
     segments: has(power[0], power[1], power[3])
@@ -618,6 +628,7 @@ if (!window.customStrategies.some((s) => s.type === "energylib")) {
 // Exposed for in-browser checks; not part of the HA strategy API.
 window.energyLibDashboard = {
   buildView, buildHouseDetails, houseDetails: buildHouseDetails, deviceEntities, energyLibDevices, TRANSLATIONS, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, sankeyEnergyModel, houseModel, todaySplit,
+  houseKind, skyPhase, socFace, segKind, homeWeather,
 };
 
 // Built-in live energy flow (no third-party card), laid out like HA's energy card:
@@ -1218,6 +1229,81 @@ const HOUSE_ROUTES = {
   home: [[HOUSE_HUB, [680, 509]]], // junction into the house
 };
 const HOUSE_DASH = [[30, 0.25], [18, 0.45], [9, 0.8]]; // pulse tail layers: length (of 100), opacity
+// Parts of the picture that show the live state (12-11, after a reference app whose
+// house shows the battery level and lit panels), in the same 1170 x 906 frame:
+// the PV array's outline, the battery cabinet's 3D front & right faces, the lit windows
+// and the EV charger cable inside the garage.
+const HOUSE_PV = [[695, 234], [995, 218], [905, 395], [608, 380]];
+const HOUSE_BATTERY = {
+  front: { tl: [787, 577], tr: [840, 587], br: [840, 661], bl: [787, 648] },
+  side: { tl: [840, 587], tr: [858, 582], br: [858, 655], bl: [840, 661] },
+};
+const HOUSE_WINDOWS = [
+  [[229, 279], [285, 279], [304, 339], [253, 341]], [[311, 281], [358, 281], [386, 337], [337, 339]], // skylights
+  [[105, 306], [146, 306], [146, 390], [105, 390]], [[1016, 300], [1076, 300], [1076, 391], [1016, 391]], // gables
+  [[518, 434], [645, 439], [645, 595], [518, 572]], // living room
+  [[951, 469], [1039, 460], [1039, 628], [951, 643]], [[1054, 456], [1125, 448], [1125, 610], [1054, 623]], // dining room
+];
+const HOUSE_EV_CABLE = "M 447 510 Q 422 570 384 535";
+const HOUSE_SOC_COLORS = { charging: "#38d39f", discharging: "#ff9f43", standby: "#4fd1c5", low: "#e53935" };
+const HOUSE_SOC_LOW = 10; // % at or under which the cabinet shows red
+const WEATHER_ICONS = {
+  sunny: "mdi:weather-sunny", "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy",
+  cloudy: "mdi:weather-cloudy", rainy: "mdi:weather-rainy", pouring: "mdi:weather-pouring",
+  snowy: "mdi:weather-snowy", "snowy-rainy": "mdi:weather-snowy-rainy", fog: "mdi:weather-fog",
+  lightning: "mdi:weather-lightning", "lightning-rainy": "mdi:weather-lightning-rainy",
+  windy: "mdi:weather-windy", "windy-variant": "mdi:weather-windy-variant", hail: "mdi:weather-hail",
+};
+const DIM_WEATHER = new Set(["cloudy", "rainy", "pouring", "snowy", "snowy-rainy", "fog", "lightning", "lightning-rainy", "hail"]);
+
+// The one line over the house (12-11, after a reference app's status line): what the
+// system does now, named like the day's periods, from the same balanced readings the
+// cables are drawn from, so the line and the pulses never disagree.
+function houseKind(m) {
+  if (!m?.ready) return null;
+  const w = m.watts;
+  return segKind({ solar: Math.max(w.solar, 0) / 1000, battery: w.battery / 1000, grid: w.grid / 1000 }, FLOW_TOLERANCE_W / 1000);
+}
+
+// Day, dusk or night for the sky behind the house: HA's sun entity, else the clock.
+function skyPhase(hass, now = new Date()) {
+  const sun = hass?.states?.["sun.sun"];
+  const elevation = Number(sun?.attributes?.elevation);
+  if (sun && Number.isFinite(elevation)) return elevation > 6 ? "day" : elevation > -6 ? "dusk" : "night";
+  if (sun?.state === "above_horizon") return "day";
+  if (sun?.state === "below_horizon") return "night";
+  const h = now.getHours();
+  return h >= 8 && h < 17 ? "day" : (h >= 6 && h < 8) || (h >= 17 && h < 19) ? "dusk" : "night";
+}
+
+// First available HA weather entity, for the optional sky corner pill and panel dimness.
+function homeWeather(hass) {
+  for (const [id, st] of Object.entries(hass?.states || {})) {
+    if (!id.startsWith("weather.") || !st || ["unavailable", "unknown"].includes(st.state)) continue;
+    const temp = Number(st.attributes?.temperature);
+    const unit = st.attributes?.temperature_unit || "°C";
+    return {
+      state: st.state,
+      icon: WEATHER_ICONS[st.state] || "mdi:weather-partly-cloudy",
+      temp: Number.isFinite(temp) ? `${Math.round(temp)}${unit}` : "",
+      dim: DIM_WEATHER.has(st.state),
+    };
+  }
+  return null;
+}
+
+// The cabinet's 3D front and right faces filled to the SOC: { front, side, edge }.
+function socFace(soc) {
+  const f = Math.min(Math.max(soc, 0), 100) / 100;
+  const fill = ({ tl, tr, br, bl }) => {
+    const l = [bl[0], bl[1] - (bl[1] - tl[1]) * f];
+    const r = [br[0], br[1] - (br[1] - tr[1]) * f];
+    return { poly: [l, r, br, bl], l, r };
+  };
+  const front = fill(HOUSE_BATTERY.front);
+  const side = fill(HOUSE_BATTERY.side);
+  return { front: front.poly, side: side.poly, edge: [front.l, front.r, side.r] };
+}
 
 function routeLength(points) {
   let length = 0;
@@ -1278,25 +1364,84 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const route = ([id, pieces]) => `<g class="route" id="route-${id}">${pieces.map(piece).join("")}</g>`;
     const metric = (id, left) => `<button class="metric" id="metric-${id}" style="left:${left}%">`
       + `<span class="num"><b id="num-${id}"></b><small id="unit-${id}"></small></span><span class="name" id="name-${id}"></span></button>`;
+    const winPolys = HOUSE_WINDOWS.map((p) => `<polygon points="${pts(p)}"/>`).join("");
     root.innerHTML = `<style>
-      :host{display:block;--flow-a:#1f9d86;--flow-b:#7ef2d6;--head:#fff}
-      :host(.light){--flow-a:#0b7f6e;--flow-b:#2ec2a6;--head:#f4fffc}
-      ha-card{overflow:hidden;position:relative}
+      :host{display:block;--flow-a:#1f9d86;--flow-b:#7ef2d6;--head:#fff;--sky:radial-gradient(ellipse 96% 64% at 62% 10%,rgba(54,136,232,.46),rgba(20,44,86,.30) 52%,transparent 82%)}
+      :host(.sky-dusk){--sky:radial-gradient(ellipse 98% 62% at 56% 18%,rgba(242,134,74,.38),rgba(116,66,154,.30) 50%,transparent 82%)}
+      :host(.sky-night){--sky:radial-gradient(ellipse 94% 60% at 50% 8%,rgba(38,82,164,.48),rgba(14,28,62,.32) 52%,transparent 82%)}
+      :host(.light){--flow-a:#0b7f6e;--flow-b:#2ec2a6;--head:#f4fffc;--sky:linear-gradient(180deg,rgba(104,178,255,.46) 0%,rgba(176,218,255,.22) 52%,transparent 84%)}
+      :host(.light.sky-dusk){--sky:linear-gradient(180deg,rgba(255,164,112,.42) 0%,rgba(188,146,222,.22) 52%,transparent 84%)}
+      :host(.light.sky-night){--sky:linear-gradient(180deg,rgba(68,98,158,.36) 0%,rgba(114,138,186,.18) 52%,transparent 84%)}
+      ha-card{overflow:hidden;position:relative;border-color:color-mix(in srgb,var(--divider-color,#fff) 14%,transparent)}
       :host(.frameless) ha-card{background:none;border:none;box-shadow:none;border-radius:0;
         margin:0 calc(-1 * var(--bleed-right,0px)) 0 calc(-1 * var(--bleed-left,0px))}
       /* Edge to edge on a phone: the picture's own dark backdrop fades into the page at
          the top and bottom, and the sides are the screen's edges. */
       :host(.frameless) .stage{max-width:none}
-      :host(.frameless) img{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14%,#000 82%,transparent 100%);
-        mask-image:linear-gradient(to bottom,transparent 0,#000 14%,#000 82%,transparent 100%)}
-      .switch{position:absolute;left:8px;top:8px;z-index:2;width:36px;height:36px;padding:0;border:0;border-radius:50%;cursor:pointer;
+      :host(.frameless) img{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 10%,#000 84%,transparent 100%);
+        mask-image:linear-gradient(to bottom,transparent 0,#000 10%,#000 84%,transparent 100%)}
+      .switch{position:absolute;left:8px;top:8px;z-index:3;width:36px;height:36px;padding:0;border:0;border-radius:50%;cursor:pointer;
         display:flex;align-items:center;justify-content:center;color:var(--secondary-text-color);
-        background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 70%,transparent)}
+        background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 65%,transparent);backdrop-filter:blur(6px)}
       .switch:hover{color:var(--primary-text-color)} .switch ha-icon{--mdc-icon-size:20px}
+      .weather{position:absolute;right:10px;top:10px;z-index:3;display:flex;align-items:center;gap:4px;padding:4px 9px;border-radius:14px;
+        font-size:12px;font-weight:500;color:var(--primary-text-color);
+        background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 55%,transparent);backdrop-filter:blur(6px)}
+      .weather ha-icon{--mdc-icon-size:16px;color:#f7b731}
+      .weather.cool ha-icon{color:#7ab8ff}
+      /* One-line live summary above the house: clickable trigger for flagship "What's Happening" modal. */
+      .hero-head{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;
+        padding:12px 52px 2px;min-height:28px;text-align:center;border:0;background:none;width:100%;font:inherit;cursor:pointer;color:inherit}
+      .hero-head:hover .status-cta{opacity:1}
+      .status-pill{display:inline-flex;align-items:center;gap:7px;max-width:100%}
+      .status-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--sc,var(--secondary-text-color));
+        box-shadow:0 0 8px color-mix(in srgb,var(--sc,transparent) 75%,transparent)}
+      .status-text{font-size:clamp(15px,4.2cqw,18px);font-weight:600;letter-spacing:.01em;color:var(--primary-text-color);line-height:1.25}
+      .status-reason{font-size:11px;font-weight:500;padding:2px 8px;border-radius:10px;color:var(--secondary-text-color);
+        background:color-mix(in srgb,var(--secondary-text-color) 16%,transparent);white-space:nowrap}
+      .status-cta{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:500;color:#7db4ff;opacity:.85;white-space:nowrap}
+      :host(.light) .status-cta{color:#0284c7}
+      /* Native EnergyLIB / Home Assistant adaptive "What's Happening" modal */
+      .wh-backdrop{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;
+        background:rgba(15,23,42,.34);backdrop-filter:blur(8px)}
+      .wh-modal{width:min(440px,100%);max-height:min(90dvh,800px);overflow-y:auto;border-radius:22px;padding:18px 18px 16px;
+        color:var(--primary-text-color,#1e293b);
+        scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--secondary-text-color,#888) 32%,transparent) transparent;
+        background:linear-gradient(180deg,color-mix(in srgb,var(--primary-color,#03a9f4) 7%,var(--card-background-color,#fff)) 0%,var(--card-background-color,#fff) 118px);
+        border:1px solid color-mix(in srgb,var(--divider-color,#cbd5e1) 75%,transparent);
+        box-shadow:0 20px 54px rgba(15,23,42,.18),0 4px 14px rgba(15,23,42,.06);display:flex;flex-direction:column;gap:12px}
+      .wh-modal::-webkit-scrollbar{width:5px} .wh-modal::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--secondary-text-color,#888) 32%,transparent);border-radius:999px}
+      .wh-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      .wh-head h3{margin:0;font-size:15.5px;font-weight:650;color:var(--primary-text-color,#1e293b);display:inline-flex;align-items:center;gap:7px}
+      .wh-head h3::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:var(--primary-color,#03a9f4)}
+      .wh-close{width:30px;height:30px;border:0;border-radius:50%;cursor:pointer;
+        background:color-mix(in srgb,var(--secondary-text-color,#64748b) 10%,transparent);color:var(--secondary-text-color,#64748b);
+        font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center}
+      .wh-close:hover{background:color-mix(in srgb,var(--secondary-text-color,#64748b) 18%,transparent);color:var(--primary-text-color,#0f172a)}
+      .wh-story{font-size:15.5px;line-height:1.65;font-weight:500;color:var(--primary-text-color,#1e293b);margin:2px 0 0}
+      .wh-sun{color:var(--primary-color,#0284c7);font-weight:600}
+      .wh-disclaimer{font-size:11.5px;color:var(--secondary-text-color,#64748b);opacity:.78;margin-top:-4px}
+      .wh-chart-box{border-radius:16px;padding:13px 14px 12px;
+        background:color-mix(in srgb,var(--secondary-text-color,#64748b) 6%,var(--card-background-color,#fff));
+        border:1px solid color-mix(in srgb,var(--divider-color,#cbd5e1) 60%,transparent)}
+      .wh-chart-title{font-size:13px;font-weight:650;color:var(--primary-text-color,#1e293b);margin-bottom:2px}
+      .wh-chart-sub{font-size:11.5px;color:var(--secondary-text-color,#64748b);margin-bottom:8px}
+      .wh-chart svg{position:static;width:100%;height:144px;display:block;overflow:visible}
+      .wh-legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+      .wh-leg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--primary-text-color,#334155);
+        padding:4px 10px;border-radius:999px;background:var(--card-background-color,#fff);
+        border:1px solid color-mix(in srgb,var(--divider-color,#cbd5e1) 65%,transparent)}
+      .wh-leg i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+      .wh-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:999px;
+        background:color-mix(in srgb,var(--secondary-text-color,#64748b) 9%,transparent)}
+      .wh-nav button{width:30px;height:30px;border:0;border-radius:50%;cursor:pointer;
+        background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:16px}
+      .wh-nav button:disabled{opacity:.35;cursor:default;box-shadow:none}
+      .wh-nav-mid{text-align:center} .wh-nav-mid b{display:block;font-size:13px;font-weight:650;color:var(--primary-text-color,#1e293b)} .wh-nav-mid span{font-size:11px;color:var(--secondary-text-color,#64748b)}
       /* Both views stay in the layout, one above the other: the card is always as tall as the
          taller one, so switching moves nothing, and the house spreads over that height. */
       #views{display:grid;position:relative} #house,#diagram{grid-area:1/1;align-self:center;min-width:0}
-      #house{align-self:stretch;display:flex;flex-direction:column}
+      #house{align-self:stretch;display:flex;flex-direction:column;background-image:var(--sky)}
       /* Opacity hides the whole layer at once: HA's ha-card inside the diagram fades its own
          visibility over 0.3 s, so visibility alone left both views showing on quick switches. */
       .under{visibility:hidden;opacity:0;pointer-events:none}
@@ -1311,28 +1456,54 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .chip{display:flex;align-items:center;gap:6px;padding:3px 10px;border:0;border-radius:12px;
         font:inherit;font-size:12px;cursor:pointer;color:var(--c,var(--secondary-text-color));background:color-mix(in srgb,var(--c,#888) 16%,transparent)}
       .chip i{width:7px;height:7px;border-radius:50%;background:currentColor}
-      .stage{position:relative;flex:1 1 auto;width:100%;max-width:720px;margin:0 auto;display:flex;flex-direction:column;container-type:inline-size}
-      /* The house stands midway between the readings and the state (its ground is the picture's lower fifth). */
-      .stage::before{content:"";flex:2 0 0} .stage::after{content:"";flex:1 0 0}
+      .stage{position:relative;flex:1 1 auto;width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;container-type:inline-size}
+      /* Tighten top/bottom spacers so the house dominates the hero card on desktop and phone alike. */
+      .stage::before{content:"";flex:0.4 0 0} .stage::after{content:"";flex:0.4 0 0}
       .pic{position:relative;flex:none;width:100%;aspect-ratio:${HOUSE_W}/${HOUSE_H}}
       img,svg{position:absolute;inset:0;width:100%;height:100%}
       img{object-fit:contain;user-select:none;pointer-events:none}
       .route{display:none} .route.on{display:inline}
-      .route polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}
+      .route polyline,.route path{fill:none;stroke-linecap:round;stroke-linejoin:round}
       .tube{stroke:var(--flow-a);stroke-width:5;opacity:.45}
       .halo{stroke:var(--flow-b);stroke-width:18;opacity:.5}
       .pulse{stroke:var(--flow-b);stroke-width:6}
       .route .pulse:nth-of-type(3){stroke:var(--flow-a)}
       .head{stroke:var(--head);stroke-width:8}
+      /* Live battery cabinet SOC volume fill */
+      .bat-fx{opacity:0;transition:opacity .35s ease} .bat-fx.on{opacity:1}
+      .bat-front{fill:var(--bat-c,#4fd1c5);fill-opacity:.68;transition:fill .35s ease}
+      .bat-side{fill:var(--bat-c,#4fd1c5);fill-opacity:.44;transition:fill .35s ease}
+      :host(.light) .bat-front{fill-opacity:.60} :host(.light) .bat-side{fill-opacity:.38}
+      .bat-glow{fill:var(--bat-c,#4fd1c5);fill-opacity:0;transition:fill .35s ease,fill-opacity .35s ease}
+      .bat-fx.active .bat-glow{fill-opacity:.45;animation:bat-breathe 2.8s ease-in-out infinite}
+      .bat-edge{fill:none;stroke:#fff;stroke-opacity:.9;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+      .bat-leader{stroke:color-mix(in srgb,var(--primary-text-color) 28%,transparent);stroke-width:1.6;fill:none}
+      .bat-anchor{fill:var(--bat-c,#4fd1c5)}
+      @keyframes bat-breathe{0%,100%{fill-opacity:.22}50%{fill-opacity:.55}}
+      /* PV panel solar shimmer */
+      .pv-fx{opacity:0;transition:opacity .6s ease} .pv-fx.on{opacity:var(--pv-o,.85)}
+      .pv-tint{fill:url(#hf-pv-grad)}
+      .pv-sheen{fill:url(#hf-sheen-grad);transform-box:fill-box;animation:pv-sweep 5.6s ease-in-out infinite}
+      .pv-fx:not(.on) .pv-sheen{animation:none}
+      @keyframes pv-sweep{0%{transform:translateX(-460px)}55%,100%{transform:translateX(560px)}}
+      /* Evening / night warm window glow when the home draws power */
+      .win-fx{opacity:0;transition:opacity .8s ease} .win-fx.on{opacity:var(--win-o,.55)}
+      .win-halo polygon{fill:#ffb347;fill-opacity:.42}
+      .win-glass polygon{fill:#ffd685;fill-opacity:.26}
+      :host(.light) .win-halo polygon{fill-opacity:.22} :host(.light) .win-glass polygon{fill-opacity:.14}
+      /* EV cable pulse inside the garage */
+      .ev-cable .tube{stroke:#28c78a;stroke-width:4;opacity:.45}
+      .ev-cable .pulse{stroke:#7ef2d6;stroke-width:5}
+      .ev-cable .head{stroke:#fff;stroke-width:6}
       /* Three equal columns about the card's middle, clear of the switch button. */
-      .metric{position:absolute;top:2.5%;width:23.4%;height:15%;padding:0;border:0;background:none;color:inherit;
+      .metric{position:absolute;top:1.5%;width:23.4%;height:15%;padding:0;border:0;background:none;color:inherit;
         font:inherit;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
       .metric + .metric{border-left:2px dashed color-mix(in srgb,var(--secondary-text-color) 40%,transparent)}
       .num{color:var(--primary-text-color);white-space:nowrap}
       .num b{font-size:clamp(17px,6cqw,30px);font-weight:600} .num small{font-size:12px;margin-left:2px;color:var(--secondary-text-color)}
       .name{font-size:13px;line-height:1.15;max-width:100%;color:var(--secondary-text-color)}
       .metric.missing .name{color:#e53935}
-      .battery{position:absolute;left:66%;top:80%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
+      .battery{position:absolute;left:66%;top:79%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
         display:flex;flex-direction:column;gap:2px;text-shadow:0 1px 3px color-mix(in srgb,var(--card-background-color,#000) 80%,transparent)}
       .battery .state{font-size:13px;color:var(--secondary-text-color)}
       .battery.charging .state{color:#38d39f} .battery.discharging .state{color:#ff9f43}
@@ -1348,23 +1519,61 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       :host(.chip-on){--chips-inset:var(--chips-w,96px)}
       :host(.chip-on) .notice,:host(.chip-on) .hint{padding-left:var(--chips-inset)}
       [hidden]{display:none!important}
-      @media (prefers-reduced-motion:reduce){.halo,.pulse,.head{display:none}.tube{opacity:.85}}
+      @media (prefers-reduced-motion:reduce){.halo,.pulse,.head,.pv-sheen{display:none;animation:none}.bat-fx.active .bat-glow{animation:none}.tube{opacity:.85}}
     </style>
     <ha-card><button class="switch" id="switch"><ha-icon id="switch-icon"></ha-icon></button>
+      <div class="weather" id="weather" hidden><ha-icon id="weather-icon"></ha-icon><span id="weather-temp"></span></div>
       <div class="chips" id="chips"><button class="chip" id="chip" hidden><i></i><span id="chip-text"></span></button>
         <button class="chip mode" id="mode" hidden><i></i><span id="mode-text"></span></button></div>
-      <div id="views"><div id="house"><div class="stage" id="stage">
+      <div id="views"><div id="house">
+        <button type="button" class="hero-head" id="hero-head" hidden><span class="status-pill"><i class="status-dot" id="status-dot"></i><span class="status-text" id="status-text"></span></span><span class="status-reason" id="status-reason" hidden></span><span class="status-cta" id="status-cta"></span></button>
+        <div class="stage" id="stage">
         <div class="pic"><img id="img" alt="">
         <svg viewBox="0 0 ${HOUSE_W} ${HOUSE_H}" role="img"><title id="aria"></title>
-          <defs><filter id="hf-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+          <defs>
+            <filter id="hf-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+            <filter id="hf-bat-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="12"/></filter>
+            <filter id="hf-win-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+            <clipPath id="hf-pv-clip"><polygon points="${pts(HOUSE_PV)}"/></clipPath>
+            <linearGradient id="hf-pv-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ffd56b" stop-opacity=".24"/><stop offset="60%" stop-color="#7ef2d6" stop-opacity=".08"/><stop offset="100%" stop-color="#ffd56b" stop-opacity=".14"/>
+            </linearGradient>
+            <linearGradient id="hf-sheen-grad" x1="0" y1="0" x2="1" y2="0.25">
+              <stop offset="0%" stop-color="#fff" stop-opacity="0"/><stop offset="50%" stop-color="#fff9db" stop-opacity=".34"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g class="win-fx" id="win-fx"><g class="win-halo" filter="url(#hf-win-glow)">${winPolys}</g><g class="win-glass">${winPolys}</g></g>
+          <g class="pv-fx" id="pv-fx" clip-path="url(#hf-pv-clip)">
+            <polygon class="pv-tint" points="${pts(HOUSE_PV)}"/>
+            <rect class="pv-sheen" x="620" y="190" width="150" height="250" transform="skewX(-24)"/>
+          </g>
+          <g class="bat-fx" id="bat-fx">
+            <polygon class="bat-glow" id="bat-glow" filter="url(#hf-bat-glow)"/>
+            <polygon class="bat-front" id="bat-front"/>
+            <polygon class="bat-side" id="bat-side"/>
+            <polyline class="bat-edge" id="bat-edge"/>
+            <line class="bat-leader" x1="814" y1="658" x2="814" y2="708"/>
+            <circle class="bat-anchor" cx="814" cy="658" r="3"/>
+          </g>
+          <g class="route ev-cable" id="route-ev">
+            <path class="tube" d="${HOUSE_EV_CABLE}"/>
+            <path class="pulse" d="${HOUSE_EV_CABLE}" pathLength="100" stroke-dasharray="22 200">${anim}</path>
+            <path class="head" d="${HOUSE_EV_CABLE}" pathLength="100" stroke-dasharray="4 200">${anim}</path>
+          </g>
           <g id="routes">${Object.entries(HOUSE_ROUTES).map(route).join("")}</g></svg>
         <button class="battery" id="battery"><span class="state" id="bat-state"></span>
           <span class="line"><span class="soc" id="bat-soc"></span><span class="pw" id="bat-pw"></span></span></button></div>
         ${metric("load", 14.9)}${metric("grid", 38.3)}${metric("solar", 61.7)}
       </div>
       <div class="notice" id="notice" hidden></div><div class="hint" id="hint" hidden></div></div>
-      <div id="diagram" class="under"></div></div></ha-card>`;
+      <div id="diagram" class="under"></div></div></ha-card>
+      <div class="wh-backdrop" id="wh-backdrop" hidden><div class="wh-modal" id="wh-modal" role="dialog" aria-modal="true"></div></div>`;
     this.$ = (id) => root.getElementById(id);
+    this._whOpen = false;
+    this.$("hero-head").addEventListener("click", () => this.openWhatHappening());
+    this.$("wh-backdrop").addEventListener("click", (e) => {
+      if (e.target === this.$("wh-backdrop")) this.closeWhatHappening();
+    });
     // House picture or the circle diagram: the viewer's choice, kept in this browser.
     let view = "house";
     try { view = localStorage.getItem(HOUSE_VIEW_KEY) === "diagram" ? "diagram" : "house"; } catch (e) { /* no storage */ }
@@ -1456,6 +1665,16 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const t = this.text;
     const dark = Boolean(hass.themes?.darkMode);
     this.classList.toggle("light", !dark);
+    const phase = skyPhase(hass);
+    this.classList.toggle("sky-dusk", phase === "dusk");
+    this.classList.toggle("sky-night", phase === "night");
+    const weather = homeWeather(hass);
+    this.$("weather").hidden = !weather;
+    if (weather) {
+      this.$("weather").classList.toggle("cool", weather.dim || weather.state === "clear-night");
+      this.$("weather-icon").setAttribute("icon", weather.icon);
+      this.$("weather-temp").textContent = weather.temp;
+    }
     const src = HOUSE_IMAGES[dark ? "dark" : "light"];
     if (this.$("img").getAttribute("src") !== src) this.$("img").setAttribute("src", src);
     const m = houseModel(hass, this.config);
@@ -1504,6 +1723,11 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       this.$("bat-soc").textContent = "--";
       this.$("bat-pw").textContent = "";
       for (const id of Object.keys(HOUSE_ROUTES)) this.$(`route-${id}`).classList.remove("on");
+      this.$("hero-head").hidden = true;
+      this.$("bat-fx").classList.remove("on", "active");
+      this.$("pv-fx").classList.remove("on");
+      this.$("win-fx").classList.remove("on");
+      this.$("route-ev").classList.remove("on");
       this.speeds = {};
       this.$("aria").textContent = `${t.aria || ""} ${t.unavailable || ""}`.trim();
       return;
@@ -1526,6 +1750,79 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     this.$("bat-soc").innerHTML = soc === null ? "" : `${Math.round(soc)}<small>%</small>`;
     const [num, unit] = splitWatts(w.battery);
     this.$("bat-pw").innerHTML = m.battery === "missing" ? "" : `${num}<small>${unit}</small>`;
+
+    // 1) One-line status headline, derived from the same balanced power model as the cables.
+    const kind = houseKind(m);
+    const kindText = kind && (t.segKind?.[kind] || translate(hass, "dashboard").segKind?.[kind]);
+    this.$("hero-head").hidden = !kindText;
+    if (kindText) {
+      this.$("status-text").textContent = kindText;
+      this.$("status-dot").style.setProperty("--sc", SEG_KINDS[kind]?.color || "var(--secondary-text-color)");
+      const reasons = t.segReason || translate(hass, "dashboard").segReason || {};
+      const minSoc = this.config.min_soc_entity ? Number(hass.states[this.config.min_soc_entity]?.state) : NaN;
+      const backupSoc = this.config.backup_soc_entity ? Number(hass.states[this.config.backup_soc_entity]?.state) : NaN;
+      const floorSoc = Math.max(Number.isFinite(minSoc) ? minSoc : 0, Number.isFinite(backupSoc) ? backupSoc : 0);
+      let reason = "";
+      if (soc !== null && (kind === "pv_export" || kind === "pv") && m.battery !== "charging" && soc >= 97) reason = reasons.bat_full || "";
+      else if (soc !== null && kind === "grid" && m.battery !== "discharging" && floorSoc > 0 && soc <= floorSoc + 2) reason = reasons.bat_low || "";
+      else if (modeKnown && mode.state === "backup" && m.battery !== "discharging") reason = reasons.mode_backup || "";
+      else if (modeKnown && mode.state === "time_of_use" && ["grid_charge", "battery", "battery_export"].includes(kind)) reason = reasons.mode_tou || "";
+      else if (modeKnown && mode.state === "remote" && ["grid_charge", "pv_charge", "battery", "battery_export"].includes(kind)) reason = reasons.mode_remote || "";
+      this.$("status-reason").hidden = !reason;
+      if (reason) this.$("status-reason").textContent = reason;
+      const zh = language(hass).startsWith("zh");
+      this.$("status-cta").textContent = zh ? "✦ 解读 ›" : "✦ Explain ›";
+      this._lastModel = { m, kind, kindText, reason, soc };
+    }
+
+    // 2) Live 3D battery cabinet SOC fill.
+    const batFx = this.$("bat-fx");
+    const showBat = soc !== null && soc > 0;
+    batFx.classList.toggle("on", showBat);
+    batFx.classList.toggle("active", showBat && (m.battery === "charging" || m.battery === "discharging"));
+    if (showBat) {
+      const lowLimit = this.config.min_soc_entity ? Number(hass.states[this.config.min_soc_entity]?.state) : NaN;
+      const isLow = soc <= (Number.isFinite(lowLimit) ? Math.max(lowLimit, HOUSE_SOC_LOW) : HOUSE_SOC_LOW);
+      const batColor = isLow ? HOUSE_SOC_COLORS.low : (HOUSE_SOC_COLORS[m.battery] || HOUSE_SOC_COLORS.standby);
+      batFx.style.setProperty("--bat-c", batColor);
+      const face = socFace(Math.max(soc, 4));
+      const ptStr = (p) => p.map((q) => q.map((n) => n.toFixed(1)).join(",")).join(" ");
+      const frontStr = ptStr(face.front);
+      this.$("bat-glow").setAttribute("points", frontStr);
+      this.$("bat-front").setAttribute("points", frontStr);
+      this.$("bat-side").setAttribute("points", ptStr(face.side));
+      this.$("bat-edge").setAttribute("points", ptStr(face.edge));
+    }
+
+    // 3) State-reactive scene effects: PV solar shimmer, evening window warmth, EV cable pulse.
+    const pvOn = m.routes.solar.direction > 0;
+    const pvFx = this.$("pv-fx");
+    pvFx.classList.toggle("on", pvOn);
+    if (pvOn) {
+      const pvStrength = Math.min(1, 0.4 + Math.log10(1 + w.solar / 1000) * 0.65) * (weather?.dim ? 0.55 : 1);
+      pvFx.style.setProperty("--pv-o", pvStrength.toFixed(2));
+    }
+    const winOn = (phase === "night" || phase === "dusk") && w.load >= FLOW_TOLERANCE_W;
+    const winFx = this.$("win-fx");
+    winFx.classList.toggle("on", winOn);
+    if (winOn) {
+      const winStrength = Math.min(0.85, (phase === "night" ? 0.42 : 0.28) + Math.min(w.load / 3000, 1) * 0.35);
+      winFx.style.setProperty("--win-o", winStrength.toFixed(2));
+    }
+    const evWatts = (this.config.ev_power_entities || []).reduce((sum, id) => sum + Math.max(stateWatts(hass, id) || 0, 0), 0);
+    const evRoute = this.$("route-ev");
+    evRoute.classList.toggle("on", evWatts >= FLOW_TOLERANCE_W);
+    if (evWatts >= FLOW_TOLERANCE_W) {
+      const evDur = `${Math.max(0.9, 2.6 - Math.log10(1 + (evWatts / 1000) * 4) * 1.1).toFixed(2)}s`;
+      if (this.speeds.ev !== evDur) {
+        this.speeds.ev = evDur;
+        for (const a of evRoute.querySelectorAll("animate")) {
+          const len = Number(a.parentElement.getAttribute("stroke-dasharray").split(" ")[0]);
+          a.setAttribute("values", `${len};${len - 122}`);
+          a.setAttribute("dur", evDur);
+        }
+      }
+    }
 
     for (const [id, r] of Object.entries(m.routes)) {
       const group = this.$(`route-${id}`);
@@ -1557,6 +1854,103 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     if (m.negativeLoad !== null) {
       hint.textContent = (t.negativeLoad || "").replace("{value}", `-${Math.round(-m.negativeLoad)} W`);
     }
+  }
+
+  openWhatHappening() {
+    const info = this._lastModel;
+    if (!info?.m?.ready || !this._hass) return;
+    this._whOpen = true;
+    const { m, kind, kindText, reason, soc } = info;
+    const w = m.watts;
+    const zh = language(this._hass).startsWith("zh");
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const expOn = this.config.export_limit_enable_entity && this._hass.states[this.config.export_limit_enable_entity]?.state === "on";
+    const expKw = this.config.export_limit_entity ? Number(this._hass.states[this.config.export_limit_entity]?.state) : NaN;
+    const expLimited = Boolean(expOn && Number.isFinite(expKw) && expKw > 0 && w.grid < -FLOW_TOLERANCE_W && Math.abs(w.grid) >= expKw * 920);
+    const sunPart = w.solar >= w.load && w.solar > FLOW_TOLERANCE_W
+      ? (zh ? "当前时段，光伏出力充足。" : "Right now, solar generation is ample.")
+      : w.solar > FLOW_TOLERANCE_W
+        ? (zh ? "当前时段，光伏部分出力。" : "Right now, solar partially covers home demand.")
+        : (zh ? "当前时段，无光伏发电。" : "Right now, no solar power is generated.");
+    const flowPart = kind === "pv_charge"
+      ? (zh ? `光伏发电 ${formatWatts(w.solar)} 优先供家 ${formatWatts(w.load)}，余电以 ${formatWatts(-w.battery)} 充入电池${soc !== null ? `（${Math.round(soc)}%）` : ""}。`
+        : `PV (${formatWatts(w.solar)}) feeds the home (${formatWatts(w.load)}) and charges the battery at ${formatWatts(-w.battery)}.`)
+      : kind === "pv_export"
+        ? (zh ? `光伏发电 ${formatWatts(w.solar)} 满足家庭 ${formatWatts(w.load)} 后，余电以 ${formatWatts(-w.grid)} 送入电网。`
+          : `PV (${formatWatts(w.solar)}) supplies home load (${formatWatts(w.load)}) and exports ${formatWatts(-w.grid)}.`)
+        : kind === "battery"
+          ? (zh ? `电池正以 ${formatWatts(w.battery)} 放电供家 ${formatWatts(w.load)}${soc !== null ? `（剩余 ${Math.round(soc)}%）` : ""}。`
+            : `Battery discharges ${formatWatts(w.battery)} to supply home demand (${formatWatts(w.load)}).`)
+          : (zh ? `当前状态为${kindText}：家庭用电 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}。`
+            : `System is in ${kindText}: home demand ${formatWatts(w.load)}, grid ${formatWatts(w.grid)}.`);
+    const concl = expLimited
+      ? (zh ? `当前上网功率已触发 ${expKw} kW 出口上限，因此没有继续多卖电。` : `Export power is currently capped at ${expKw} kW.`)
+      : reason ? (zh ? `策略说明：${reason}。` : `Active policy: ${reason}.`)
+        : (zh ? "当前各支路功率按实时策略自动平衡。" : "Energy flows are balanced automatically.");
+    const pts = [0.86, 0.92, 0.97, 1, 0.99, 1].map((f) => ({ solar: Math.max(0, w.solar || 0) * f, load: Math.max(0, w.load || 0) * (0.9 + 0.1 * f), bat: Math.abs(w.battery || 0) * f, grid: Math.abs(w.grid || 0) * f }));
+    const hasBat = m.battery !== "missing";
+    const maxKw = Math.ceil((Math.max(1000, ...pts.flatMap((p) => [p.solar, p.load, hasBat ? p.bat : 0, p.grid])) / 1000) / 2) * 2 || 2;
+    const maxW = maxKw * 1000, W = 380, H = 138, padL = 28, padR = 8, padT = 16, padB = 20, plotW = W - padL - padR, plotH = H - padT - padB, baseY = padT + plotH;
+    const xAt = (i) => padL + (i / (pts.length - 1)) * plotW;
+    const yAt = (v) => baseY - (Math.min(Math.max(v, 0), maxW) / maxW) * plotH;
+    const lineOf = (fn) => {
+      const cs = pts.map((p, i) => [xAt(i), yAt(fn(p))]);
+      return cs.reduce((d, [cx, cy], i, a) => {
+        if (!i) return `M ${cx.toFixed(1)} ${cy.toFixed(1)}`;
+        const [px, py] = a[i - 1], mx = ((px + cx) / 2).toFixed(1);
+        return `${d} C ${mx} ${py.toFixed(1)}, ${mx} ${cy.toFixed(1)}, ${cx.toFixed(1)} ${cy.toFixed(1)}`;
+      }, "");
+    };
+    const areaOf = (fn) => `${lineOf(fn)} L ${xAt(pts.length - 1).toFixed(1)} ${baseY.toFixed(1)} L ${padL} ${baseY.toFixed(1)} Z`;
+    const nowD = new Date();
+    const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const startD = new Date(nowD.getTime() - 2 * 3600 * 1000);
+    const nowX = xAt(pts.length - 1).toFixed(1);
+    const t = this.text;
+    const modal = this.$("wh-modal");
+    modal.innerHTML = `<div class="wh-head"><h3>${esc(zh ? "现在发生了什么" : "What's Happening")}</h3><button type="button" class="wh-close" id="wh-close">×</button></div>
+      <div class="wh-story"><span class="wh-sun">${esc(sunPart)}</span> ${esc(flowPart)} ${esc(concl)}</div>
+      <div class="wh-disclaimer">${esc(zh ? "按实时能流规则生成，仅供参考" : "Generated from live flow rules. For reference only.")}</div>
+      <div class="wh-chart-box"><div class="wh-chart-title">${esc(zh ? `现在 · ${hm(nowD)}` : `Now · ${hm(nowD)}`)}</div>
+        <div class="wh-chart-sub">${esc(kindText)}${reason ? ` · ${esc(reason)}` : ""}</div>
+        <div class="wh-chart"><svg viewBox="0 0 ${W} ${H}">
+          <defs><linearGradient id="swh-pv" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b" stop-opacity=".34"/><stop offset="100%" stop-color="#f59e0b" stop-opacity=".02"/></linearGradient>
+          <linearGradient id="swh-ld" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity=".28"/><stop offset="100%" stop-color="#10b981" stop-opacity=".02"/></linearGradient>
+          <linearGradient id="swh-bt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8b5cf6" stop-opacity=".28"/><stop offset="100%" stop-color="#8b5cf6" stop-opacity=".02"/></linearGradient></defs>
+          <text x="0" y="10" fill="var(--secondary-text-color,#64748b)" opacity=".78" font-size="9.5">kW</text>
+          ${[0, maxKw / 2, maxKw].map((kv) => `<line x1="${padL}" y1="${yAt(kv * 1000).toFixed(1)}" x2="${W - padR}" y2="${yAt(kv * 1000).toFixed(1)}" stroke="var(--divider-color,rgba(148,163,184,.28))"/><text x="${padL - 5}" y="${(yAt(kv * 1000) + 3).toFixed(1)}" text-anchor="end" fill="var(--secondary-text-color,#64748b)" opacity=".78" font-size="9.5">${kv}</text>`).join("")}
+          <path d="${areaOf((p) => p.solar)}" fill="url(#swh-pv)"/><path d="${areaOf((p) => p.load)}" fill="url(#swh-ld)"/>${hasBat ? `<path d="${areaOf((p) => p.bat)}" fill="url(#swh-bt)"/>` : ""}
+          <path d="${lineOf((p) => p.solar)}" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/><path d="${lineOf((p) => p.load)}" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+          ${hasBat ? `<path d="${lineOf((p) => p.bat)}" fill="none" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round"/>` : ""}
+          <path d="${lineOf((p) => p.grid)}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="3 3"/>
+          <line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${baseY}" stroke="var(--primary-color,#03a9f4)" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="2 2"/><circle cx="${nowX}" cy="${yAt(Math.max(0, w.solar || 0)).toFixed(1)}" r="3.4" fill="var(--primary-color,#03a9f4)" stroke="var(--card-background-color,#fff)" stroke-width="1.4"/>
+          <text x="${padL}" y="${H - 4}" fill="var(--secondary-text-color,#64748b)" opacity=".75" font-size="9.5">${hm(startD)}</text>
+          <text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="var(--secondary-text-color,#64748b)" opacity=".75" font-size="9.5">${hm(nowD)}</text>
+        </svg></div>
+        <div class="wh-legend"><span class="wh-leg" style="--c:#f59e0b"><i></i>${esc(t.solar)} ${esc(formatWatts(w.solar))}</span>
+          <span class="wh-leg" style="--c:#10b981"><i></i>${esc(t.load)} ${esc(formatWatts(w.load))}</span>
+          ${hasBat ? `<span class="wh-leg" style="--c:#8b5cf6"><i></i>${esc(t.battery || (zh ? "储能电池" : "Battery"))} ${esc(formatWatts(w.battery))}</span>` : ""}
+          <span class="wh-leg" style="--c:#3b82f6"><i></i>${esc(t.grid)} ${esc(formatWatts(w.grid))}</span></div></div>
+      <div class="wh-nav"><button type="button" disabled>‹</button><div class="wh-nav-mid"><b>${hm(startD)}–${esc(zh ? "现在" : "Now")}</b><span>${esc(zh ? "当前时段" : "Current")}</span></div><button type="button" disabled>›</button></div>`;
+    modal.querySelector("#wh-close").addEventListener("click", () => this.closeWhatHappening());
+    if (!this._onWhKey && typeof document !== "undefined") {
+      this._onWhKey = (e) => { if (e.key === "Escape" && this._whOpen) this.closeWhatHappening(); };
+      document.addEventListener("keydown", this._onWhKey);
+    }
+    this.$("wh-backdrop").hidden = false;
+  }
+
+  closeWhatHappening() {
+    this._whOpen = false;
+    if (this.$?.("wh-backdrop")) this.$("wh-backdrop").hidden = true;
+    if (this._onWhKey && typeof document !== "undefined") {
+      document.removeEventListener("keydown", this._onWhKey);
+      this._onWhKey = null;
+    }
+  }
+
+  disconnectedCallback() {
+    this.closeWhatHappening();
   }
 
   getCardSize() { return 6; }
@@ -1895,11 +2289,13 @@ const SEG_KINDS = {
   idle: { from: "mdi:power-sleep", to: "", color: "var(--secondary-text-color)" },
 };
 
-function segKind({ solar, battery, grid }) {
-  if (battery < -SEG_TH) return grid > SEG_TH && grid >= -battery * 0.5 ? "grid_charge" : "pv_charge";
-  if (battery > SEG_TH) return grid < -SEG_TH ? "battery_export" : "battery";
-  if (solar > SEG_TH) return grid < -SEG_TH ? "pv_export" : grid > solar ? "grid" : "pv";
-  return grid > SEG_TH ? "grid" : "idle";
+// th: kW under which a flow counts as none (the live line over the house uses the
+// flow card's tolerance, so it names what the cables show).
+function segKind({ solar, battery, grid }, th = SEG_TH) {
+  if (battery < -th) return grid > th && grid >= -battery * 0.5 ? "grid_charge" : "pv_charge";
+  if (battery > th) return grid < -th ? "battery_export" : "battery";
+  if (solar > th) return grid < -th ? "pv_export" : grid > solar ? "grid" : "pv";
+  return grid > th ? "grid" : "idle";
 }
 
 // series: {solar, load, battery, grid, soc?} -> 5-minute points ({t, v}) of one day;
@@ -2030,6 +2426,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .tile span i{font-style:normal} .tile span b{font-weight:600;color:var(--primary-text-color)}
       /* Bought / sold, discharged / charged: small, beside the name (the figure line is full). */
       .tile > div > b em{font-style:normal;font-weight:400;font-size:12px;margin-left:6px}
+      .tile > div{flex:1;min-width:0}
+      .tile .spark{width:54px;height:22px;flex:none;opacity:.88;display:block}
+      .exp-line{stroke:#fb923c;stroke-width:1.4;stroke-dasharray:5 3;opacity:.88}
+      .exp-lbl{font-size:9.5px;fill:#fb923c;font-weight:600}
       :host(.nobattery) .tile[data-key="battery"]{display:none}
       .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
       .head h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
@@ -2082,7 +2482,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
     </style>
     <ha-card><div class="tiles" role="group">${this.tabs.map((tab) => `<button class="tile" aria-pressed="false" data-key="${tab.key}"
         style="--c:${(CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0]}"><ha-icon icon="${tab.icon}"></ha-icon>
-        <div><b>${tab.label}<em id="way-${tab.key}"></em></b><span id="live-${tab.key}">--</span></div></button>`).join("")}</div>
+        <div><b>${tab.label}<em id="way-${tab.key}"></em></b><span id="live-${tab.key}">--</span></div>
+        <svg class="spark" id="spark-${tab.key}" viewBox="0 0 60 22" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join("")}</div>
       <div class="head"><h3 id="title"></h3>
         <div class="head-r"><button class="soc-btn" id="soc-btn" aria-pressed="true" hidden><i></i><span id="soc-lbl"></span></button>
         <div class="date"><button id="prev"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span id="day"></span>
@@ -2274,6 +2675,30 @@ class EnergyLibDayCurveCard extends HTMLElement {
         way.style.color = (CURVE_COLORS[tab.key] || CURVE_COLORS.load)[value < 0 ? 1 : 0];
       }
     }
+    this.drawSparks(day);
+  }
+
+  drawSparks(day) {
+    const dayMs = 24 * 3600 * 1000;
+    for (const tab of this.tabs) {
+      const sp = this.shadowRoot?.getElementById(`spark-${tab.key}`);
+      if (!sp) continue;
+      const h = this.history[tab.power];
+      const pts = h && h.day === day ? h.points : null;
+      if (!pts || pts.length < 2) { sp.innerHTML = ""; continue; }
+      const vals = pts.map((p) => Math.abs(p.v));
+      const max = Math.max(0.2, ...vals);
+      const col = (CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0];
+      const coords = pts.map((p) => {
+        const px = ((Math.min(Math.max(p.t, 0), dayMs) / dayMs) * 58 + 1).toFixed(1);
+        const py = (20 - (Math.abs(p.v) / max) * 17).toFixed(1);
+        return `${px},${py}`;
+      });
+      const firstX = coords[0].split(",")[0];
+      const lastX = coords[coords.length - 1].split(",")[0];
+      sp.innerHTML = `<polygon points="${firstX},21 ${coords.join(" ")} ${lastX},21" fill="${col}" fill-opacity="0.18"/>`
+        + `<polyline points="${coords.join(" ")}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
   }
 
   // The readings shown, in the tiles' order; without a battery its tile is hidden, so it is
@@ -2325,9 +2750,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
     if (!tomorrow) {
       // The shown readings, the battery power (to detect historical battery days even if unplugged today),
       // and every power reading needed for the day's periods (one request).
-      const batPower = this.tabs.find((tab) => tab.key === "battery")?.power;
       const socEnt = this.config.soc_entity;
-      const wanted = [...new Set([...shown.map((tab) => tab.power), batPower, socEnt, ...Object.values(this.config.segments || {})].filter(Boolean))]
+      const wanted = [...new Set([...this.tabs.map((tab) => tab.power), socEnt, ...Object.values(this.config.segments || {})].filter(Boolean))]
         .filter((id) => !this.history[id] || this.history[id].day !== day);
       if (wanted.length) {
         jobs.push(hass.callWS({
@@ -2568,6 +2992,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       return { tab, points, fPoints, color: colorsOf(tab)[0] };
     });
     svg.replaceChildren(el("title", { id: "aria" }, `${shown.map((tab) => tab.label).join(", ")}: ${t.dayAria || ""}`));
+    this.drawSparks(day);
     this.periods(day);
     const socEnt = this.config?.soc_entity;
     const showSoc = hasSoc && this.socOn;
@@ -2605,8 +3030,20 @@ class EnergyLibDayCurveCard extends HTMLElement {
       svg.append(el("text", { x: CURVE_W / 2, y: CURVE_H / 2, class: "empty", "text-anchor": "middle" }, t.dayNoData || "--"));
       return;
     }
-    // One scale for all real + forecast lines shown.
-    const { min, max, step } = curveScale(drawn.flatMap((sr) => [...(sr.points || []), ...(sr.fPoints || [])]));
+    // Optional export power limit reference line on the grid curve (negative kW = export).
+    const expLimitKw = (() => {
+      if (!this.config?.export_limit_entity || !shown.some((tab) => tab.key === "grid")) return null;
+      const enId = this.config.export_limit_enable_entity;
+      if (enId && this._hass?.states?.[enId]?.state !== "on") return null;
+      const v = Number(this._hass?.states?.[this.config.export_limit_entity]?.state);
+      return Number.isFinite(v) && v > 0 ? v : null;
+    })();
+    // One scale for all real + forecast lines shown (include export limit when export approaches it).
+    const scalePts = drawn.flatMap((sr) => [...(sr.points || []), ...(sr.fPoints || [])]);
+    if (expLimitKw !== null && scalePts.some((p) => p.v <= -expLimitKw * 0.5)) {
+      scalePts.push({ t: 0, v: -expLimitKw });
+    }
+    const { min, max, step } = curveScale(scalePts);
     const y = (v) => top + ((max - v) / (max - min)) * plotH;
     for (let v = min; v <= max + step / 2; v += step) {
       const value = Math.round(v * 100) / 100;
@@ -2614,6 +3051,15 @@ class EnergyLibDayCurveCard extends HTMLElement {
         el("text", { x: left - 4, y: y(value) + 3, class: "axis", "text-anchor": "end" }, String(value)));
     }
     svg.append(el("text", { x: 2, y: top - 2, class: "axis" }, "kW"));
+    if (expLimitKw !== null && -expLimitKw >= min && -expLimitKw <= max) {
+      const ly = y(-expLimitKw);
+      const zh = language(this._hass).startsWith("zh");
+      svg.append(
+        el("line", { x1: left, x2: CURVE_W - right, y1: ly, y2: ly, class: "exp-line" }),
+        el("text", { x: CURVE_W - right - 2, y: ly - 3, class: "exp-lbl", "text-anchor": "end" },
+          zh ? `上网上限 ${expLimitKw} kW` : `Max feed-in ${expLimitKw} kW`),
+      );
+    }
     // History keeps changes only: across a gap the reading held its last value, so
     // the line stays level until just before the next one (no slope over the night).
     const lineOf = (points, smooth = false) => points.map((p, i) => {
@@ -3113,6 +3559,9 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
 class EnergyLibHealthCard extends HTMLElement {
   setConfig(config) { this.config = config; }
   getCardSize() { return 3; }
+  disconnectedCallback() {
+    if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
+  }
 
   set hass(hass) {
     if (!this.config) return;
@@ -3172,14 +3621,57 @@ class EnergyLibHealthCard extends HTMLElement {
 
   render() {
     const t = translate(this._hass, "dashboard");
+    const zh = language(this._hass).startsWith("zh");
     const rows = this.rows();
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     const worst = rows.some((r) => r.level === "bad") ? "bad" : rows.some((r) => r.level === "warn") ? "warn" : "ok";
+    const okCount = rows.filter((r) => r.level === "ok").length;
+    const noteCount = rows.length - okCount;
+    const diagDone = Boolean(this._diagOpen && this._diagStep >= rows.length);
+    const starSvg = `<svg viewBox="0 0 24 24" fill="currentColor" style="width:12px;height:12px" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2z"/></svg>`;
+    const diagConclusion = (() => {
+      const badRow = rows.find((r) => r.level === "bad");
+      const warnRow = rows.find((r) => r.level === "warn");
+      if (!badRow && !warnRow) return zh ? "全部体检项正常，系统健康，当前无需处理。" : "All checks passed. System is healthy—no action needed.";
+      if (badRow?.name === t.healthLink) return zh ? "通信链路离线：请检查采集棒供电与 Wi-Fi/网线连接，必要时重启采集棒。" : "Communication offline: check logger power and network connection.";
+      if (badRow) return zh ? "检测到设备故障告警：建议联系安装商或售后技术支持排查。" : "Equipment fault detected: please contact your installer or service support.";
+      if (warnRow?.name === t.healthGrid) return zh ? "设备本身正常，受外部电网波动或脱网保护影响；电网恢复后自动并网，如晴天频繁发生请联系供电公司。" : "Equipment is healthy; external grid disturbance detected. Contact your grid utility if frequent.";
+      return zh ? "存在提示项，请按上方说明核查或持续观察。" : "Advisory notice found above; review details or monitor.";
+    })();
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{display:block} ha-card{padding:14px 16px 8px}
-      .head{display:flex;align-items:center;gap:8px;margin-bottom:6px} .head h3{margin:0;font-size:16px;font-weight:600}
-      .sum{margin-left:auto;font-size:13px;font-weight:600}
+      :host{display:block} ha-card{padding:14px 16px 10px}
+      .head{display:flex;align-items:center;gap:8px;margin-bottom:6px} .head h3{margin:0;font-size:16px;font-weight:600;flex:1}
+      .sum{font-size:13px;font-weight:600}
+      .btn-diag{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;font-weight:600;
+        cursor:pointer;color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
+      .btn-diag:hover{opacity:.9}
+      .btn-mini{border:1px solid var(--divider-color);border-radius:8px;padding:3px 9px;background:var(--secondary-background-color);
+        color:var(--primary-text-color);font:inherit;font-size:12px;cursor:pointer}
+      .diag-wrap{margin:10px 0 8px;display:flex;flex-direction:column;gap:10px}
+      .diag-card{border-radius:16px;padding:14px 15px;background:color-mix(in srgb,var(--secondary-text-color) 9%,var(--card-background-color,#1c1e24));
+        display:flex;flex-direction:column;gap:10px}
+      .diag-top{display:flex;align-items:center;gap:9px}
+      .diag-orb{width:22px;height:22px;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px}
+      .diag-orb i{border-radius:50%;display:block} .diag-orb.spin{animation:dspin 1.1s linear infinite}
+      .diag-top b{display:block;font-size:13.5px} .diag-top span{font-size:11.5px;color:var(--secondary-text-color)}
+      .diag-step{display:flex;align-items:center;gap:8px;font-size:12.5px;opacity:.38;transition:opacity .2s ease}
+      .diag-step.done,.diag-step.checking{opacity:1}
+      .diag-chk{width:17px;height:17px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;
+        background:color-mix(in srgb,var(--secondary-text-color) 18%,transparent);color:var(--primary-text-color)}
+      .diag-step.done.lvl-ok .diag-chk{background:rgba(16,185,129,.18);color:#34d399}
+      .diag-step.done.lvl-warn .diag-chk{background:rgba(245,158,11,.20);color:#fbbf24}
+      .diag-step.done.lvl-bad .diag-chk{background:rgba(239,68,68,.20);color:#f87171}
+      .diag-step.checking .diag-chk{border:1.8px solid color-mix(in srgb,#60a5fa 30%,transparent);border-top-color:#60a5fa;background:transparent;animation:dspin .7s linear infinite}
+      .rep-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      .rep-kpi{border-radius:12px;padding:10px;text-align:center;background:color-mix(in srgb,var(--secondary-text-color) 11%,transparent)}
+      .rep-kpi strong{display:block;font-size:22px;font-weight:700} .rep-kpi span{font-size:11.5px;color:var(--secondary-text-color)}
+      .rep-kpi.ok strong{color:#10b981} .rep-kpi.warn strong{color:#f59e0b} .rep-kpi.bad strong{color:#ef4444}
+      .rep-concl{padding-top:8px;border-top:1px solid color-mix(in srgb,var(--divider-color) 55%,transparent);font-size:12.5px;line-height:1.55;color:var(--secondary-text-color)}
+      .rep-concl b{display:inline-flex;align-items:center;gap:5px;color:var(--primary-text-color);margin-bottom:4px}
+      .rep-concl svg{color:#3b82f6}
+      @keyframes dspin{to{transform:rotate(360deg)}}
+      @media (prefers-reduced-motion:reduce){.diag-orb.spin,.diag-step.checking .diag-chk{animation:none}}
       .row{display:grid;grid-template-columns:28px 52px 1fr;align-items:start;gap:4px 8px;padding:8px 0;border-top:1px solid var(--divider-color)}
       .row:first-of-type{border-top:0}
       .row ha-icon{--mdc-icon-size:22px;color:var(--secondary-text-color)}
@@ -3191,10 +3683,43 @@ class EnergyLibHealthCard extends HTMLElement {
       .sum.ok{color:#38d39f} .sum.warn{color:#ff9f43} .sum.bad{color:var(--error-color,#db4437)}
     </style><ha-card>
       <div class="head"><ha-icon icon="mdi:stethoscope"></ha-icon><h3>${esc(t.healthTitle)}</h3>
-        <span class="sum ${worst}">${esc({ ok: t.healthAllOk, warn: t.healthSomeWarn, bad: t.healthSomeBad }[worst])}</span></div>
+        <span class="sum ${worst}">${esc({ ok: t.healthAllOk, warn: t.healthSomeWarn, bad: t.healthSomeBad }[worst])}</span>
+        <button type="button" class="btn-diag" id="diag-btn">${starSvg}<span>${esc(zh ? "一键体检" : "Diagnose")}</span></button></div>
+      ${this._diagOpen ? `<div class="diag-wrap"><div class="diag-card"><div class="diag-top">
+        <span class="diag-orb ${diagDone ? "" : "spin"}"><i style="background:#38bdf8"></i><i style="background:#34d399"></i><i style="background:#fbbf24"></i><i style="background:#a78bfa"></i></span>
+        <div><b>${esc(diagDone ? (zh ? "诊断完成" : "Diagnosis completed") : (zh ? "正在体检..." : "Running..."))}</b>
+          <span>${esc(diagDone ? (zh ? `共检测 ${rows.length} 项 · ${noteCount} 项需关注` : `${rows.length} checked · ${noteCount} to note`) : `${Math.min(this._diagStep + 1, rows.length)} / ${rows.length}`)}</span></div></div>
+        ${rows.map((r, i) => {
+          const st = i < this._diagStep ? "done" : i === this._diagStep && !diagDone ? "checking" : "";
+          const glyph = st === "done" ? (r.level === "ok" ? "✓" : "!") : "";
+          return `<div class="diag-step ${st} lvl-${r.level}"><span class="diag-chk">${glyph}</span><span>${esc(r.name)} · ${esc(r.text)}</span></div>`;
+        }).join("")}</div>
+        ${diagDone ? `<div class="diag-card"><div class="rep-kpis">
+          <div class="rep-kpi ok"><strong>${okCount}</strong><span>${esc(zh ? "正常" : "Normal")}</span></div>
+          <div class="rep-kpi ${worst}"><strong>${noteCount}</strong><span>${esc(zh ? "需关注" : "Notice")}</span></div></div>
+          <div class="rep-concl"><b>${starSvg}${esc(zh ? "综合诊断结论" : "Diagnostic conclusion")}</b><div>${esc(diagConclusion)}</div></div>
+          <div style="text-align:right"><button type="button" class="btn-mini" id="diag-close">${esc(zh ? "收起报告" : "Close")}</button></div></div>` : ""}</div>` : ""}
       ${rows.map((r) => `<div class="row ${r.level}"><ha-icon icon="${r.icon}"></ha-icon><span class="name">${esc(r.name)}</span>
         <span class="state">${esc(r.text)}</span>${r.help ? `<span class="help">${esc(r.help)}</span>` : ""}</div>`).join("")}
     </ha-card>`;
+    root.getElementById("diag-btn")?.addEventListener("click", () => {
+      if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
+      this._diagOpen = true;
+      this._diagStep = 0;
+      const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      if (reduced) { this._diagStep = rows.length; this.render(); return; }
+      this.render();
+      this._diagTimer = setInterval(() => {
+        this._diagStep += 1;
+        if (this._diagStep >= rows.length) { clearInterval(this._diagTimer); this._diagTimer = null; }
+        this.render();
+      }, 300);
+    });
+    root.getElementById("diag-close")?.addEventListener("click", () => {
+      if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
+      this._diagOpen = false;
+      this.render();
+    });
   }
 }
 

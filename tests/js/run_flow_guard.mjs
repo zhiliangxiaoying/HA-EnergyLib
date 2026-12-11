@@ -6,7 +6,7 @@ globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
 globalThis.customElements = { get: () => undefined, define: () => {}, whenDefined: () => new Promise(() => {}) };
 await import(pathToFileURL(process.argv[2]).href);
-const { flowModel, balanceWatts, flowSplit, houseModel, todaySplit } = window.energyLibDashboard;
+const { flowModel, balanceWatts, flowSplit, houseModel, todaySplit, houseKind, skyPhase, socFace, homeWeather } = window.energyLibDashboard;
 
 const config = {
   solar_entity: "sensor.pv", battery_entity: "sensor.bat", grid_entity: "sensor.grid", load_entity: "sensor.load",
@@ -122,4 +122,41 @@ d = todaySplit({ load: 1, import: 5, discharge: 0, solar: 0, export: 0 });
 assert.deepEqual([d.grid, d.battery, d.solar], [1, 0, 0]);
 // Missing values count as zero.
 assert.deepEqual(todaySplit({}), { load: 0, grid: 0, battery: 0, solar: 0, selfUse: null });
+
+// One-line status headline must always agree with balanced live flow directions.
+assert.equal(houseKind(houseModel(hass("5.91", "-4.55", "0.01", "1.36"), config)), "pv_charge");
+assert.equal(houseKind(houseModel(hass("3", "0", "-2", "1"), config)), "pv_export");
+assert.equal(houseKind(houseModel(hass("0", "0.8", "0.3", "1.1"), config)), "battery");
+assert.equal(houseKind(houseModel(hass("0", "-2", "2.5", "0.5"), config)), "grid_charge");
+assert.equal(houseKind(houseModel(hass("0", "0", "0.012", "0"), config)), "idle");
+assert.equal(houseKind(houseModel({ states: {} }, config)), null);
+// Regression: Huawei expo counterexample (PV 13.55 kW, battery discharging 1.75 kW, grid importing 4.18 kW, load 19.48 kW)
+// must never report exporting surplus solar when the grid is importing.
+const expo = houseModel(hass("13.55", "1.75", "4.18", "19.48"), config);
+assert.equal(expo.routes.grid.direction, 1);
+assert.notEqual(houseKind(expo), "pv_export");
+assert.equal(houseKind(expo), "battery");
+
+// Sky phase from sun elevation, sun state, or local clock fallback.
+assert.equal(skyPhase({ states: { "sun.sun": { state: "above_horizon", attributes: { elevation: 32 } } } }), "day");
+assert.equal(skyPhase({ states: { "sun.sun": { state: "above_horizon", attributes: { elevation: 2 } } } }), "dusk");
+assert.equal(skyPhase({ states: { "sun.sun": { state: "below_horizon", attributes: { elevation: -15 } } } }), "night");
+assert.equal(skyPhase({ states: { "sun.sun": { state: "below_horizon", attributes: {} } } }), "night");
+assert.equal(skyPhase({ states: {} }, new Date(2026, 5, 1, 13, 0)), "day");
+assert.equal(skyPhase({ states: {} }, new Date(2026, 5, 1, 18, 0)), "dusk");
+assert.equal(skyPhase({ states: {} }, new Date(2026, 5, 1, 22, 0)), "night");
+
+// 3D battery cabinet SOC polygon: clamps 0..100 and shares the front-right vertical edge.
+const f0 = socFace(-10);
+const f50 = socFace(50);
+const f100 = socFace(120);
+assert.deepEqual(f0.front[0], f0.front[3]);
+assert.ok(f50.front[0][1] < f0.front[0][1] && f50.front[0][1] > f100.front[0][1]);
+assert.deepEqual(f50.front[1], f50.side[0]);
+assert.equal(f50.edge.length, 3);
+
+// Optional weather helper ignores unavailable entities and flags overcast weather.
+assert.equal(homeWeather({ states: { "weather.home": { state: "unavailable" } } }), null);
+const wx = homeWeather({ states: { "weather.home": { state: "rainy", attributes: { temperature: 19.6, temperature_unit: "°C" } } } });
+assert.deepEqual(wx, { state: "rainy", icon: "mdi:weather-rainy", temp: "20°C", dim: true });
 process.stdout.write(JSON.stringify({ result: "passed" }));
