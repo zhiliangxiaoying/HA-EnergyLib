@@ -1421,6 +1421,16 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .wh-story{font-size:15.5px;line-height:1.65;font-weight:500;color:var(--primary-text-color,#1e293b);margin:2px 0 0}
       .wh-sun{color:var(--primary-color,#0284c7);font-weight:600}
       .wh-disclaimer{font-size:11.5px;color:var(--secondary-text-color,#64748b);opacity:.78;margin-top:-4px}
+      .wh-alert{border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;
+        border:1px solid color-mix(in srgb,#f59e0b 32%,transparent);
+        background:color-mix(in srgb,#f59e0b 10%,var(--card-background-color,#fff))}
+      .wh-alert.fault{border-color:color-mix(in srgb,#ef4444 34%,transparent);
+        background:color-mix(in srgb,#ef4444 10%,var(--card-background-color,#fff))}
+      .wh-alert-ttl{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:#b45309}
+      .wh-alert.fault .wh-alert-ttl{color:#dc2626}
+      .wh-alert-dot{width:17px;height:17px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;background:#f59e0b}
+      .wh-alert.fault .wh-alert-dot{background:#ef4444}
+      .wh-alert-body{font-size:12px;line-height:1.5;color:var(--secondary-text-color,#475569)}
       .wh-chart-box{border-radius:16px;padding:13px 14px 12px;
         background:color-mix(in srgb,var(--secondary-text-color,#64748b) 6%,var(--card-background-color,#fff));
         border:1px solid color-mix(in srgb,var(--divider-color,#cbd5e1) 60%,transparent)}
@@ -1867,11 +1877,27 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const expOn = this.config.export_limit_enable_entity && this._hass.states[this.config.export_limit_enable_entity]?.state === "on";
     const expKw = this.config.export_limit_entity ? Number(this._hass.states[this.config.export_limit_entity]?.state) : NaN;
     const expLimited = Boolean(expOn && Number.isFinite(expKw) && expKw > 0 && w.grid < -FLOW_TOLERANCE_W && Math.abs(w.grid) >= expKw * 920);
+    const alarmEid = this.config.alarm_entity || Object.values(this._hass.entities || {}).find((e) => e.platform === "energylib" && e.translation_key === "alarm_status")?.entity_id;
+    const alarmSt = alarmEid ? this._hass.states[alarmEid] : null;
+    const alarmList = Array.isArray(alarmSt?.attributes?.alarms) ? alarmSt.attributes.alarms : [];
+    const alarmNames = alarmList.map((a) => (zh ? (a?.name || a?.name_en || "") : (a?.name_en || a?.name || "")).trim()).filter(Boolean);
+    const hasGridAlarm = alarmList.some((a) => a?.grid_side);
+    const hasDevFault = alarmList.some((a) => !a?.grid_side && a?.severity === "fault");
+    const isGridOnly = hasGridAlarm && alarmList.every((a) => a?.grid_side);
+    const hasAlert = alarmNames.length > 0;
+    const alertGuide = isGridOnly
+      ? (zh ? "属于外部电网侧异常导致逆变器保护待机，电网恢复后通常会自动并网；如频繁触发建议联系供电公司排查。" : "Triggered by an external grid anomaly; the inverter normally reconnects once grid power stabilizes.")
+      : hasDevFault
+        ? (zh ? "设备侧存在故障告警，建议检查逆变器状态或联系运维售后协助排查。" : "Equipment-side fault active; inspect the inverter or contact support.")
+        : (zh ? "系统存在提示告警，建议前往设备告警卡片查看详情。" : "System warning active; check the Alarms card for details.");
+    const alertHtml = hasAlert ? `<div class="wh-alert ${hasDevFault ? "fault" : ""}"><div class="wh-alert-ttl"><span class="wh-alert-dot">!</span><span>${esc((isGridOnly ? (zh ? "外部电网侧告警：" : "Grid-side alert: ") : (zh ? "当前活跃告警：" : "Active alert: ")) + alarmNames.slice(0, 2).join(zh ? "、" : ", "))}</span></div><div class="wh-alert-body">${esc(alertGuide)}</div></div>` : "";
     const sunPart = w.solar >= w.load && w.solar > FLOW_TOLERANCE_W
       ? (zh ? "当前时段，光伏出力充足。" : "Right now, solar generation is ample.")
       : w.solar > FLOW_TOLERANCE_W
         ? (zh ? "当前时段，光伏部分出力。" : "Right now, solar partially covers home demand.")
-        : (zh ? "当前时段，无光伏发电。" : "Right now, no solar power is generated.");
+        : hasAlert && kind === "idle"
+          ? (zh ? "当前时段，系统保护待机中。" : "Right now, system is in protection standby.")
+          : (zh ? "当前时段，无光伏发电。" : "Right now, no solar power is generated.");
     const flowPart = kind === "pv_charge"
       ? (zh ? `光伏发电 ${formatWatts(w.solar)} 优先供家 ${formatWatts(w.load)}，余电以 ${formatWatts(-w.battery)} 充入电池${soc !== null ? `（${Math.round(soc)}%）` : ""}。`
         : `PV (${formatWatts(w.solar)}) feeds the home (${formatWatts(w.load)}) and charges the battery at ${formatWatts(-w.battery)}.`)
@@ -1881,12 +1907,19 @@ class EnergyLibHouseFlowCard extends HTMLElement {
         : kind === "battery"
           ? (zh ? `电池正以 ${formatWatts(w.battery)} 放电供家 ${formatWatts(w.load)}${soc !== null ? `（剩余 ${Math.round(soc)}%）` : ""}。`
             : `Battery discharges ${formatWatts(w.battery)} to supply home demand (${formatWatts(w.load)}).`)
-          : (zh ? `当前状态为${kindText}：家庭用电 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}。`
-            : `System is in ${kindText}: home demand ${formatWatts(w.load)}, grid ${formatWatts(w.grid)}.`);
-    const concl = expLimited
-      ? (zh ? `当前上网功率已触发 ${expKw} kW 出口上限，因此没有继续多卖电。` : `Export power is currently capped at ${expKw} kW.`)
-      : reason ? (zh ? `策略说明：${reason}。` : `Active policy: ${reason}.`)
-        : (zh ? "当前各支路功率按实时策略自动平衡。" : "Energy flows are balanced automatically.");
+          : hasAlert && kind === "idle"
+            ? (zh ? `当前检测到「${alarmNames[0]}」告警，逆变器暂停并网出力（家庭 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}）。`
+              : `"${alarmNames[0]}" is active, keeping the inverter in standby.`)
+            : (zh ? `当前状态为${kindText}：家庭用电 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}。`
+              : `System is in ${kindText}: home demand ${formatWatts(w.load)}, grid ${formatWatts(w.grid)}.`);
+    const concl = hasAlert && kind === "idle"
+      ? (zh ? "请查看下方告警说明与处理建议。" : "See the alert details below.")
+      : expLimited
+        ? (zh ? `当前上网功率已触发 ${expKw} kW 出口上限，因此没有继续多卖电。` : `Export power is currently capped at ${expKw} kW.`)
+        : reason ? (zh ? `策略说明：${reason}。` : `Active policy: ${reason}.`)
+          : kind === "idle"
+            ? (zh ? "光照恢复或负载上升后将自动唤醒运行。" : "The system wakes automatically when sunlight or load returns.")
+            : (zh ? "当前各支路功率按实时策略自动平衡。" : "Energy flows are balanced automatically.");
     const pts = [0.86, 0.92, 0.97, 1, 0.99, 1].map((f) => ({ solar: Math.max(0, w.solar || 0) * f, load: Math.max(0, w.load || 0) * (0.9 + 0.1 * f), bat: Math.abs(w.battery || 0) * f, grid: Math.abs(w.grid || 0) * f }));
     const hasBat = m.battery !== "missing";
     const maxKw = Math.ceil((Math.max(1000, ...pts.flatMap((p) => [p.solar, p.load, hasBat ? p.bat : 0, p.grid])) / 1000) / 2) * 2 || 2;
@@ -1911,6 +1944,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     modal.innerHTML = `<div class="wh-head"><h3>${esc(zh ? "现在发生了什么" : "What's Happening")}</h3><button type="button" class="wh-close" id="wh-close">×</button></div>
       <div class="wh-story"><span class="wh-sun">${esc(sunPart)}</span> ${esc(flowPart)} ${esc(concl)}</div>
       <div class="wh-disclaimer">${esc(zh ? "按实时能流规则生成，仅供参考" : "Generated from live flow rules. For reference only.")}</div>
+      ${alertHtml}
       <div class="wh-chart-box"><div class="wh-chart-title">${esc(zh ? `现在 · ${hm(nowD)}` : `Now · ${hm(nowD)}`)}</div>
         <div class="wh-chart-sub">${esc(kindText)}${reason ? ` · ${esc(reason)}` : ""}</div>
         <div class="wh-chart"><svg viewBox="0 0 ${W} ${H}">
