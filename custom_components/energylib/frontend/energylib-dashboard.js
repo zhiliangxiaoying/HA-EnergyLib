@@ -1882,20 +1882,24 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const alarmList = Array.isArray(alarmSt?.attributes?.alarms) ? alarmSt.attributes.alarms : [];
     const alarmNames = alarmList.map((a) => (zh ? (a?.name || a?.name_en || "") : (a?.name_en || a?.name || "")).trim()).filter(Boolean);
     const hasGridAlarm = alarmList.some((a) => a?.grid_side);
+    const hasFault = alarmList.some((a) => a?.severity === "fault");
     const hasDevFault = alarmList.some((a) => !a?.grid_side && a?.severity === "fault");
     const isGridOnly = hasGridAlarm && alarmList.every((a) => a?.grid_side);
     const hasAlert = alarmNames.length > 0;
+    const faultStop = hasFault && kind === "idle";
     const alertGuide = isGridOnly
-      ? (zh ? "属于外部电网侧异常导致逆变器保护待机，电网恢复后通常会自动并网；如频繁触发建议联系供电公司排查。" : "Triggered by an external grid anomaly; the inverter normally reconnects once grid power stabilizes.")
+      ? (hasFault
+        ? (zh ? "属于外部电网侧故障触发逆变器保护，电网恢复后通常会自动并网；如频繁触发建议联系供电公司排查。" : "Triggered by an external grid fault; the inverter normally reconnects once grid power stabilizes.")
+        : (zh ? "属于外部电网侧提示告警，设备本身通常正常；如持续存在建议联系供电公司或电工核查相序与电压。" : "External grid-side warning; the inverter hardware is usually normal. Contact your utility or electrician if it persists."))
       : hasDevFault
         ? (zh ? "设备侧存在故障告警，建议检查逆变器状态或联系运维售后协助排查。" : "Equipment-side fault active; inspect the inverter or contact support.")
         : (zh ? "系统存在提示告警，建议前往设备告警卡片查看详情。" : "System warning active; check the Alarms card for details.");
-    const alertHtml = hasAlert ? `<div class="wh-alert ${hasDevFault ? "fault" : ""}"><div class="wh-alert-ttl"><span class="wh-alert-dot">!</span><span>${esc((isGridOnly ? (zh ? "外部电网侧告警：" : "Grid-side alert: ") : (zh ? "当前活跃告警：" : "Active alert: ")) + alarmNames.slice(0, 2).join(zh ? "、" : ", "))}</span></div><div class="wh-alert-body">${esc(alertGuide)}</div></div>` : "";
+    const alertHtml = hasAlert ? `<div class="wh-alert ${hasFault ? "fault" : ""}"><div class="wh-alert-ttl"><span class="wh-alert-dot">!</span><span>${esc((isGridOnly ? (zh ? "外部电网侧告警：" : "Grid-side alert: ") : (zh ? "当前活跃告警：" : "Active alert: ")) + alarmNames.slice(0, 2).join(zh ? "、" : ", "))}</span></div><div class="wh-alert-body">${esc(alertGuide)}</div></div>` : "";
     const sunPart = w.solar >= w.load && w.solar > FLOW_TOLERANCE_W
       ? (zh ? "当前时段，光伏出力充足。" : "Right now, solar generation is ample.")
       : w.solar > FLOW_TOLERANCE_W
         ? (zh ? "当前时段，光伏部分出力。" : "Right now, solar partially covers home demand.")
-        : hasAlert && kind === "idle"
+        : faultStop
           ? (zh ? "当前时段，系统保护待机中。" : "Right now, system is in protection standby.")
           : (zh ? "当前时段，无光伏发电。" : "Right now, no solar power is generated.");
     const flowPart = kind === "pv_charge"
@@ -1907,19 +1911,22 @@ class EnergyLibHouseFlowCard extends HTMLElement {
         : kind === "battery"
           ? (zh ? `电池正以 ${formatWatts(w.battery)} 放电供家 ${formatWatts(w.load)}${soc !== null ? `（剩余 ${Math.round(soc)}%）` : ""}。`
             : `Battery discharges ${formatWatts(w.battery)} to supply home demand (${formatWatts(w.load)}).`)
-          : hasAlert && kind === "idle"
-            ? (zh ? `当前检测到「${alarmNames[0]}」告警，逆变器暂停并网出力（家庭 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}）。`
-              : `"${alarmNames[0]}" is active, keeping the inverter in standby.`)
+          : faultStop
+            ? (zh ? `当前检测到「${alarmNames[0]}」故障告警，逆变器暂停并网出力（家庭 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}）。`
+              : `Fault "${alarmNames[0]}" is active, keeping the inverter in protection standby.`)
             : (zh ? `当前状态为${kindText}：家庭用电 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}。`
               : `System is in ${kindText}: home demand ${formatWatts(w.load)}, grid ${formatWatts(w.grid)}.`);
-    const concl = hasAlert && kind === "idle"
-      ? (zh ? "请查看下方告警说明与处理建议。" : "See the alert details below.")
-      : expLimited
-        ? (zh ? `当前上网功率已触发 ${expKw} kW 出口上限，因此没有继续多卖电。` : `Export power is currently capped at ${expKw} kW.`)
-        : reason ? (zh ? `策略说明：${reason}。` : `Active policy: ${reason}.`)
-          : kind === "idle"
-            ? (zh ? "光照恢复或负载上升后将自动唤醒运行。" : "The system wakes automatically when sunlight or load returns.")
-            : (zh ? "当前各支路功率按实时策略自动平衡。" : "Energy flows are balanced automatically.");
+    const concl = faultStop
+      ? (zh ? "请查看下方故障说明与处理建议。" : "See the fault details below.")
+      : hasAlert && kind === "idle"
+        ? (zh ? `光照恢复或负载上升后将自动唤醒运行。另外检测到「${alarmNames[0]}」提示告警，可在下方查看处理建议。`
+          : `The system wakes automatically when sunlight or load returns. Separately, advisory alert "${alarmNames[0]}" is active—see details below.`)
+        : expLimited
+          ? (zh ? `当前上网功率已触发 ${expKw} kW 出口上限，因此没有继续多卖电。` : `Export power is currently capped at ${expKw} kW.`)
+          : reason ? (zh ? `策略说明：${reason}。` : `Active policy: ${reason}.`)
+            : kind === "idle"
+              ? (zh ? "光照恢复或负载上升后将自动唤醒运行。" : "The system wakes automatically when sunlight or load returns.")
+              : (zh ? "当前各支路功率按实时策略自动平衡。" : "Energy flows are balanced automatically.");
     const pts = [0.86, 0.92, 0.97, 1, 0.99, 1].map((f) => ({ solar: Math.max(0, w.solar || 0) * f, load: Math.max(0, w.load || 0) * (0.9 + 0.1 * f), bat: Math.abs(w.battery || 0) * f, grid: Math.abs(w.grid || 0) * f }));
     const hasBat = m.battery !== "missing";
     const maxKw = Math.ceil((Math.max(1000, ...pts.flatMap((p) => [p.solar, p.load, hasBat ? p.bat : 0, p.grid])) / 1000) / 2) * 2 || 2;
