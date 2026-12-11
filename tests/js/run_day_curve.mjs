@@ -62,13 +62,16 @@ const config = {
   text: { importing: "买电", exporting: "卖电", dayToday: "今天", dayNet: "净值" },
 };
 const now = Date.now() / 1000;
+const dayStartSec = new Date().setHours(0, 0, 0, 0) / 1000;
+const luEarlier = Math.max(dayStartSec + 60, now - 3600);
+const luRecent = Math.max(dayStartSec + 600, now - 60);
 const kwh = { "sensor.grid_in": 1, "sensor.grid_out": 6, "sensor.solar_e": 7, "sensor.load_e": 2 };
 const hass = {
   language: "zh-Hans",
   states: Object.fromEntries(["sensor.grid", "sensor.solar", "sensor.load"].map((id) => [id, { state: "500", attributes: { unit_of_measurement: "W" } }])),
   async callWS(msg) {
     if (msg.type === "history/history_during_period") {
-      return Object.fromEntries(msg.entity_ids.map((id) => [id, [{ s: "800", lu: now - 3600 }, { s: "1200", lu: now - 60 }]]));
+      return Object.fromEntries(msg.entity_ids.map((id) => [id, [{ s: "800", lu: luEarlier }, { s: "1200", lu: luRecent }]]));
     }
     return { change: kwh[msg.statistic_id] };
   },
@@ -198,8 +201,8 @@ const fcHass = {
       return Object.fromEntries(msg.entity_ids.map((id) => [
         id,
         id === "sensor.soc"
-          ? [{ s: "60", lu: now - 3600 }, { s: "82", lu: now - 60 }]
-          : [{ s: "800", lu: now - 3600 }, { s: "1200", lu: now - 60 }],
+          ? [{ s: "60", lu: luEarlier }, { s: "82", lu: luRecent }]
+          : [{ s: "800", lu: luEarlier }, { s: "1200", lu: luRecent }],
       ]));
     }
     if (msg.type === "mock/energy_forecast") {
@@ -267,7 +270,7 @@ const socOnlyHass = {
   async callWS(msg) {
     if (msg.type === "history/history_during_period") {
       return Object.fromEntries(msg.entity_ids.map((id) => [
-        id, id === "sensor.soc" ? [{ s: "60", lu: now - 3600 }, { s: "82", lu: now - 60 }] : [],
+        id, id === "sensor.soc" ? [{ s: "60", lu: luEarlier }, { s: "82", lu: luRecent }] : [],
       ]));
     }
     return fcHass.callWS(msg);
