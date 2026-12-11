@@ -242,7 +242,8 @@ const fcHass = {
 };
 store.set("energylib.curveTab", "solar");
 const fcCard = new Card(); fcCard.setConfig(fcConfig); fcCard.hass = fcHass; await settle();
-assert.equal(fcCard.shadowRoot.getElementById("next").disabled, false, "next button enabled when tomorrow forecast exists");
+// Tomorrow tab is intentionally hidden on the curve card (6d281db), while today's forecast recap & estimate remain active.
+assert.equal(fcCard.shadowRoot.getElementById("next").disabled, true, "next button stays disabled on today while tomorrow tab is hidden");
 assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /预计全天/);
 assert.equal(fcCard.shadowRoot.getElementById("recap").hidden, false, "today shows one-line recap");
 assert.match(fcCard.shadowRoot.getElementById("recap").textContent, /11\.4 kWh.*14:15/);
@@ -256,18 +257,9 @@ assert.ok(lines(fcCard).includes("#26a69a"), "toggling SOC again restores SOC ov
 fcCard.go(-1); await settle();
 assert.match(fcCard.shadowRoot.getElementById("recap").textContent, /自给率 50% · 电网购电 1\.0 kWh/);
 fcCard.go(2); await settle();
-assert.equal(fcCard.offset, 1);
-assert.equal(fcCard.shadowRoot.getElementById("day").textContent, "明天");
-assert.match(fcCard.shadowRoot.getElementById("title").innerHTML, /趋势预测 · 多云/);
-assert.match(fcCard.shadowRoot.getElementById("recap").textContent, /明日预计光伏 13\.6 kWh · 用电 4\.8 kWh.*0\.8 kWh/);
-assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /13\.6/);
-assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /明天预计时段/);
-assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /电池已满/);
-assert.match(fcCard.shadowRoot.getElementById("segs").innerHTML, /接近备电下限/);
-const dashed = fcCard.shadowRoot.getElementById("svg").children
-  .flatMap((n) => (n.tagName === "g" ? n.children : [n]))
-  .filter((n) => n.tagName === "path" && n.attrs["stroke-dasharray"] === "4 3");
-assert.ok(dashed.length >= 1, "tomorrow renders dashed forecast path");
+assert.equal(fcCard.offset, 0, "go(+2) clamps at today when tomorrow tab is hidden");
+assert.equal(fcCard.shadowRoot.getElementById("day").textContent, "今天");
+assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /11\.4/);
 
 // One reading with no power history but a SOC history: the SOC line still draws, no crash.
 const socOnlyHass = {
@@ -302,9 +294,10 @@ const hookCard = new Card();
 hookCard.setConfig({ ...batConfig, segments: fcConfig.segments, text: { ...batConfig.text, segKind: fcConfig.text.segKind, segLine: fcConfig.text.segLine, segSun: fcConfig.text.segSun } });
 hookCard.hass = fcHass;
 await settle();
-assert.equal(hookCard.hasTomorrow(), true, "external hook unlocks tomorrow forecast without coupling");
-hookCard.go(1); await settle();
-assert.match(hookCard.shadowRoot.getElementById("title").innerHTML, /趋势预测 · 多云/);
+assert.equal(hookCard.forecastWs(), "mock/energy_forecast", "external hook supplies forecast WS without coupling");
+assert.equal(hookCard.forecast?.available, true, "external hook populates live forecast payload");
+assert.match(hookCard.shadowRoot.getElementById("sum").innerHTML, /预计全天/);
+assert.equal(hookCard.hasTomorrow(), false, "tomorrow tab remains hidden even when hook is present");
 delete globalThis.ENERGYLIB_FORECAST_HOOK;
 
 console.log(JSON.stringify({ result: "passed" }));
