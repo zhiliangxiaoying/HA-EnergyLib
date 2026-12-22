@@ -32,6 +32,7 @@
     "duration": "Dauer (Minuten)",
     "remoteNote": "Geben Sie eine **positive Leistung** und die Dauer in **Minuten** ein und drücken Sie Start. Der Entwurf ändert weder Gerät noch laufende Aufgabe. Den Zeittarif zuerst verlassen. Aktivieren Sie die neuen Entitäten auf der Geräteseite. Heartbeats laufen intern; Zeitüberschreitung derzeit 60 s mit Eigenverbrauch als Rückfall (Firmware-Prüfung ausstehend).",
     "controlsOff": "Die Steuerung ist aus. Aktivieren Sie **Steuerung erlauben** in den Integrationsoptionen, um EMS-Modus, SOC-Grenzen und Fernsteuerung zu ändern.",
+    "controlsUnsupported": "Dieser Wechselrichter kann hier vorerst nur angezeigt, nicht gesteuert werden.",
     "tou": "Zeittarif-Plan",
     "touEdit": "Plan bearbeiten",
     "deviceInfo": "Gerät",
@@ -159,6 +160,7 @@
       "battery": "Batterie versorgt das Haus",
       "battery_export": "Batterie speist ins Netz ein",
       "pv_export": "Solar versorgt das Haus, Überschuss eingespeist",
+      "pv_sell": "Solarstrom wird ganz eingespeist",
       "pv": "Solar versorgt das Haus",
       "grid": "Netz versorgt das Haus",
       "idle": "Bereitschaft"
@@ -169,6 +171,7 @@
       "battery": "Haus ca. {load}, aus der Batterie ca. {discharge}",
       "battery_export": "Aus der Batterie ca. {discharge}, eingespeist ca. {exported}",
       "pv_export": "Solar ca. {pv}, eingespeist ca. {exported}",
+      "pv_sell": "Eingespeist ca. {exported}",
       "pv": "Solar ca. {pv}, Haus ca. {load}",
       "grid": "Haus ca. {load}, bezogen ca. {imported}",
       "idle": ""

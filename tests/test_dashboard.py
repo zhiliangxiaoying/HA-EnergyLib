@@ -61,6 +61,34 @@ def fake_hass(devices, language, controls=True):
     return {"entities": entities, "devices": registry_devices, "language": language}
 
 
+def two_with(*online):
+    """Two inverters; those not named are offline, with their alarm history still there."""
+    hass = fake_hass(["dev1", "dev2"], "en")
+    hass["states"] = {
+        entity_id: {
+            "state": "100"
+            if entity["device_id"] in online or entity["translation_key"] == "alarm_status"
+            else "unavailable",
+            "attributes": {},
+        }
+        for entity_id, entity in hass["entities"].items()
+    }
+    return hass
+
+
+def view_only(supported=False, state="self_consumption"):
+    """A model without all control registers: its mode is read, nothing can be set."""
+    hass = fake_hass(["dev1"], "en", controls=False)
+    hass["entities"].pop("sensor.dev1_renamed_tou_schedule")
+    hass["states"] = {
+        "sensor.dev1_renamed_work_mode": {
+            "state": state,
+            "attributes": {} if supported is None else {"controls_supported": supported},
+        }
+    }
+    return hass
+
+
 def with_accessory():
     """One EMS with a smart plug it manages: the plug is a device under it."""
     hass = fake_hass(["dev1"], "en")
@@ -215,8 +243,14 @@ class StrategyOutputTests(unittest.TestCase):
         scenarios = [
             {"name": "full_zh", "flow": True, "hass": fake_hass(["dev1"], "zh-Hans")},
             {"name": "read_only_en", "flow": False, "hass": fake_hass(["dev1"], "en", False)},
+            {"name": "view_only", "flow": False, "hass": view_only()},
+            {"name": "controls_off", "flow": False, "hass": view_only(True)},
+            {"name": "mode_offline", "flow": False, "hass": view_only(None, "unavailable")},
+            {"name": "ha_starting", "flow": False, "hass": {**view_only(), "states": {}}},
             {"name": "empty", "flow": False, "hass": fake_hass([], "en")},
             {"name": "two", "flow": True, "hass": fake_hass(["dev1", "dev2"], "en")},
+            {"name": "first_offline", "flow": True, "hass": two_with("dev2")},
+            {"name": "both_offline", "flow": True, "hass": two_with()},
             {"name": "accessory", "flow": True, "hass": with_accessory()},
             {"name": "two_chargers", "flow": True, "hass": two_chargers()},
         ]
@@ -421,6 +455,22 @@ class StrategyOutputTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(result.stdout)["result"], "passed")
 
+    def test_a_model_without_controls_is_not_told_to_allow_them(self):
+        page = text(self.out["view_only"])
+        self.assertIn("can only be viewed", page)
+        self.assertNotIn("Allow control", page)
+        self.assertNotIn("mdi:calendar-edit", page)  # no link to a plan it does not have
+        self.assertIn("sensor.dev1_renamed_work_mode", page)
+        # Offline: not known whether it has controls, so nothing is claimed.
+        for scenario in ("mode_offline", "ha_starting"):
+            page = text(self.out[scenario])
+            for words in ("can only be viewed", "Allow control", "mdi:calendar-edit"):
+                self.assertNotIn(words, page)
+        # A model with controls that are switched off is told how to allow them.
+        page = text(self.out["controls_off"])
+        self.assertIn("Allow control", page)
+        self.assertIn("mdi:calendar-edit", page)
+
     def test_read_only_device_gets_no_controls_and_no_missing_card(self):
         page = self.out["read_only_en"]
         refs = referenced(page)
@@ -539,6 +589,14 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual([v["path"] for v in views], ["dev1", "dev2"])
         for view in views:
             self.assertTrue(all(f".{view['path']}_" in r for r in referenced(view)))
+
+    def test_an_inverter_that_is_online_comes_first(self):
+        for scenario, order in (
+            ("first_offline", ["dev2", "dev1"]),
+            ("both_offline", ["dev1", "dev2"]),
+        ):
+            views = self.out[scenario]["views"]
+            self.assertEqual([v["path"] for v in views], order, scenario)
 
     def test_each_charger_under_its_own_name(self):
         page = self.out["two_chargers"]

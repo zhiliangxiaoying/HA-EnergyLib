@@ -33,6 +33,20 @@
           "port": "Port Modbus TCP",
           "unit_id": "ID d’unité Modbus"
         }
+      },
+      "replace_or_add": {
+        "title": "Remplacement ou onduleur supplémentaire ?",
+        "description": "{old} est injoignable pour le moment. Si {new} l'a remplacé, le nouveau reprend son historique, le tableau de bord Énergie, la pièce, les automatisations et le réglage de contrôle, et l'ancien est supprimé. Si {new} est un onduleur supplémentaire, les deux sont conservés, chacun avec sa page.",
+        "menu_options": {
+          "replace_old": "Il remplace l'ancien onduleur",
+          "add_new": "C'est un onduleur supplémentaire"
+        }
+      },
+      "replace_old": {
+        "title": "Quel onduleur a été remplacé ?",
+        "data": {
+          "old": "Onduleur remplacé"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "La configuration est déjà en cours.",
       "identity_mismatch": "L’identité de l’appareil ne correspond pas à la découverte.",
       "unsupported_discovery": "Transport, authentification ou découverte non pris en charge.",
-      "reconfigure_successful": "L'adresse a été modifiée."
+      "reconfigure_successful": "L'adresse a été modifiée.",
+      "replaced": "Le nouvel onduleur a pris la place de l'ancien.",
+      "old_online": "L’ancien onduleur est de nouveau en ligne, rien n’a été remplacé."
     }
   },
   "options": {

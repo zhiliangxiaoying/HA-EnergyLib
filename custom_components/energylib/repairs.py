@@ -64,9 +64,7 @@ class ReplaceFlow(RepairsFlow):
         new_id = replace.unique_id(self._new)
         if any(e.unique_id == new_id for e in self.hass.config_entries.async_entries(DOMAIN)):
             return self.async_abort(reason="already_added")
-        choices = {
-            e.entry_id: replace.label(self.hass, e) for e in replace.offline_entries(self.hass)
-        }
+        choices = replace.choices(self.hass)
         if not choices:
             return self.async_abort(reason="old_online")
         if user_input is not None:
@@ -85,7 +83,7 @@ class ReplaceFlow(RepairsFlow):
             step_id="confirm",
             data_schema=schema,
             description_placeholders={
-                "new": replace.default_name(serial),
+                "new": replace.default_name(self.hass, serial),
                 "old": ", ".join(choices.values()),
             },
         )

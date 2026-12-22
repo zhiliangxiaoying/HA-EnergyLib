@@ -33,6 +33,20 @@
           "port": "Modbus TCP-poort",
           "unit_id": "Modbus unit-ID"
         }
+      },
+      "replace_or_add": {
+        "title": "Vervanging of extra omvormer?",
+        "description": "{old} is nu niet bereikbaar. Als {new} hem heeft vervangen, neemt de nieuwe de geschiedenis, het energiedashboard, de ruimte, automatiseringen en de besturingsinstelling over en wordt de oude verwijderd. Als {new} een extra omvormer is, blijven beide behouden, elk met een eigen pagina.",
+        "menu_options": {
+          "replace_old": "Hij vervangt de oude omvormer",
+          "add_new": "Het is een extra omvormer"
+        }
+      },
+      "replace_old": {
+        "title": "Welke omvormer is vervangen?",
+        "data": {
+          "old": "Vervangen omvormer"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "De configuratie is al bezig.",
       "identity_mismatch": "De identiteit van het apparaat komt niet overeen met de detectie.",
       "unsupported_discovery": "Niet-ondersteund transport, authenticatie of detectiecontract.",
-      "reconfigure_successful": "Het adres is gewijzigd."
+      "reconfigure_successful": "Het adres is gewijzigd.",
+      "replaced": "De nieuwe omvormer heeft de oude vervangen.",
+      "old_online": "De oude omvormer is weer online, er is niets vervangen."
     }
   },
   "options": {

@@ -33,6 +33,20 @@
           "port": "Puerto Modbus TCP",
           "unit_id": "ID de unidad Modbus"
         }
+      },
+      "replace_or_add": {
+        "title": "¿Sustitución o inversor adicional?",
+        "description": "{old} no responde en este momento. Si {new} lo ha sustituido, el nuevo hereda su historial, panel de energía, habitación, automatizaciones y ajuste de control, y el antiguo se elimina. Si {new} es un inversor adicional, se conservan los dos, cada uno con su página.",
+        "menu_options": {
+          "replace_old": "Sustituye al inversor antiguo",
+          "add_new": "Es un inversor adicional"
+        }
+      },
+      "replace_old": {
+        "title": "¿Qué inversor se ha sustituido?",
+        "data": {
+          "old": "Inversor sustituido"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "La configuración ya está en curso.",
       "identity_mismatch": "La identidad del dispositivo no coincide con el descubrimiento.",
       "unsupported_discovery": "Transporte, autenticación o descubrimiento no admitidos.",
-      "reconfigure_successful": "Se cambió la dirección."
+      "reconfigure_successful": "Se cambió la dirección.",
+      "replaced": "El nuevo inversor ha sustituido al antiguo.",
+      "old_online": "El inversor antiguo vuelve a estar en línea, así que no se sustituyó nada."
     }
   },
   "options": {

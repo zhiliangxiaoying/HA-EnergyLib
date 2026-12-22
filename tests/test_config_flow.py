@@ -38,7 +38,16 @@ class ConfigFlowDouble:
             entry.data = data
             instance.updates.append(entry)
 
-        instance.hass = SimpleNamespace(config_entries=SimpleNamespace(async_update_entry=update))
+        instance.background = []
+
+        def background(coro, name):
+            coro.close()
+            instance.background.append(name)
+
+        instance.hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_update_entry=update),
+            async_create_background_task=background,
+        )
         return instance
 
     async def async_set_unique_id(self, unique_id, *, raise_on_progress=True):
@@ -67,6 +76,9 @@ class ConfigFlowDouble:
 
     def async_show_form(self, **kwargs):
         return {"type": "form", **kwargs}
+
+    def async_show_menu(self, **kwargs):
+        return {"type": "menu", **kwargs}
 
     def async_abort(self, **kwargs):
         return {"type": "abort", **kwargs}
@@ -120,7 +132,10 @@ def load_flow_module():
     modules["homeassistant.config_entries"].ConfigFlow = ConfigFlowDouble
     modules["homeassistant.config_entries"].ConfigFlowResult = dict
     modules["homeassistant.config_entries"].ConfigEntryState = SimpleNamespace(
-        LOADED="loaded", SETUP_RETRY="setup_retry"
+        LOADED="loaded",
+        SETUP_RETRY="setup_retry",
+        SETUP_ERROR="setup_error",
+        SETUP_IN_PROGRESS="setup_in_progress",
     )
     modules["homeassistant.const"].CONF_HOST = "host"
     modules["homeassistant.const"].CONF_PORT = "port"
@@ -153,6 +168,10 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
             patcher = patch.object(self.module.auto_add, target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.old = {}  # inverters that cannot be reached
+        patcher = patch.object(self.module.replace, "choices", lambda hass: dict(self.old))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.offer = Mock(return_value=False)
         patcher = patch.object(self.module.replace, "async_offer", self.offer)
         patcher.start()
@@ -180,10 +199,117 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         self.offer.assert_called_once()
         self.assertEqual(self.offer.call_args.args[1]["serial"], "TEST-001")
 
+    async def test_an_open_discovery_card_keeps_looking_for_an_offline_inverter(self):
+        await self.flow.async_step_zeroconf(self.discovery(id="TEST-001"))
+        self.assertEqual(self.flow.background, [])  # nothing it could replace
+        self.flow.entries = [SimpleNamespace(unique_id="energylib_OLD", data={"serial": "OLD"})]
+        await self.flow.async_step_zeroconf(self.discovery(id="TEST-001"))
+        self.assertEqual(len(self.flow.background), 1)
+        self.offer.return_value = True  # already asked
+        await self.flow.async_step_zeroconf(self.discovery(id="TEST-001"))
+        self.assertEqual(len(self.flow.background), 1)
+
+    async def watch(self, *states, checks_open=99):
+        """How many checks it took to ask (0: never asked) while the old entry goes through
+        these states, one per check."""
+        entry = SimpleNamespace(
+            entry_id="old", data={"serial": "OLD"}, source="user", disabled_by=None, state=None
+        )
+        left, checks = list(states), 0
+
+        async def tick(seconds):
+            nonlocal checks
+            checks += 1
+            entry.state = left.pop(0) if left else entry.state
+            entry.runtime_data = SimpleNamespace(last_update_success=entry.state == "loaded")
+
+        def in_progress(domain):
+            return [{"flow_id": "card"}] if checks <= min(checks_open, len(states)) else []
+
+        hass = SimpleNamespace(
+            config_entries=SimpleNamespace(
+                async_entries=lambda domain: [entry],
+                flow=SimpleNamespace(async_progress_by_handler=in_progress),
+            )
+        )
+        self.offer.reset_mock()
+        with patch.object(self.module.replace.asyncio, "sleep", tick):
+            await self.module.replace.async_watch(hass, "card", {"serial": "NEW"})
+        return checks if self.offer.called else 0
+
+    async def test_the_watch_asks_once_the_old_inverter_stays_offline(self):
+        busy, retry, online = "setup_in_progress", "setup_retry", "loaded"
+        # HA start: the old inverter is being retried while the new one is discovered.
+        self.assertEqual(await self.watch(busy, retry, retry), 3)
+        self.assertEqual(await self.watch(retry, busy, retry), 3)
+        # Switched off only after the new one was connected.
+        self.assertEqual(await self.watch(online, online, retry, retry), 4)
+        # Another inverter behind the same logger.
+        self.assertEqual(await self.watch("setup_error", "setup_error"), 2)
+        # A second inverter: a dropout asks nothing, nor does one still connecting.
+        self.assertEqual(await self.watch(online, retry, online, retry, online), 0)
+        self.assertEqual(await self.watch(busy, busy, busy), 0)
+        # The card was confirmed or ignored meanwhile.
+        self.assertEqual(await self.watch(retry, retry, checks_open=1), 0)
+
     async def test_an_unverified_discovery_never_offers_a_replacement(self):
         self.probe.side_effect = self.module.EnergyLibError("offline")
         await self.flow.async_step_zeroconf(self.discovery())
         self.offer.assert_not_called()
+
+    async def add(self, step="discovery_confirm"):
+        """Submit the address form of a new inverter; its answer."""
+        self.flow.hass.config_entries.async_entries = lambda domain: []
+        return await getattr(self.flow, f"async_step_{step}")(
+            {"host": "192.0.2.2", "port": 1502, "unit_id": 1}
+        )
+
+    async def test_adding_asks_whether_an_unreachable_inverter_was_replaced(self):
+        self.assertEqual((await self.add())["type"], "create_entry")
+        self.old = {"e1": "Garage"}
+        for step in ("discovery_confirm", "user"):
+            result = await self.add(step)
+            self.assertEqual((result["type"], result["step_id"]), ("menu", "replace_or_add"))
+            self.assertEqual(
+                result["description_placeholders"], {"new": "EnergyLIB -001", "old": "Garage"}
+            )
+            for option in result["menu_options"]:
+                self.assertTrue(hasattr(self.flow, f"async_step_{option}"))
+            # The dialog was closed and opened again: asked again, nothing is added.
+            self.assertEqual(await self.flow.async_step_replace_or_add(), result)
+        result = await self.flow.async_step_add_new()
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["data"]["serial"], "TEST-001")
+        self.assertEqual(result["options"], {"allow_control": True})
+
+    async def test_the_new_inverter_takes_the_place_of_the_chosen_one(self):
+        self.flow.hass.config_entries.async_get_entry = lambda entry_id: f"entry {entry_id}"
+        swap = AsyncMock(return_value="new entry")
+        with patch.object(self.module.replace, "async_replace", swap):
+            self.old = {"e1": "Garage"}
+            await self.add()
+            result = await self.flow.async_step_replace_old()
+            self.assertEqual((result["type"], result["reason"]), ("abort", "replaced"))
+            self.assertEqual(swap.call_args.args[1], "entry e1")
+            self.assertEqual(swap.call_args.args[2]["serial"], "TEST-001")
+            swap.reset_mock()
+            # Several: the user names the one.
+            self.old = {"e1": "Garage", "e2": "Roof"}
+            result = await self.flow.async_step_replace_old()
+            self.assertEqual((result["type"], result["step_id"]), ("form", "replace_old"))
+            # Opened again when only one is left: still asked, not replaced by itself.
+            self.old = {"e2": "Roof"}
+            self.assertEqual((await self.flow.async_step_replace_old())["type"], "form")
+            swap.assert_not_called()
+            await self.flow.async_step_replace_old({"old": "e2"})
+            self.assertEqual(swap.call_args.args[1], "entry e2")
+            swap.reset_mock()
+            # Back online before the answer: nothing is removed.
+            for old, answer in (({"e1": "Garage"}, {"old": "e2"}), ({}, None)):
+                self.old = old
+                result = await self.flow.async_step_replace_old(answer)
+                self.assertEqual((result["type"], result["reason"]), ("abort", "old_online"))
+            swap.assert_not_called()
 
     async def test_replace_step_creates_the_entry_with_the_old_options(self):
         data = {"serial": "TEST-002", "profile_id": "sinexcel_v2", "host": "h", "port": 1}
@@ -195,6 +321,35 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["type"], "create_entry")
         self.assertEqual(result["unique_id"], "energylib_TEST-002")
         self.assertEqual(result["options"], {"allow_control": True})
+
+    def test_names_stay_distinct_when_serials_end_the_same(self):
+        def name(serial, *others):
+            entries = [SimpleNamespace(data={"serial": s}) for s in (serial, *others)]
+            entries.append(SimpleNamespace(data={}))  # an ignored discovery
+            manager = SimpleNamespace(async_entries=lambda domain: entries)
+            return self.module.replace.default_name(SimpleNamespace(config_entries=manager), serial)
+
+        first, second = "AA00000000002606120001", "BB00000000002609290001"
+        self.assertEqual(name(first), "EnergyLIB 0001")
+        self.assertEqual(name(first, "CC00000000002609290002"), "EnergyLIB 0001")
+        self.assertEqual(name(first, second), "EnergyLIB 06120001")
+        self.assertEqual(name(second, first), "EnergyLIB 09290001")
+        self.assertEqual(name("A-0001", "B-0001"), "EnergyLIB A-0001")
+
+    def test_a_view_only_model_is_not_asked_to_allow_control(self):
+        registry = self.module.auto_add.ir
+        registry.async_create_issue, registry.async_delete_issue = Mock(), Mock()
+        for supported in (True, False):
+            profile = SimpleNamespace(controls_supported=supported)
+            entry = SimpleNamespace(
+                entry_id="e1",
+                data={},
+                options={"auto_added": True, "allow_control": False},
+                runtime_data=SimpleNamespace(device=SimpleNamespace(profile=profile)),
+            )
+            self.module.auto_add.async_update_control_issue(None, entry)
+        registry.async_create_issue.assert_called_once()
+        registry.async_delete_issue.assert_called_once()
 
     def test_an_offline_aecc_device_is_never_offered_for_replacement(self):
         state = self.module.replace.ConfigEntryState
@@ -214,6 +369,11 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         ]
         hass = SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda domain: entries))
         offline = self.module.replace.offline_entries(hass)
+        self.assertEqual([e.entry_id for e in offline], ["inverter"])
+        # Being retried right now: no reason to ask by itself, but still not reachable.
+        entries[0].state = state.SETUP_IN_PROGRESS
+        self.assertEqual(self.module.replace.offline_entries(hass), [])
+        offline = self.module.replace.offline_entries(hass, connecting=True)
         self.assertEqual([e.entry_id for e in offline], ["inverter"])
 
     def reconfigure(self, state="loaded", **data):

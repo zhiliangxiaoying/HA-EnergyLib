@@ -32,6 +32,7 @@
     "duration": "Durata (minuti)",
     "remoteNote": "Inserisci una **potenza positiva** e la durata in **minuti**, poi premi Avvia. Modificare la bozza non cambia il dispositivo né un’attività in corso. Prima esci dalla tariffa a fasce. Attiva le nuove entità nella pagina del dispositivo. I segnali di vita sono gestiti internamente; il timeout attuale è 60 s con autoconsumo come ripiego (verifica del firmware in corso).",
     "controlsOff": "I comandi sono disattivati. Attiva **Consenti il controllo** nelle opzioni dell’integrazione per cambiare modalità EMS, limiti di SOC e controllo remoto.",
+    "controlsUnsupported": "Per ora questo inverter si può solo consultare, non comandare da qui.",
     "tou": "Programma a fasce orarie",
     "touEdit": "Modifica programma",
     "deviceInfo": "Dispositivo",
@@ -159,6 +160,7 @@
       "battery": "La batteria alimenta la casa",
       "battery_export": "La batteria immette in rete",
       "pv_export": "Il sole alimenta la casa, eccedenza immessa",
+      "pv_sell": "Tutto il solare immesso in rete",
       "pv": "Il sole alimenta la casa",
       "grid": "La rete alimenta la casa",
       "idle": "Standby"
@@ -169,6 +171,7 @@
       "battery": "Casa circa {load}, dalla batteria circa {discharge}",
       "battery_export": "Dalla batteria circa {discharge}, immesso circa {exported}",
       "pv_export": "Solare circa {pv}, immesso circa {exported}",
+      "pv_sell": "Immesso circa {exported}",
       "pv": "Solare circa {pv}, casa circa {load}",
       "grid": "Casa circa {load}, prelevato circa {imported}",
       "idle": ""

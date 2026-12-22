@@ -4,6 +4,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .replace import default_name
 
 # The word in front of the inverter's firmware version, by HA system language.
 INVERTER_LABELS = {
@@ -44,7 +45,7 @@ class EnergyLibEntity(CoordinatorEntity):
             return
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, runtime.unique_id)},
-            name=runtime.device_name,
+            name=default_name(coordinator.hass, runtime.identity.serial),
             manufacturer=runtime.profile.manufacturer,
             # Not every source reports a firmware version (AECC's local interface does not).
             sw_version=f"{label} {runtime.identity.arm_firmware_display}"

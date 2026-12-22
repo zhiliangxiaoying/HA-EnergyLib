@@ -2,6 +2,12 @@
 
 ## 0.8.43.dev1
 
+- Fix: an inverter that answers exception 3 for registers it does not have (seen on the first single-phase 6 kW inverter) could not be added at all. Those readings and controls are now simply left out. The battery level falls back to battery 1 when there is no total and battery 2, though enabled in the settings, shows no voltage. That model is read-only for now: it lacks the grid-charging and remote charge/discharge registers.
+- A model that can only be read says so on the overview, instead of asking to allow control and linking to a plan it does not have; Repairs no longer asks about its controls either.
+- Two inverters whose serial numbers end in the same 4 characters get longer, different names (also in the question whether an inverter was replaced).
+- Fix: "Was the inverter replaced?" was not asked when Home Assistant had been restarted (the old inverter was just being retried), when the old inverter was switched off after the new one was found, or when only the inverter behind the same logger was changed. While the discovery card is open the integration now keeps looking. Adding an inverter (discovered or by address) while another cannot be reached asks the same first: it replaces that one, or it is an additional inverter.
+- With several inverters the page opens on one that is online; offline ones come last.
+- Overview: with nothing used at home the line over the house and the day's periods say "All solar exported" instead of "Solar powers the home, surplus exported".
 - Fix: a time-of-use plan stored by the app that this integration would not write itself (across midnight, until 24:00, no weekday, a power above the rating) made every reading unavailable once control was allowed. Such a plan is now shown as it is; one that cannot be shown only affects the plan ("Cannot be shown"), and saving a new plan replaces it. The same for a control register with an unexpected value: only that control becomes unavailable.
 - Fix: a local-interface device that went offline kept its last alarm status ("normal"); it now reads "offline".
 - Fix: time offline is a gap in the day curve and in the day's periods. The last reading was drawn on until the inverter came back and counted as energy.

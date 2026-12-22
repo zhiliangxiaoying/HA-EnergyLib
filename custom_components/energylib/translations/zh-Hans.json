@@ -33,6 +33,20 @@
           "port": "Modbus TCP 端口",
           "unit_id": "Modbus 设备地址"
         }
+      },
+      "replace_or_add": {
+        "title": "是换了逆变器，还是新增一台？",
+        "description": "{old} 现在连不上。如果是换成了 {new}，新逆变器会接上旧的历史、能源面板、房间、自动化和控制设置，旧的会被删除。如果 {new} 是新增的一台，两台都保留，各有一页。",
+        "menu_options": {
+          "replace_old": "换了逆变器，接替旧的",
+          "add_new": "新增一台，两台都用"
+        }
+      },
+      "replace_old": {
+        "title": "换掉的是哪一台？",
+        "data": {
+          "old": "被换掉的逆变器"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "设备正在配置中。",
       "identity_mismatch": "设备身份与发现信息不一致。",
       "unsupported_discovery": "不支持的通信、认证或发现信息。",
-      "reconfigure_successful": "地址已修改。"
+      "reconfigure_successful": "地址已修改。",
+      "replaced": "新逆变器已接替旧的。",
+      "old_online": "旧逆变器又在线了，没有替换。"
     }
   },
   "options": {

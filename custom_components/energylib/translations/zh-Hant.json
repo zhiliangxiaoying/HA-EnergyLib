@@ -33,6 +33,20 @@
           "port": "Modbus TCP 連接埠",
           "unit_id": "Modbus 裝置位址"
         }
+      },
+      "replace_or_add": {
+        "title": "是換了逆變器，還是新增一台？",
+        "description": "{old} 現在連不上。如果是換成了 {new}，新逆變器會接上舊的歷史、能源面板、房間、自動化和控制設定，舊的會被刪除。如果 {new} 是新增的一台，兩台都保留，各有一頁。",
+        "menu_options": {
+          "replace_old": "換了逆變器，接替舊的",
+          "add_new": "新增一台，兩台都用"
+        }
+      },
+      "replace_old": {
+        "title": "換掉的是哪一台？",
+        "data": {
+          "old": "被換掉的逆變器"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "裝置正在設定中。",
       "identity_mismatch": "裝置身分與探索資訊不一致。",
       "unsupported_discovery": "不支援的通訊、驗證或探索資訊。",
-      "reconfigure_successful": "位址已修改。"
+      "reconfigure_successful": "位址已修改。",
+      "replaced": "新逆變器已接替舊的。",
+      "old_online": "舊逆變器又在線了，沒有取代。"
     }
   },
   "options": {

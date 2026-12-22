@@ -80,6 +80,14 @@ function deviceEntities(hass, deviceId) {
   return found;
 }
 
+// No live reading at all, the offline banner's rule. Unknown without states.
+function deviceOffline(hass, device) {
+  const ent = deviceEntities(hass, device.id);
+  const ids = ["solar_power", "load_power", "battery_power", "grid_power", "running_state"].map((k) => ent[`sensor.${k}`]).filter(Boolean);
+  return Boolean(hass.states) && ids.length > 0 && ids.every((id) => (hass.states[id]?.state ?? "unavailable") === "unavailable");
+}
+
+// The first page is the one that opens: inverters online first, then by name.
 function energyLibDevices(hass) {
   const ids = new Set(
     Object.values(hass.entities)
@@ -90,7 +98,9 @@ function energyLibDevices(hass) {
     .map((id) => hass.devices[id])
     // Devices an EMS manages (smart plugs, water heaters) sit under it: no page of their own.
     .filter((device) => device && !device.via_device_id)
-    .sort((a, b) => (a.name_by_user || a.name || "").localeCompare(b.name_by_user || b.name || ""));
+    .map((device) => ({ device, offline: deviceOffline(hass, device), name: device.name_by_user || device.name || "" }))
+    .sort((a, b) => a.offline - b.offline || a.name.localeCompare(b.name))
+    .map((item) => item.device);
 }
 
 // Pages only on phones and touch tablets (user decision 2026-11-19): a phone-width
@@ -461,7 +471,12 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // A source without an EMS mode but with controls (a local-interface device with a register
   // inverter, its mode still to be defined) counts too.
   const controllable = Boolean(s("work_mode") || hasControls);
-  const touCards = !controllable ? [] : tou
+  // A model whose control registers are not all there: view only, whatever the options
+  // say. While it is offline or HA is starting that is not known: nothing is said then.
+  const supported = hass.states ? hass.states[s("work_mode")]?.attributes?.controls_supported : true;
+  const viewOnly = !hasControls && supported !== true;
+  const controlNote = !viewOnly ? t.controlsOff : supported === false && t.controlsUnsupported;
+  const touCards = !controllable || viewOnly ? [] : tou
     ? [{ type: "custom:energylib-tou", device_id: device.id, entity: tou,
       ...(s("work_mode") ? { mode_entity: s("work_mode") } : {}),
       ...(ent["select.home_mode"] ? { select_entity: ent["select.home_mode"] } : {}),
@@ -489,7 +504,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   //    the running state and alarms;
   // 2. energy, in kWh: today, the totals, HA's energy cards (or our charts);
   // 3. control: mode and settings, schedule, manual dispatch; then maintenance.
-  const controlCore = compact([...controlSection, ...evControlCards, ...touCards, dispatch || (!hasControls && controllable && { type: "markdown", content: t.controlsOff })]);
+  const controlCore = compact([...controlSection, ...evControlCards, ...touCards, dispatch || (!hasControls && controllable && controlNote && { type: "markdown", content: controlNote })]);
   // The last column is control and maintenance (12-04, user: the columns were far apart
   // in height): the health check, the current alarm, past alarms, the device page and the
   // power cuts go under "Maintenance" after the controls, and the log of what changed
@@ -1413,7 +1428,7 @@ function happeningText(hass, config, { m, kind, kindText, reason }) {
   const limited = limitOn && limit > 0 && -w.grid >= limit * 920;
   const values = { solar: formatWatts(w.solar), load: formatWatts(w.load), battery: formatWatts(w.battery), grid: formatWatts(w.grid),
     kind: kindText, reason, limit, alarm: names[0] };
-  const flow = stopped ? h.flowFault : { pv_charge: h.flowCharge, pv_export: h.flowExport, battery: h.flowBattery }[kind] || h.flowOther;
+  const flow = stopped ? h.flowFault : { pv_charge: h.flowCharge, pv_export: h.flowExport, pv_sell: h.flowExport, battery: h.flowBattery }[kind] || h.flowOther;
   const conclusion = stopped ? h.endFault : switchedOff ? h.endOff : limited ? h.endLimit : reason ? h.endReason
     : kind === "idle" ? h.endIdle : h.endBalanced;
   const guide = gridOnly ? (fault ? h.guideGridFault : h.guideGridWarning)
@@ -1474,7 +1489,8 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .hero-head{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;
         padding:12px 52px 2px;min-height:28px;text-align:center;border:0;background:none;width:100%;font:inherit;cursor:pointer;color:inherit}
       .hero-head:hover .status-cta{opacity:1}
-      .status-pill{display:inline-flex;align-items:center;gap:7px;max-width:100%}
+      /* A row of its own: beside it the buttons ran under the weather. */
+      .status-pill{display:inline-flex;align-items:center;gap:7px;max-width:100%;flex:0 0 100%;box-sizing:border-box;justify-content:center;padding:0 24px}
       .status-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--sc,var(--secondary-text-color));
         box-shadow:0 0 8px color-mix(in srgb,var(--sc,transparent) 75%,transparent)}
       .status-text{font-size:clamp(15px,4.2cqw,18px);font-weight:600;letter-spacing:.01em;color:var(--primary-text-color);line-height:1.25}
@@ -1859,7 +1875,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       const backupSoc = this.config.backup_soc_entity ? Number(hass.states[this.config.backup_soc_entity]?.state) : NaN;
       const floorSoc = Math.max(Number.isFinite(minSoc) ? minSoc : 0, Number.isFinite(backupSoc) ? backupSoc : 0);
       let reason = "";
-      if (soc !== null && (kind === "pv_export" || kind === "pv") && m.battery !== "charging" && soc >= 97) reason = reasons.bat_full || "";
+      if (soc !== null && ["pv_export", "pv_sell", "pv"].includes(kind) && m.battery !== "charging" && soc >= 97) reason = reasons.bat_full || "";
       else if (soc !== null && kind === "grid" && m.battery !== "discharging" && floorSoc > 0 && soc <= floorSoc + 2) reason = reasons.bat_low || "";
       else if (modeKnown && mode.state === "backup" && m.battery !== "discharging") reason = reasons.mode_backup || "";
       else if (modeKnown && mode.state === "time_of_use" && ["grid_charge", "battery", "battery_export"].includes(kind)) reason = reasons.mode_tou || "";
@@ -2384,6 +2400,7 @@ const SEG_KINDS = {
   battery: { from: "mdi:home-battery", to: "mdi:home-lightning-bolt-outline", color: "#b28aff" },
   battery_export: { from: "mdi:home-battery", to: "mdi:transmission-tower-export", color: "#b28aff" },
   pv_export: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-export", color: "#f7b731" },
+  pv_sell: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-export", color: "#f7b731" },
   pv: { from: "mdi:solar-power-variant", to: "mdi:home-lightning-bolt-outline", color: "#f7b731" },
   grid: { from: "mdi:transmission-tower", to: "mdi:home-lightning-bolt-outline", color: "#5299ff" },
   idle: { from: "mdi:power-sleep", to: "", color: "var(--secondary-text-color)" },
@@ -2394,7 +2411,9 @@ const SEG_KINDS = {
 function segKind({ solar, battery, grid }, th = SEG_TH) {
   if (battery < -th) return grid > th && grid >= -battery * 0.5 ? "grid_charge" : "pv_charge";
   if (battery > th) return grid < -th ? "battery_export" : "battery";
-  if (solar > th) return grid < -th ? "pv_export" : grid > solar ? "grid" : "pv";
+  // What the home uses is the balance of the three; none: all of the sun is sold.
+  if (solar > th && grid < -th) return solar + battery + grid > th ? "pv_export" : "pv_sell";
+  if (solar > th) return grid > solar ? "grid" : "pv";
   return grid > th ? "grid" : "idle";
 }
 
@@ -3419,7 +3438,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const reasonChips = [];
       const segSoc = now && Number.isFinite(liveSoc) ? liveSoc : p.socEnd;
       if (hasBat && Number.isFinite(segSoc)) {
-        if ((p.kind === "pv_export" || p.kind === "pv") && p.charge < 0.05 && segSoc >= 97 && reasons.bat_full) {
+        if (["pv_export", "pv_sell", "pv"].includes(p.kind) && p.charge < 0.05 && segSoc >= 97 && reasons.bat_full) {
           reasonChips.push(reasons.bat_full);
         } else if (p.kind === "grid" && p.discharge < 0.05 && (now || tomorrow) && floorSoc > 0 && segSoc <= floorSoc + 2 && reasons.bat_low) {
           reasonChips.push(reasons.bat_low);

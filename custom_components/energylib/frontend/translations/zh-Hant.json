@@ -32,6 +32,7 @@
     "duration": "充放電時長（分鐘）",
     "remoteNote": "輸入**正數功率**和持續時間（**分鐘**），再點開始。修改草稿不會寫入裝置，也不會改變執行中的任務；需要先退出分時充放電模式。在裝置頁啟用新實體後可操作。心跳由後台維護；目前逾時 60 秒、退出後回到自發自用，韌體行為待實機確認。",
     "controlsOff": "控制未開啟。在整合選項中開啟 **允許控制** 後，可以調整 EMS 模式、SOC 和遠端調度。",
+    "controlsUnsupported": "這台逆變器目前只能查看，還不能在這裡控制。",
     "tou": "分時充放電",
     "touEdit": "編輯分時計畫",
     "deviceInfo": "裝置資訊",
@@ -159,6 +160,7 @@
       "battery": "電池供家",
       "battery_export": "電池放電上網",
       "pv_export": "太陽能供家，餘電上網",
+      "pv_sell": "太陽能全部上網",
       "pv": "太陽能供家",
       "grid": "市電供家",
       "idle": "待機"
@@ -169,6 +171,7 @@
       "battery": "家裡用電約 {load}，電池放出約 {discharge}",
       "battery_export": "電池放出約 {discharge}，上網約 {exported}",
       "pv_export": "太陽能約 {pv}，上網約 {exported}",
+      "pv_sell": "上網約 {exported}",
       "pv": "太陽能約 {pv}，家裡用電約 {load}",
       "grid": "家裡用電約 {load}，買電約 {imported}",
       "idle": ""

@@ -1,9 +1,9 @@
 """Replace an inverter that went offline with a newly discovered one.
 
 When a new inverter is discovered while an EnergyLIB inverter is offline, the
-user is asked in Repairs whether the new one replaces it (it may also simply be
-a second inverter; then the user ignores the question and confirms the
-discovery card as usual). The same rule applies with one inverter or several.
+user is asked in Repairs whether the new one replaces it; adding the new one
+(from its discovery card or by address) asks the same first, as it may also
+simply be a second inverter. The same rule applies with one inverter or several.
 
 Replacing keeps the home's history: the old entry is removed (not counted as
 "the user removed it"), every entity of the new inverter is registered under
@@ -14,6 +14,7 @@ automations and long-term statistics carry on. The old entry's options
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import TYPE_CHECKING, Any
@@ -36,6 +37,8 @@ ISSUE_PREFIX = "replace_"
 SOURCE = "replace"
 # Entries being removed as part of a replacement (not a user removal).
 REPLACING = f"{DOMAIN}_replacing"
+# How often an open discovery card looks again for an inverter that went offline.
+CHECK_SECONDS = 30.0
 
 
 def issue_id(serial: str) -> str:
@@ -47,9 +50,25 @@ def unique_id(data: dict[str, Any]) -> str:
     return f"{namespace}_{data['serial']}"
 
 
-def default_name(serial: str) -> str:
-    """The device name the integration gives (see DeviceRuntime.device_name)."""
-    return f"EnergyLIB {serial[-4:]}"
+def short_serial(serial: str, others: set[str]) -> str:
+    """The last 4 characters, or more when another inverter ends the same.
+
+    Serials end in a date and a running number, so two inverters may both end in 0001.
+    """
+    for length in (4, 8, 12):
+        if not any(other.endswith(serial[-length:]) for other in others):
+            return serial[-length:]
+    return serial
+
+
+def default_name(hass: HomeAssistant, serial: str) -> str:
+    """The device name the integration gives, distinct among the inverters added."""
+    others = {
+        entry.data["serial"]
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data.get("serial") not in (None, "", serial)
+    }
+    return f"EnergyLIB {short_serial(serial, others)}"
 
 
 def _device(hass: HomeAssistant, entry_id: str, device_unique_id: str) -> dr.DeviceEntry | None:
@@ -64,12 +83,14 @@ def label(hass: HomeAssistant, entry: ConfigEntry) -> str:
     device = _device(hass, entry.entry_id, entry.unique_id)
     if device is not None and (device.name_by_user or device.name):
         return device.name_by_user or device.name
-    return default_name(entry.data.get("serial", ""))
+    return default_name(hass, entry.data.get("serial", ""))
 
 
-def offline_entries(hass: HomeAssistant) -> list[ConfigEntry]:
+def offline_entries(hass: HomeAssistant, *, connecting: bool = False) -> list[ConfigEntry]:
     """EnergyLIB inverters that cannot be read right now.
 
+    An offline inverter is retried now and then and is "in progress" meanwhile;
+    `connecting` includes those, for a question the user answers in any case.
     AECC devices are left out: a newly discovered EnergyLIB logger never
     replaces one of them.
     """
@@ -79,13 +100,22 @@ def offline_entries(hass: HomeAssistant) -> list[ConfigEntry]:
             continue
         if entry.data.get(CONF_SOURCE) == SOURCE_AECC_LOCAL:
             continue
-        if entry.state is ConfigEntryState.SETUP_RETRY:
+        # SETUP_ERROR: among others another inverter answers behind the same logger.
+        if entry.state in (ConfigEntryState.SETUP_RETRY, ConfigEntryState.SETUP_ERROR):
             found.append(entry)
+        elif entry.state is ConfigEntryState.SETUP_IN_PROGRESS:
+            if connecting:
+                found.append(entry)
         elif entry.state is ConfigEntryState.LOADED:
             coordinator = getattr(entry, "runtime_data", None)
             if coordinator is not None and not coordinator.last_update_success:
                 found.append(entry)
     return found
+
+
+def choices(hass: HomeAssistant) -> dict[str, str]:
+    """The inverters a new one may replace, by entry ID, with the names to show."""
+    return {entry.entry_id: label(hass, entry) for entry in offline_entries(hass, connecting=True)}
 
 
 def async_offer(hass: HomeAssistant, data: dict[str, Any]) -> bool:
@@ -103,13 +133,39 @@ def async_offer(hass: HomeAssistant, data: dict[str, Any]) -> bool:
         severity=ir.IssueSeverity.WARNING,
         translation_key="replace_inverter",
         translation_placeholders={
-            "new": default_name(serial),
+            "new": default_name(hass, serial),
             "old": ", ".join(label(hass, entry) for entry in candidates),
         },
         # Issue data holds simple values; the entry data is kept as JSON text.
         data={"new": json.dumps(data)},
     )
     return True
+
+
+async def async_watch(hass: HomeAssistant, flow_id: str, data: dict[str, Any]) -> None:
+    """Ask later, while the discovery card is open, if no inverter was offline at first.
+
+    When HA has started it retries an offline inverter at the very moment it handles
+    the discoveries: that inverter is then neither online nor offline yet. The old one
+    may also be switched off only after the new one is connected. An inverter counts
+    once two checks in a row found it offline, so a short dropout asks nothing.
+    """
+    before: set[str] = set()
+    while True:
+        await asyncio.sleep(CHECK_SECONDS)
+        flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+        if not any(flow["flow_id"] == flow_id for flow in flows):
+            return  # added or ignored
+        offline = {entry.entry_id for entry in offline_entries(hass)}
+        if offline & before:
+            async_offer(hass, data)
+            return
+        connecting = {
+            entry.entry_id
+            for entry in hass.config_entries.async_entries(DOMAIN)
+            if entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+        }
+        before = offline | (before & connecting)
 
 
 async def async_replace(

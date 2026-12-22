@@ -33,6 +33,20 @@
           "port": "Port Modbus TCP",
           "unit_id": "Identyfikator jednostki Modbus"
         }
+      },
+      "replace_or_add": {
+        "title": "Wymiana czy dodatkowy falownik?",
+        "description": "{old} jest teraz nieosiągalny. Jeśli {new} go zastąpił, nowy przejmie historię, panel energii, pomieszczenie, automatyzacje i ustawienie sterowania, a stary zostanie usunięty. Jeśli {new} to dodatkowy falownik, oba pozostaną, każdy z własną stroną.",
+        "menu_options": {
+          "replace_old": "Zastępuje stary falownik",
+          "add_new": "To dodatkowy falownik"
+        }
+      },
+      "replace_old": {
+        "title": "Który falownik został wymieniony?",
+        "data": {
+          "old": "Wymieniony falownik"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "Konfiguracja jest już w toku.",
       "identity_mismatch": "Tożsamość urządzenia nie zgadza się z wykryciem.",
       "unsupported_discovery": "Nieobsługiwany transport, uwierzytelnianie lub kontrakt wykrywania.",
-      "reconfigure_successful": "Adres został zmieniony."
+      "reconfigure_successful": "Adres został zmieniony.",
+      "replaced": "Nowy falownik zastąpił stary.",
+      "old_online": "Stary falownik znów jest online, niczego nie wymieniono."
     }
   },
   "options": {

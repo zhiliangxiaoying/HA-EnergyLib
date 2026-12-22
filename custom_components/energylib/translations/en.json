@@ -33,6 +33,20 @@
           "port": "Modbus TCP port",
           "unit_id": "Modbus unit ID"
         }
+      },
+      "replace_or_add": {
+        "title": "Replacement or additional inverter?",
+        "description": "{old} cannot be reached right now. If {new} replaced it, the new one takes over its history, energy dashboard, room, automations and control setting, and the old one is removed. If {new} is an additional inverter, both are kept, each with its own page.",
+        "menu_options": {
+          "replace_old": "It replaces the old inverter",
+          "add_new": "It is an additional inverter"
+        }
+      },
+      "replace_old": {
+        "title": "Which inverter was replaced?",
+        "data": {
+          "old": "Inverter that was replaced"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "Configuration is already in progress.",
       "identity_mismatch": "Device identity does not match discovery.",
       "unsupported_discovery": "Unsupported transport, authentication or discovery contract.",
-      "reconfigure_successful": "The address was changed."
+      "reconfigure_successful": "The address was changed.",
+      "replaced": "The new inverter has taken over from the old one.",
+      "old_online": "The old inverter is online again, so nothing was replaced."
     }
   },
   "options": {

@@ -33,6 +33,20 @@
           "port": "Cổng Modbus TCP",
           "unit_id": "ID đơn vị Modbus"
         }
+      },
+      "replace_or_add": {
+        "title": "Thay thế hay thêm biến tần?",
+        "description": "Hiện không kết nối được với {old}. Nếu {new} đã thay thế nó, biến tần mới sẽ tiếp nhận lịch sử, bảng điều khiển năng lượng, phòng, tự động hóa và cài đặt điều khiển, còn biến tần cũ sẽ bị xóa. Nếu {new} là biến tần lắp thêm, cả hai được giữ lại, mỗi biến tần có trang riêng.",
+        "menu_options": {
+          "replace_old": "Thay thế biến tần cũ",
+          "add_new": "Là biến tần lắp thêm"
+        }
+      },
+      "replace_old": {
+        "title": "Biến tần nào đã được thay thế?",
+        "data": {
+          "old": "Biến tần đã bị thay"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "Đang cấu hình rồi.",
       "identity_mismatch": "Danh tính thiết bị không khớp với thông tin phát hiện.",
       "unsupported_discovery": "Không hỗ trợ kiểu truyền, xác thực hoặc phát hiện này.",
-      "reconfigure_successful": "Đã đổi địa chỉ."
+      "reconfigure_successful": "Đã đổi địa chỉ.",
+      "replaced": "Biến tần mới đã thay thế biến tần cũ.",
+      "old_online": "Biến tần cũ đã trực tuyến lại nên không thay gì."
     }
   },
   "options": {

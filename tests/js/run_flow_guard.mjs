@@ -126,6 +126,10 @@ assert.deepEqual(todaySplit({}), { load: 0, grid: 0, battery: 0, solar: 0, selfU
 // One-line status headline must always agree with balanced live flow directions.
 assert.equal(houseKind(houseModel(hass("5.91", "-4.55", "0.01", "1.36"), config)), "pv_charge");
 assert.equal(houseKind(houseModel(hass("3", "0", "-2", "1"), config)), "pv_export");
+// Nothing used at home (or a slightly negative meter reading): it does not "power the home".
+assert.equal(houseKind(houseModel(hass("0.97", "0", "-0.97", "0"), config)), "pv_sell");
+assert.equal(houseKind(houseModel(hass("0.82", "0", "-0.96", "-0.14"), config)), "pv_sell");
+assert.equal(houseKind(houseModel(hass("0.97", "0", "-0.87", "0.1"), config)), "pv_export");
 assert.equal(houseKind(houseModel(hass("0", "0.8", "0.3", "1.1"), config)), "battery");
 assert.equal(houseKind(houseModel(hass("0", "-2", "2.5", "0.5"), config)), "grid_charge");
 assert.equal(houseKind(houseModel(hass("0", "0", "0.012", "0"), config)), "idle");

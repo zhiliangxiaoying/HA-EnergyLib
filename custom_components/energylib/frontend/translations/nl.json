@@ -32,6 +32,7 @@
     "duration": "Duur (minuten)",
     "remoteNote": "Voer een **positief vermogen** en de duur in **minuten** in en druk op Start. Het concept wijzigt het apparaat of een lopende taak niet. Verlaat eerst het tarief. Schakel de nieuwe entiteiten in op de apparaatpagina. Heartbeats lopen intern; de time-out is nu 60 s met eigen verbruik als terugval (firmwarecontrole volgt).",
     "controlsOff": "Bediening staat uit. Schakel **Bediening toestaan** in bij de integratieopties om EMS-modus, SOC-grenzen en afstandsbediening te wijzigen.",
+    "controlsUnsupported": "Deze omvormer is hier voorlopig alleen te bekijken, niet te bedienen.",
     "tou": "Tariefschema",
     "touEdit": "Schema bewerken",
     "deviceInfo": "Apparaat",
@@ -159,6 +160,7 @@
       "battery": "Batterij voedt het huis",
       "battery_export": "Batterij levert terug aan het net",
       "pv_export": "Zon voedt het huis, overschot teruggeleverd",
+      "pv_sell": "Alle zonnestroom teruggeleverd",
       "pv": "Zon voedt het huis",
       "grid": "Net voedt het huis",
       "idle": "Stand-by"
@@ -169,6 +171,7 @@
       "battery": "Huis ca. {load}, uit de batterij ca. {discharge}",
       "battery_export": "Uit de batterij ca. {discharge}, teruggeleverd ca. {exported}",
       "pv_export": "Zon ca. {pv}, teruggeleverd ca. {exported}",
+      "pv_sell": "Teruggeleverd ca. {exported}",
       "pv": "Zon ca. {pv}, huis ca. {load}",
       "grid": "Huis ca. {load}, afgenomen ca. {imported}",
       "idle": ""

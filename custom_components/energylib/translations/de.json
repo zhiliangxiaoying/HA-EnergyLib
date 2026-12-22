@@ -33,6 +33,20 @@
           "port": "Modbus-TCP-Port",
           "unit_id": "Modbus-Geräte-ID"
         }
+      },
+      "replace_or_add": {
+        "title": "Ersatz oder zusätzlicher Wechselrichter?",
+        "description": "{old} ist derzeit nicht erreichbar. Wenn {new} ihn ersetzt hat, übernimmt der neue Verlauf, Energie-Dashboard, Raum, Automatisierungen und Steuerungseinstellung, und der alte wird entfernt. Wenn {new} ein zusätzlicher Wechselrichter ist, bleiben beide erhalten, jeder mit eigener Seite.",
+        "menu_options": {
+          "replace_old": "Er ersetzt den alten Wechselrichter",
+          "add_new": "Er ist ein zusätzlicher Wechselrichter"
+        }
+      },
+      "replace_old": {
+        "title": "Welcher Wechselrichter wurde ersetzt?",
+        "data": {
+          "old": "Ersetzter Wechselrichter"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "Konfiguration läuft bereits.",
       "identity_mismatch": "Geräteidentität stimmt nicht mit der Erkennung überein.",
       "unsupported_discovery": "Nicht unterstütztes Übertragungs-, Authentifizierungs- oder Erkennungsprotokoll.",
-      "reconfigure_successful": "Die Adresse wurde geändert."
+      "reconfigure_successful": "Die Adresse wurde geändert.",
+      "replaced": "Der neue Wechselrichter hat den alten abgelöst.",
+      "old_online": "Der alte Wechselrichter ist wieder online, es wurde nichts ersetzt."
     }
   },
   "options": {

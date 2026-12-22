@@ -32,6 +32,7 @@
     "duration": "Durée (minutes)",
     "remoteNote": "Saisissez une **puissance positive** et une durée en **minutes**, puis appuyez sur Démarrer. Modifier le brouillon ne change ni l’appareil ni une tâche en cours. Quittez d’abord le tarif horaire. Activez les nouvelles entités sur la page de l’appareil. Les signaux de vie sont gérés en interne ; le délai est actuellement de 60 s avec l’autoconsommation en repli (validation du firmware en attente).",
     "controlsOff": "Les commandes sont désactivées. Activez **Autoriser la commande** dans les options de l’intégration pour modifier le mode EMS, les limites de SOC et le pilotage à distance.",
+    "controlsUnsupported": "Pour l’instant, cet onduleur peut seulement être consulté, pas commandé d’ici.",
     "tou": "Programme de tarif horaire",
     "touEdit": "Modifier le programme",
     "deviceInfo": "Appareil",
@@ -159,6 +160,7 @@
       "battery": "La batterie alimente la maison",
       "battery_export": "La batterie injecte sur le réseau",
       "pv_export": "Le solaire alimente la maison, surplus injecté",
+      "pv_sell": "Tout le solaire est injecté",
       "pv": "Le solaire alimente la maison",
       "grid": "Le réseau alimente la maison",
       "idle": "Veille"
@@ -169,6 +171,7 @@
       "battery": "Maison env. {load}, batterie env. {discharge}",
       "battery_export": "Batterie env. {discharge}, injecté env. {exported}",
       "pv_export": "Solaire env. {pv}, injecté env. {exported}",
+      "pv_sell": "Injecté env. {exported}",
       "pv": "Solaire env. {pv}, maison env. {load}",
       "grid": "Maison env. {load}, acheté env. {imported}",
       "idle": ""

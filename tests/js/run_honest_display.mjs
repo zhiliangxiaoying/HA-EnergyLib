@@ -59,6 +59,14 @@ assert.ok(Math.abs(segments.reduce((sum, s) => sum + s.load, 0) - 31) < 0.01);
 const flat = curvePoints([row(0, 0), row(6, "unavailable")], 0, "kW");
 assert.deepEqual(daySegments({ solar: flat, load: ended, battery: flat, grid: ended }, 20 * H).map((s) => s.end / H), [6]);
 
+// Sun sold with nothing used at home is its own kind of period.
+const level = (v) => curvePoints([row(0, v), row(20, v)], 0, "kW");
+assert.deepEqual(daySegments({ solar: level(1), load: level(0), battery: level(0), grid: level(-1) }, 20 * H).map((s) => s.kind), ["pv_sell"]);
+assert.deepEqual(daySegments({ solar: level(1), load: level(0.5), battery: level(0), grid: level(-0.5) }, 20 * H).map((s) => s.kind), ["pv_export"]);
+for (const [language, words] of Object.entries(TRANSLATIONS)) {
+  assert.ok(words.dashboard.segKind.pv_sell && words.dashboard.segLine.pv_sell.includes("{exported}"), language);
+}
+
 // ---- Errors in the user's words; anything else keeps its own message.
 const localized = { loadBackendTranslation: async (category, domain) => {
   assert.deepEqual([category, domain], ["exceptions", "energylib"]);

@@ -32,6 +32,7 @@
     "duration": "Thời lượng (phút)",
     "remoteNote": "Nhập **công suất dương** và thời lượng theo **phút**, rồi bấm Bắt đầu. Sửa bản nháp không thay đổi thiết bị hay tác vụ đang chạy. Cần thoát chế độ giá điện theo giờ trước. Bật các thực thể mới ở trang thiết bị. Nhịp tim được duy trì bên trong; hiện thời gian chờ là 60 giây, sau đó quay về tự dùng (chờ xác nhận với firmware).",
     "controlsOff": "Điều khiển đang tắt. Bật **Cho phép điều khiển** trong tùy chọn tích hợp để đổi chế độ EMS, giới hạn SOC và điều khiển từ xa.",
+    "controlsUnsupported": "Hiện chỉ có thể xem biến tần này, chưa điều khiển được từ đây.",
     "tou": "Lịch giá điện theo giờ",
     "touEdit": "Sửa lịch",
     "deviceInfo": "Thiết bị",
@@ -159,6 +160,7 @@
       "battery": "Pin cấp điện cho nhà",
       "battery_export": "Pin phát lên lưới",
       "pv_export": "Mặt trời cấp cho nhà, dư phát lên lưới",
+      "pv_sell": "Điện mặt trời phát hết lên lưới",
       "pv": "Mặt trời cấp điện cho nhà",
       "grid": "Lưới cấp điện cho nhà",
       "idle": "Chờ"
@@ -169,6 +171,7 @@
       "battery": "Nhà dùng khoảng {load}, pin cấp khoảng {discharge}",
       "battery_export": "Pin cấp khoảng {discharge}, phát lưới khoảng {exported}",
       "pv_export": "Mặt trời khoảng {pv}, phát lưới khoảng {exported}",
+      "pv_sell": "Phát lưới khoảng {exported}",
       "pv": "Mặt trời khoảng {pv}, nhà dùng khoảng {load}",
       "grid": "Nhà dùng khoảng {load}, mua khoảng {imported}",
       "idle": ""

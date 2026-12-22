@@ -60,7 +60,14 @@ def control_issue_id(entry: ConfigEntry) -> str:
 
 def async_update_control_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Ask for confirmation while an automatically added entry has no control."""
-    if entry.options.get(CONF_AUTO_ADDED) and not entry.options.get(CONF_ALLOW_CONTROL):
+    device = getattr(getattr(entry, "runtime_data", None), "device", None)
+    # Nothing to allow on a model that can only be read.
+    controllable = device is None or device.profile.controls_supported
+    if (
+        controllable
+        and entry.options.get(CONF_AUTO_ADDED)
+        and not entry.options.get(CONF_ALLOW_CONTROL)
+    ):
         ir.async_create_issue(
             hass,
             DOMAIN,

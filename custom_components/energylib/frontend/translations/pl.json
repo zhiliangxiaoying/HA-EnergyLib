@@ -32,6 +32,7 @@
     "duration": "Czas trwania (minuty)",
     "remoteNote": "Wpisz **dodatnią moc** i czas w **minutach**, potem naciśnij Start. Edycja szkicu nie zmienia urządzenia ani trwającego zadania. Najpierw wyjdź z taryfy strefowej. Włącz nowe encje na stronie urządzenia. Sygnały kontrolne działają w tle; limit czasu wynosi teraz 60 s z autokonsumpcją jako trybem zapasowym (weryfikacja firmware w toku).",
     "controlsOff": "Sterowanie jest wyłączone. Włącz **Zezwól na sterowanie** w opcjach integracji, aby zmieniać tryb EMS, limity SOC i sterowanie zdalne.",
+    "controlsUnsupported": "Ten falownik można tu na razie tylko podglądać, bez sterowania.",
     "tou": "Harmonogram taryfy strefowej",
     "touEdit": "Edytuj harmonogram",
     "deviceInfo": "Urządzenie",
@@ -159,6 +160,7 @@
       "battery": "Bateria zasila dom",
       "battery_export": "Bateria oddaje do sieci",
       "pv_export": "Słońce zasila dom, nadwyżka do sieci",
+      "pv_sell": "Cała energia ze słońca do sieci",
       "pv": "Słońce zasila dom",
       "grid": "Sieć zasila dom",
       "idle": "Czuwanie"
@@ -169,6 +171,7 @@
       "battery": "Dom ok. {load}, z baterii ok. {discharge}",
       "battery_export": "Z baterii ok. {discharge}, oddano ok. {exported}",
       "pv_export": "PV ok. {pv}, oddano ok. {exported}",
+      "pv_sell": "Oddano ok. {exported}",
       "pv": "PV ok. {pv}, dom ok. {load}",
       "grid": "Dom ok. {load}, pobrano ok. {imported}",
       "idle": ""

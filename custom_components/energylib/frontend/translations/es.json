@@ -32,6 +32,7 @@
     "duration": "Duración (minutos)",
     "remoteNote": "Introduzca una **potencia positiva** y la duración en **minutos**, y pulse Iniciar. Editar el borrador no cambia el dispositivo ni una tarea en curso. Antes hay que salir de la tarifa por franjas. Active las nuevas entidades en la página del dispositivo. Las señales de vida se gestionan internamente; el tiempo límite es ahora 60 s con autoconsumo como respaldo (pendiente de validar en el firmware).",
     "controlsOff": "Los controles están desactivados. Active **Permitir el control** en las opciones de la integración para cambiar el modo EMS, los límites de SOC y el control remoto.",
+    "controlsUnsupported": "De momento, este inversor solo se puede consultar, no controlar desde aquí.",
     "tou": "Programa por franjas horarias",
     "touEdit": "Editar programa",
     "deviceInfo": "Dispositivo",
@@ -159,6 +160,7 @@
       "battery": "La batería alimenta la casa",
       "battery_export": "La batería vierte a la red",
       "pv_export": "El sol alimenta la casa, excedente vertido",
+      "pv_sell": "Todo el solar se vierte a la red",
       "pv": "El sol alimenta la casa",
       "grid": "La red alimenta la casa",
       "idle": "En espera"
@@ -169,6 +171,7 @@
       "battery": "Casa aprox. {load}, de la batería aprox. {discharge}",
       "battery_export": "De la batería aprox. {discharge}, vertido aprox. {exported}",
       "pv_export": "Solar aprox. {pv}, vertido aprox. {exported}",
+      "pv_sell": "Vertido aprox. {exported}",
       "pv": "Solar aprox. {pv}, casa aprox. {load}",
       "grid": "Casa aprox. {load}, comprado aprox. {imported}",
       "idle": ""

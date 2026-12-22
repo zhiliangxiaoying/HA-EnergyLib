@@ -32,6 +32,7 @@
     "duration": "充放电时长（分钟）",
     "remoteNote": "输入**正数功率**和持续时间（**分钟**），再点击开始。修改草稿不会写设备，也不会改变运行中的任务；需要先退出定时充放电模式。在设备页启用新实体后可操作。心跳由后台维护；当前超时 60 秒、退出回到自发自用，固件行为待实机确认。",
     "controlsOff": "控制未开启。在集成选项中打开 **允许控制** 后，可以调整EMS模式、SOC 和远程调度。",
+    "controlsUnsupported": "这台逆变器目前只能查看，还不能在这里控制。",
     "tou": "定时充放电",
     "touEdit": "编辑定时计划",
     "deviceInfo": "设备信息",
@@ -159,6 +160,7 @@
       "battery": "电池供家",
       "battery_export": "电池放电上网",
       "pv_export": "光伏供家，余电上网",
+      "pv_sell": "光伏全部上网",
       "pv": "光伏供家",
       "grid": "电网供家",
       "idle": "待机"
@@ -169,6 +171,7 @@
       "battery": "家里用电约 {load}，电池放出约 {discharge}",
       "battery_export": "电池放出约 {discharge}，上网约 {exported}",
       "pv_export": "光伏约 {pv}，上网约 {exported}",
+      "pv_sell": "上网约 {exported}",
       "pv": "光伏约 {pv}，家里用电约 {load}",
       "grid": "家里用电约 {load}，买电约 {imported}",
       "idle": ""

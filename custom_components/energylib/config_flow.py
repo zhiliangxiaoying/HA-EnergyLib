@@ -61,6 +61,9 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._discovery: Discovery | None = None
         self._data: dict[str, Any] = {}
+        # Names of the inverters that cannot be reached, and whether one is being chosen.
+        self._unreachable = ""
+        self._picking = False
 
     def _schema(self, suggested: dict[str, Any]) -> vol.Schema:
         # One protocol profile (Sinexcel V001B031) for real and simulated devices,
@@ -297,7 +300,11 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
         if not errors:
             # An inverter is offline and a new one appeared: ask in Repairs
             # whether it was replaced. The discovery card stays for "no, a new one".
-            replace.async_offer(self.hass, self._data)
+            if not replace.async_offer(self.hass, self._data) and self._async_current_entries():
+                self.hass.async_create_background_task(
+                    replace.async_watch(self.hass, self.flow_id, dict(self._data)),
+                    "energylib replacement check",
+                )
         return self._connection_form("discovery_confirm", errors)
 
     async def _async_aecc_discovery(self, info: ZeroconfServiceInfo) -> ConfigFlowResult:
@@ -417,9 +424,51 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
             except EnergyLibError:
                 errors["base"] = "cannot_connect"
             else:
-                # New devices start with control allowed; it can be turned off in the
-                # options. Existing entries keep whatever they have stored.
-                return self.async_create_entry(
-                    title="EnergyLIB", data=self._data, options={CONF_ALLOW_CONTROL: True}
-                )
+                self._unreachable = ", ".join(replace.choices(self.hass).values())
+                if self._unreachable:
+                    return await self.async_step_replace_or_add()
+                return await self.async_step_add_new()
         return self._connection_form(step, errors)
+
+    async def async_step_replace_or_add(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask; HA also calls this when the dialog is opened again."""
+        return self.async_show_menu(
+            step_id="replace_or_add",
+            menu_options=["replace_old", "add_new"],
+            description_placeholders={
+                "new": replace.default_name(self.hass, self._data["serial"]),
+                "old": self._unreachable,
+            },
+        )
+
+    async def async_step_add_new(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        # New devices start with control allowed; it can be turned off in the
+        # options. Existing entries keep whatever they have stored.
+        return self.async_create_entry(
+            title="EnergyLIB", data=self._data, options={CONF_ALLOW_CONTROL: True}
+        )
+
+    async def async_step_replace_old(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The new inverter takes the old one's place, with its history and options."""
+        choices = replace.choices(self.hass)
+        if not choices:
+            return self.async_abort(reason="old_online")
+        if user_input is None and (len(choices) > 1 or self._picking):
+            # Opened again with one left: still the user's choice, never a guess.
+            self._picking = True
+            return self.async_show_form(
+                step_id="replace_old",
+                data_schema=vol.Schema({vol.Required("old"): vol.In(choices)}),
+            )
+        old_id = (user_input or {}).get("old") or next(iter(choices))
+        old = self.hass.config_entries.async_get_entry(old_id) if old_id in choices else None
+        if old is None:
+            return self.async_abort(reason="old_online")
+        new = await replace.async_replace(self.hass, old, self._data)
+        return self.async_abort(reason="replaced" if new else "already_configured")

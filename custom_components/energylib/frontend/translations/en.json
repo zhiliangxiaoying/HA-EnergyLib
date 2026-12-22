@@ -32,6 +32,7 @@
     "duration": "Duration (minutes)",
     "remoteNote": "Enter a **positive power** and duration in **minutes**, then press Start. Editing the draft does not change the device or a running task. TOU must be exited first. Enable the new entities on the device page. Heartbeats run internally; the current timeout is 60 s with self-consumption as the fallback (firmware validation pending).",
     "controlsOff": "Controls are off. Enable **Allow control** in the integration options to change EMS mode, SOC limits and remote dispatch.",
+    "controlsUnsupported": "This inverter can only be viewed for now, not controlled from here.",
     "tou": "Time-of-use schedule",
     "touEdit": "Edit schedule",
     "deviceInfo": "Device",
@@ -159,6 +160,7 @@
       "battery": "Battery powers the home",
       "battery_export": "Battery exports to the grid",
       "pv_export": "Solar powers the home, surplus exported",
+      "pv_sell": "All solar exported",
       "pv": "Solar powers the home",
       "grid": "Grid powers the home",
       "idle": "Standby"
@@ -169,6 +171,7 @@
       "battery": "Home used about {load}, battery gave about {discharge}",
       "battery_export": "Battery gave about {discharge}, exported about {exported}",
       "pv_export": "Solar about {pv}, exported about {exported}",
+      "pv_sell": "Exported about {exported}",
       "pv": "Solar about {pv}, home used about {load}",
       "grid": "Home used about {load}, bought about {imported}",
       "idle": ""

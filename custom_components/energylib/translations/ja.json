@@ -33,6 +33,20 @@
           "port": "Modbus TCP ポート",
           "unit_id": "Modbus ユニット ID"
         }
+      },
+      "replace_or_add": {
+        "title": "交換ですか、追加ですか？",
+        "description": "{old} に現在接続できません。{new} に交換した場合は、新しいインバーターが履歴、エネルギーダッシュボード、部屋、オートメーション、制御設定を引き継ぎ、古いものは削除されます。{new} が追加のインバーターの場合は、両方が残り、それぞれのページが表示されます。",
+        "menu_options": {
+          "replace_old": "古いインバーターと交換した",
+          "add_new": "インバーターを追加した"
+        }
+      },
+      "replace_old": {
+        "title": "交換したのはどのインバーターですか？",
+        "data": {
+          "old": "交換されたインバーター"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "設定はすでに進行中です。",
       "identity_mismatch": "機器の識別情報が検出結果と一致しません。",
       "unsupported_discovery": "対応していない通信方式、認証、または検出仕様です。",
-      "reconfigure_successful": "アドレスを変更しました。"
+      "reconfigure_successful": "アドレスを変更しました。",
+      "replaced": "新しいインバーターが古いものを引き継ぎました。",
+      "old_online": "古いインバーターがオンラインに戻ったため、置き換えていません。"
     }
   },
   "options": {

@@ -33,6 +33,20 @@
           "port": "Porta Modbus TCP",
           "unit_id": "ID unità Modbus"
         }
+      },
+      "replace_or_add": {
+        "title": "Sostituzione o inverter aggiuntivo?",
+        "description": "{old} non è raggiungibile al momento. Se {new} lo ha sostituito, il nuovo ne eredita cronologia, dashboard Energia, stanza, automazioni e impostazione di controllo, e il vecchio viene rimosso. Se {new} è un inverter aggiuntivo, restano entrambi, ognuno con la propria pagina.",
+        "menu_options": {
+          "replace_old": "Sostituisce il vecchio inverter",
+          "add_new": "È un inverter aggiuntivo"
+        }
+      },
+      "replace_old": {
+        "title": "Quale inverter è stato sostituito?",
+        "data": {
+          "old": "Inverter sostituito"
+        }
       }
     },
     "error": {
@@ -46,7 +60,9 @@
       "already_in_progress": "La configurazione è già in corso.",
       "identity_mismatch": "L’identità del dispositivo non corrisponde al rilevamento.",
       "unsupported_discovery": "Trasporto, autenticazione o rilevamento non supportati.",
-      "reconfigure_successful": "L'indirizzo è stato cambiato."
+      "reconfigure_successful": "L'indirizzo è stato cambiato.",
+      "replaced": "Il nuovo inverter ha preso il posto del vecchio.",
+      "old_online": "Il vecchio inverter è di nuovo online, quindi non è stato sostituito nulla."
     }
   },
   "options": {
