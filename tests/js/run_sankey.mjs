@@ -62,6 +62,17 @@ for (const [solar, load, side] of [[2, 1, "sinks"], [1, 2, "sources"]]) {
   assert.equal(values(model[side]).difference, 1000);
   assert.equal(model.sources.reduce((s, n) => s + n.value, 0), model.sinks.reduce((s, n) => s + n.value, 0));
 }
+// Readings that add up are no "difference", also when a few watts of one are left out.
+for (const [battery, grid, load] of [[0.84, 0.02, 0.86], [0.5, 0.025, 0.525]]) {
+  model = sankeyModel(hass(0, battery, grid, load), config);
+  assert.equal(model.difference, 0);
+  assert.deepEqual([model.sources, model.sinks].map((nodes) => nodes.map((n) => n.key)), [["discharging"], ["load"]]);
+  assert.ok(Math.abs(model.total - load * 1000) < 1e-6); // the larger side: nothing drawn past the bus
+}
+// 80 W that the device does not account for still show.
+assert.equal(Math.round(values(sankeyModel(hass(0, 0.5, 0, 0.58), config).sources).difference), 80);
+// Only flows under the tolerance on one side: nothing to split.
+assert.equal(sankeyModel(hass(0.02, 0, 0.02, 0.04), config).total, 0);
 for (const invalid of ["unknown", "unavailable", "", "NaN"]) {
   assert.equal(sankeyModel(hass(invalid, 0, 0, 0), config).ready, false);
 }

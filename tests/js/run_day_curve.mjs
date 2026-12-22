@@ -99,10 +99,15 @@ assert.match(sum, /7\.0<small>kWh<\/small><\/b><span>光伏<\/span>/);
 assert.match(sum, /2\.0<small>kWh<\/small><\/b><span>家庭<\/span>/);
 assert.deepEqual(card.shadowRoot.tiles.map((b) => b.attrs["aria-pressed"]), ["false", "true", "true"]);
 
-// The tiles' order, whatever the tapping order; the grid shows its net with the direction.
+// The tiles' order, whatever the tapping order; the grid shows what was bought and what was sold.
 card.toggle("grid"); await settle();
 assert.deepEqual(card.keys, ["grid", "solar", "load"]);
-assert.match(card.shadowRoot.getElementById("sum").innerHTML, /5\.0<small>kWh<\/small><\/b><span>电网 · 卖电<\/span>/);
+assert.match(card.shadowRoot.getElementById("sum").innerHTML, /1\.0<small>kWh<\/small><\/b><span>电网 · 买电<\/span>.*6\.0<small>kWh<\/small><\/b><span>电网 · 卖电<\/span>/);
+// So does its tile, never only the balance (it read "sold 5.0"); the day is beside the name.
+const tile = (key) => card.shadowRoot.getElementById(`live-${key}`).children.map((l) => [l.children[0], ...l.children[1].children].map((n) => n.textContent).join(" "));
+assert.deepEqual(tile("grid"), ["买电 1.0 kWh", "卖电 6.0 kWh"]);
+assert.deepEqual(tile("solar"), ["发电 7.0 kWh"]);
+assert.equal(card.shadowRoot.getElementById("way-grid").textContent, "今天");
 assert.equal(lines(card).length, 3);
 
 // A tap removes a reading; the last one stays.
@@ -151,6 +156,9 @@ const batCard = new Card(); batCard.setConfig(batConfig); batCard.hass = batHass
 assert.equal(batCard.classList.contains("nobattery"), true, "disconnected today with 0 battery hides tile");
 batCard.go(-1); await settle();
 assert.equal(batCard.classList.contains("nobattery"), false, "yesterday with battery history reveals tile");
+// Discharging orange and charging green, as on the house.
+assert.deepEqual(batCard.shadowRoot.getElementById("live-battery").children.map((l) => [l.children[0].textContent, l.children[1].children[0].textContent, l.children[0].style.color]),
+  [["放电", "2.4", "#ff9f43"], ["充电", "1.8", "#38d39f"]]);
 batCard.go(1); await settle();
 assert.equal(batCard.classList.contains("nobattery"), true, "returning to disconnected today hides tile again");
 

@@ -184,6 +184,11 @@ class StrategyOutputTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_running_inverter_is_not_red(self):
+        source = STRATEGY.read_text(encoding="utf-8")
+        self.assertEqual(source.count('"mdi:power", "green"'), 2)
+        self.assertNotIn('"mdi:power", "red"', source)
+
     def test_words_are_in_the_translation_files(self):
         """No sentence chosen by "is it Chinese" in the code: 13 languages fell back to English."""
         source = STRATEGY.read_text(encoding="utf-8")

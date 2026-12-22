@@ -272,7 +272,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   };
   const tileControls = (skip = []) => [
     // Power on/off first. It has no toggle feature: tapping the icon asks for confirmation first.
-    ["switch.inverter_power", "mdi:power", "red", []],
+    ["switch.inverter_power", "mdi:power", "green", []],
     // The one EMS selector: options are words in HA's language (also for Apple Home).
     ["select.home_mode", "mdi:cog-transfer", "indigo", [{ type: "select-options" }]],
     ["number.backup_soc", "mdi:battery-lock", "teal", [{ type: "numeric-input", style: "slider" }]],
@@ -332,7 +332,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     : hasControls && !s("work_mode") && !ent["select.home_mode"] && { type: "custom:energylib-mode", device_id: device.id, pending: true };
   // Power on/off is a control: first, above the mode (12-04, user; it was under
   // "Maintenance" for a while). It asks before it switches.
-  const powerTile = tile(ent["switch.inverter_power"], "mdi:power", "red",
+  const powerTile = tile(ent["switch.inverter_power"], "mdi:power", "green",
     { icon_tap_action: { action: "toggle", confirmation: { text: t.powerConfirm } }, grid_options: { columns: 12 } });
   const controlCards = modeCard
     ? compact([powerTile, modeCard, ...tileControls(["switch.inverter_power", "select.home_mode"])])
@@ -831,11 +831,18 @@ function sankeyModel(hass, config) {
     { key: "exporting", color: FLOW_COLORS.grid, value: Math.max(-w.grid, 0) },
   ].filter((node) => node.value > 0);
   const sum = (nodes) => nodes.reduce((total, node) => total + node.value, 0);
-  const difference = sum(sources) - sum(sinks);
+  // Leaving out flows of a few watts (balanceWatts) can itself unbalance the two sides:
+  // only readings that do not add up on the device are a difference.
+  const read = (id) => stateWatts(hass, id) || 0;
+  const reported = read(config.solar_entity) + (model.missing.battery ? 0 : read(config.battery_entity))
+    + (model.missing.grid ? 0 : read(config.grid_entity)) - read(config.load_entity);
+  const difference = Math.abs(reported) > FLOW_TOLERANCE_W ? sum(sources) - sum(sinks) : 0;
   if (difference !== 0) {
     (difference > 0 ? sinks : sources).push({ key: "difference", color: "#b58b53", value: Math.abs(difference) });
   }
-  return { ready: true, sources, sinks, total: sum(sources), difference, missing: model.missing };
+  // Every flow under the tolerance on one side: nothing to draw a split of.
+  const total = sources.length && sinks.length ? Math.max(sum(sources), sum(sinks)) : 0;
+  return { ready: true, sources, sinks, total, difference, missing: model.missing };
 }
 
 class EnergyLibSankeyCard extends HTMLElement {
@@ -2267,7 +2274,10 @@ class EnergyLibTodayCard extends HTMLElement {
 const CURVE_KEY = "energylib.curveTab";
 const CURVE_SOC_KEY = "energylib.curveSoc";
 const CURVE_SOC_COLOR = "#26a69a";
-const CURVE_COLORS = { grid: ["#5299ff", "#38d39f"], solar: ["#f7b731", "#f7b731"], load: ["#38d39f", "#38d39f"], battery: ["#b28aff", "#ff9f43"] };
+const CURVE_COLORS = { grid: ["#5299ff", "#38d39f"], solar: ["#f7b731", "#f7b731"], load: ["#38d39f", "#38d39f"], battery: ["#b28aff", "#b28aff"] };
+// The two directions of a reading, in the colours the house uses for them: bought blue and
+// sold green, discharging orange and charging green.
+const CURVE_WAYS = { grid: ["#5299ff", "#38d39f"], battery: ["#ff9f43", "#38d39f"] };
 const CURVE_W = 360;
 const CURVE_H = 150;
 const CURVE_PAD = { left: 30, right: 8, top: 10, bottom: 20 };
@@ -2512,12 +2522,17 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .tile[aria-pressed="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
       .tile ha-icon{color:var(--c);--mdc-icon-size:24px;flex:none}
       .tile div{display:flex;flex-direction:column;gap:2px;min-width:0}
-      .tile > div > b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .tile span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .tile span > * + *{margin-left:4px}
-      .tile span i{font-style:normal} .tile span b{font-weight:600;color:var(--primary-text-color)}
-      /* Bought / sold, discharged / charged: small, beside the name (the figure line is full). */
-      .tile > div > b em{font-style:normal;font-weight:400;font-size:12px;margin-left:6px}
+      /* The figure always shows. On a narrow tile with long words the unit goes first (it
+         wraps out of the line's height, as the day beside the name does), then the word is
+         shortened. */
+      .tile > div > b,.live .fig{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;overflow:hidden}
+      .tile > div > b{font-size:14px;line-height:19px;height:19px;font-weight:600;column-gap:6px}
+      .tile u{text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+      .tile em{font-style:normal;font-weight:400;font-size:12px;color:var(--secondary-text-color);white-space:nowrap}
+      .live{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:12px;color:var(--secondary-text-color)}
+      .live > span{display:flex;column-gap:4px;line-height:17px;height:17px;white-space:nowrap}
+      .live i{font-style:normal;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .live .fig{flex:1 0 min-content;height:17px} .live b{font-weight:600;color:var(--primary-text-color)} .live small{font-size:11px}
       .tile > div{flex:1;min-width:0}
       /* The day's shape runs along the tile's foot, behind the text: beside it there was no
          room left for the figure on a phone. */
@@ -2577,7 +2592,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
     </style>
     <ha-card><div class="tiles" role="group">${this.tabs.map((tab) => `<button class="tile" aria-pressed="false" data-key="${tab.key}"
         style="--c:${(CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0]}"><ha-icon icon="${tab.icon}"></ha-icon>
-        <div><b>${tab.label}<em id="way-${tab.key}"></em></b><span id="live-${tab.key}">--</span></div>
+        <div><b><u>${tab.label}</u><em id="way-${tab.key}"></em></b><div class="live" id="live-${tab.key}">--</div></div>
         <svg class="spark" id="spark-${tab.key}" viewBox="0 0 60 22" preserveAspectRatio="none" aria-hidden="true"></svg></button>`).join("")}</div>
       <div class="head"><h3 id="title"></h3>
         <div class="head-r"><button class="soc-btn" id="soc-btn" aria-pressed="true" hidden><i></i><span id="soc-lbl"></span></button>
@@ -2731,12 +2746,11 @@ class EnergyLibDayCurveCard extends HTMLElement {
 
   // The day's energy on each tile (11-23, user: the live watts are on top of the house; the
   // tiles carry the day's kWh, as in the reference app): PV generated, home used, and for the
-  // grid and the battery the balance with its direction (net bought / sold, discharged /
-  // charged). Follows the date switch.
+  // grid and the battery both directions. Follows the date switch.
   tiles() {
     const t = this.curveText();
     const start = this.dayStart(), day = start.getTime();
-    // Which day the figures are for, before them (user 11-23: "今日"): 今日 / 昨天 / 明天 / the date.
+    // Which day the figures are for, beside the name (user 11-23: "今日"): 今日 / 昨天 / 明天 / the date.
     let when = t.dayPrefix || t.dayToday || "";
     if (this.offset === 1) when = t.dayForecastShort;
     else if (this.offset === -1) when = t.dayYesterday || "";
@@ -2749,26 +2763,26 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const signature = JSON.stringify([when, this.offset, this.tabs.map((tab) => valsOf(tab))]);
     if (signature === this.tileSignature) return;
     this.tileSignature = signature;
+    const part = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
     for (const tab of this.tabs) {
       const node = this.shadowRoot.getElementById(`live-${tab.key}`);
       if (!node) continue;
-      const v = valsOf(tab);
-      const value = v.length === 2 ? (Number.isFinite(v[0]) && Number.isFinite(v[1]) ? v[0] - v[1] : NaN) : v[0];
-      const figure = Number.isFinite(value) ? `${Math.abs(value).toFixed(1)} kWh` : "-- kWh";
-      // The day, the figure and (grid, battery) its direction, each kept whole: they wrap as
-      // whole parts on a narrow phone instead of cutting the name or the figure (11-23).
-      const part = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
-      const parts = [];
-      if (when) parts.push(part("i", when));
-      parts.push(part("b", figure));
-      node.replaceChildren(...parts);
-      const way = this.shadowRoot.getElementById(`way-${tab.key}`);
-      way.textContent = "";
-      if (v.length === 2 && Number.isFinite(value) && Math.abs(value) >= .05) {
-        // grid: import - export; battery: discharge - charge.
-        way.textContent = tab.key === "grid" ? (value > 0 ? t.importing : t.exporting) : (value > 0 ? t.discharging : t.charging);
-        way.style.color = (CURVE_COLORS[tab.key] || CURVE_COLORS.load)[value < 0 ? 1 : 0];
-      }
+      this.shadowRoot.getElementById(`way-${tab.key}`).textContent = when;
+      const values = valsOf(tab);
+      // Bought and sold, discharged and charged each on a line of their own: the day's
+      // balance ("bought 1.2") read as the opposite of the live "selling" above it (12-22).
+      node.replaceChildren(...tab.energy.map((e, i) => {
+        const line = part("span", "");
+        const label = part("i", e.label || "");
+        const way = CURVE_WAYS[tab.key];
+        if (way) label.style.color = way[i];
+        const figure = part("span", "");
+        figure.className = "fig";
+        figure.append(part("b", Number.isFinite(values[i]) ? Math.max(values[i], 0).toFixed(1) : "--"), part("small", "kWh"));
+        line.title = e.label || "";
+        line.append(label, figure);
+        return line;
+      }));
     }
     this.drawSparks(day);
   }
@@ -3026,16 +3040,13 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const fmt = (x) => (Number.isFinite(x) ? x.toFixed(1) : "--");
     const item = (value, label, color) => `<div class="item"><b style="color:${color}">${fmt(value)}<small>kWh</small></b><span>${label}</span></div>`;
     const colorsOf = (tab) => CURVE_COLORS[tab.key] || CURVE_COLORS.load;
-    const [up, down] = colorsOf(shown[0]);
+    const [up, down] = CURVE_WAYS[shown[0].key] || colorsOf(shown[0]);
     if (multi) {
-      // Several readings: each one's day in its colour, as on its tile (net for the grid
-      // and the battery, with the direction).
+      // Several readings: each one's day in its line's colour, as on its tile (both
+      // directions of the grid and the battery).
       root.getElementById("sum").innerHTML = shown.map((tab) => {
         const v = tomorrow ? (this.forecastTotalsFor(tab) || []) : tab.energy.map((e) => kwh(e.entity));
-        const value = v.length === 2 ? (Number.isFinite(v[0]) && Number.isFinite(v[1]) ? v[0] - v[1] : NaN) : v[0];
-        const way = v.length === 2 && Number.isFinite(value) && Math.abs(value) >= .05
-          ? (tab.key === "grid" ? (value > 0 ? t.importing : t.exporting) : (value > 0 ? t.discharging : t.charging)) : "";
-        return item(Math.abs(value), esc(way ? `${tab.label} · ${way}` : tab.label), colorsOf(tab)[0]);
+        return tab.energy.map((e, i) => item(v[i], esc(tab.energy.length > 1 ? `${tab.label} · ${e.label}` : tab.label), colorsOf(tab)[0])).join("");
       }).join("");
     } else {
       // One reading: its figure, or in, out and their difference.
@@ -3824,7 +3835,10 @@ class EnergyLibHealthCard extends HTMLElement {
       .rep-concl svg{color:#3b82f6}
       @keyframes dspin{to{transform:rotate(360deg)}}
       @media (prefers-reduced-motion:reduce){.diag-orb.spin,.diag-step.checking .diag-chk{animation:none}}
-      .row{display:grid;grid-template-columns:28px 52px 1fr;align-items:start;gap:4px 8px;padding:8px 0;border-top:1px solid var(--divider-color)}
+      /* The names' column is as wide as the longest one ("Verbindung"), the same for every line. */
+      .rows{display:grid;grid-template-columns:28px fit-content(40%) 1fr;column-gap:8px}
+      .row{grid-column:1/-1;display:grid;grid-template-columns:28px fit-content(40%) 1fr;grid-template-columns:subgrid;
+        align-items:start;row-gap:4px;column-gap:8px;padding:8px 0;border-top:1px solid var(--divider-color)}
       .row:first-of-type{border-top:0}
       .row ha-icon{--mdc-icon-size:22px;color:var(--secondary-text-color)}
       .name{font-size:13px;color:var(--secondary-text-color);line-height:22px}
@@ -3851,8 +3865,8 @@ class EnergyLibHealthCard extends HTMLElement {
           <div class="rep-kpi ${worst}"><strong>${noteCount}</strong><span>${esc(d.note)}</span></div></div>
           <div class="rep-concl"><b>${starSvg}${esc(d.conclusion)}</b><div>${esc(diagConclusion)}</div></div>
           <div style="text-align:right"><button type="button" class="btn-mini" id="diag-close">${esc(d.close)}</button></div></div>` : ""}</div>` : ""}
-      ${rows.map((r) => `<div class="row ${r.level}"><ha-icon icon="${r.icon}"></ha-icon><span class="name">${esc(r.name)}</span>
-        <span class="state">${esc(r.text)}</span>${r.help ? `<span class="help">${esc(r.help)}</span>` : ""}</div>`).join("")}
+      <div class="rows">${rows.map((r) => `<div class="row ${r.level}"><ha-icon icon="${r.icon}"></ha-icon><span class="name">${esc(r.name)}</span>
+        <span class="state">${esc(r.text)}</span>${r.help ? `<span class="help">${esc(r.help)}</span>` : ""}</div>`).join("")}</div>
     </ha-card>`;
     root.getElementById("diag-btn")?.addEventListener("click", () => this.diagnose());
     root.getElementById("diag-close")?.addEventListener("click", () => {
