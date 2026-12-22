@@ -37,7 +37,12 @@ from ..model.points import CONTROLS, RUNNING_STATES, RegisterMapping
 from ..model.tou import OUTSIDE_MODES, WEEKDAYS, TouLimits, TouPeriod, TouSchedule, minute
 from ..planner import ReadBlock, plan_reads
 from ..transport.energylib_push import skip_logger_push
-from ..transport.modbus_tcp import DeviceException, EnergyLibError, InvalidResponse
+from ..transport.modbus_tcp import (
+    UNSUPPORTED_CODES,
+    DeviceException,
+    EnergyLibError,
+    InvalidResponse,
+)
 from .sinexcel_alarms import GRID_ALARM_BIT, describe_alarm
 
 Mapping = RegisterMapping
@@ -257,6 +262,7 @@ class SinexcelProfile:
         self.capabilities = set()
         self.mappings = {}
         self.single_battery_confirmed = False
+        self._missing_answers_3 = False
         self.controls_supported = False
         self.control_keys = frozenset()
         self.power_control = False
@@ -301,11 +307,12 @@ class SinexcelProfile:
     def can_fallback_read(self, block, code):
         """A definitive unsupported flow block disables batching until re-probe."""
         if block.function == 3 and block.address == 0x1270 and block.count == 8:
-            if code in (1, 2, 3, 11):
+            if code in (*UNSUPPORTED_CODES, 11):
                 self._flow_block_enabled = False
                 return True
             return False
-        return code in (1, 2, 11)
+        # 3 may also mean a wrong quantity: only trust it on a model seen using it.
+        return code in (1, 2, 11) or (code == 3 and self._missing_answers_3)
 
     async def identify(self, client) -> DeviceIdentity:
         client.unsolicited_filter = skip_logger_push
@@ -344,7 +351,7 @@ class SinexcelProfile:
             for address, count in blocks:
                 await client.read_holding_registers(address, count)
         except DeviceException as err:
-            if err.code not in (1, 2):
+            if err.code not in UNSUPPORTED_CODES:
                 raise
             return False
         return True
@@ -366,10 +373,13 @@ class SinexcelProfile:
         self.capabilities = {"battery"}
         if identity.machine_type == 0:
             self.capabilities.add("three_phase")
+        self._missing_answers_3 = False
         probes = {}
         for key, address in (
             ("pv_count", 0xC05E),
             ("battery_2", 0x3036),
+            ("battery_2_voltage", 0x1216),
+            ("total_soc", 0xC644),
             ("port_use", 0xC264),
             ("bms", 0xB000),
             ("meter", 0xA000),
@@ -379,15 +389,17 @@ class SinexcelProfile:
                     await client.read_holding_registers(address, 2), kind="capability"
                 )
             except DeviceException as err:
-                if err.code not in (1, 2):
+                if err.code not in UNSUPPORTED_CODES:
                     raise
+                self._missing_answers_3 |= err.code == 3
                 probes[key] = None
         count = probes["pv_count"]
         if count is not None and count.is_integer() and 0 <= count <= 10:
             self.capabilities.update(f"pv{i}" for i in range(1, min(int(count), 4) + 1))
         if probes["battery_2"] == 1:
             self.capabilities.add("battery_2")
-        self.single_battery_confirmed = probes["battery_2"] == 0
+        # Battery 2 may be enabled in the settings without being there: 0 V then.
+        self.single_battery_confirmed = probes["battery_2"] == 0 or probes["battery_2_voltage"] == 0
         if probes["bms"] == 1:
             self.capabilities.add("bms")
             # A BMS may not report cabinet capacity (the first real one reads 0 kWh);
@@ -397,7 +409,7 @@ class SinexcelProfile:
                     await client.read_holding_registers(0xB15C, 2), kind="capability"
                 )
             except DeviceException as err:
-                if err.code not in (1, 2):
+                if err.code not in UNSUPPORTED_CODES:
                     raise
                 capacity = None
             if capacity is not None and capacity > 0:
@@ -489,7 +501,7 @@ class SinexcelProfile:
             try:
                 await self.read_discrete_inputs(client, GRID_ALARM_BIT, 1)
             except DeviceException as err:
-                if err.code not in (1, 2):
+                if err.code not in UNSUPPORTED_CODES:
                     raise
             else:
                 alarm_sources += (Mapping("alarm_grid", GRID_ALARM_BIT, 1, 2, 1, "bits"),)
@@ -511,7 +523,7 @@ class SinexcelProfile:
             try:
                 return await read(*args)
             except DeviceException as err:
-                if err.code not in (1, 2):
+                if err.code not in UNSUPPORTED_CODES:
                     raise
                 return None
 
@@ -549,7 +561,7 @@ class SinexcelProfile:
         try:
             rated = (await client.read_holding_registers(RATED_POWER, 1))[0] / 100
         except DeviceException as err:
-            if err.code not in (1, 2):
+            if err.code not in UNSUPPORTED_CODES:
                 raise
             rated = 0
         if rated > 0:
@@ -576,7 +588,7 @@ class SinexcelProfile:
             try:
                 await self.read_discrete_inputs(client, DCAC_STATE, 1)
             except DeviceException as err:
-                if err.code not in (1, 2):
+                if err.code not in UNSUPPORTED_CODES:
                     raise
                 self.power_control = False
             else:
@@ -680,7 +692,7 @@ class SinexcelProfile:
                 words = await client.read_holding_registers(address, 2)
             except DeviceException as err:
                 # A definitive answer about this one register; the link is fine.
-                if strict or err.code not in (1, 2, 3):
+                if strict or err.code not in UNSUPPORTED_CODES:
                     raise
                 continue
             raw = decode_float(

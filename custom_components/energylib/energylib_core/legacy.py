@@ -10,7 +10,12 @@ import math
 import struct
 from dataclasses import dataclass
 
-from .transport.modbus_tcp import DeviceException, InvalidResponse, ModbusTcpClient
+from .transport.modbus_tcp import (
+    UNSUPPORTED_CODES,
+    DeviceException,
+    InvalidResponse,
+    ModbusTcpClient,
+)
 
 
 class UnsupportedDevice(InvalidResponse):
@@ -124,7 +129,7 @@ class EnergyLibDevice:
             info = await self.client.read_holding_registers(0x2000, 10)
             serial = await self.client.read_holding_registers(0xC102, 12)
         except DeviceException as err:
-            if err.code in (1, 2):
+            if err.code in UNSUPPORTED_CODES:
                 raise UnsupportedDevice("Identity registers not supported") from err
             raise
         if info[0] in (0, 0xFFFF) or info[6] not in (0, 1, 2):
@@ -157,7 +162,7 @@ class EnergyLibDevice:
                 try:
                     words = await self.client.read_holding_registers(point.address, 2)
                 except DeviceException as err:
-                    if err.code not in (1, 2):
+                    if err.code not in UNSUPPORTED_CODES:
                         raise
                     values[point.key] = None
                 else:

@@ -28,6 +28,11 @@ class DeviceException(EnergyLibError):
         super().__init__(f"Modbus exception {code}")
 
 
+# Definitive "not here" answers. Function and address (1, 2) are the standard ones;
+# the first single-phase 6 kW inverter answers 3 for registers it does not have.
+UNSUPPORTED_CODES = (1, 2, 3)
+
+
 class ModbusTcpClient:
     """Serialize requests on one connection and discard broken streams."""
 

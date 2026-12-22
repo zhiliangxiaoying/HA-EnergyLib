@@ -13,7 +13,7 @@ from .model.points import CONTROLS, MEASUREMENTS
 from .model.remote import REMOTE_KEYS, RemoteDraft
 from .model.tou import OUTSIDE_MODES, WEEKDAYS, TouSchedule
 from .profiles import get_profile
-from .transport.modbus_tcp import DeviceException, EnergyLibError
+from .transport.modbus_tcp import UNSUPPORTED_CODES, DeviceException, EnergyLibError
 
 SLOW_TIER = 30  # seconds: alarms, identity and control state
 # Hardware can change without a reconnect (a battery/BMS connected later): re-probe
@@ -255,7 +255,7 @@ class DeviceRuntime:
                             try:
                                 raw[mapping] = await self._read(mapping)
                             except DeviceException as point_error:
-                                if point_error.code not in (1, 2, 11):
+                                if point_error.code not in (*UNSUPPORTED_CODES, 11):
                                     raise
                                 raw[mapping] = None
                     else:
@@ -279,7 +279,7 @@ class DeviceRuntime:
                                     await self._read(mapping), kind="soc"
                                 )
                             except DeviceException as err:
-                                if err.code not in (1, 2):
+                                if err.code not in UNSUPPORTED_CODES:
                                     raise
                     self._timestamps[key] = now
                 if (
@@ -343,7 +343,7 @@ class DeviceRuntime:
             self.values[key] = "unreadable"
             self.attributes[key] = {"readable": False}
         except DeviceException as err:
-            if err.code not in (1, 2, 3):
+            if err.code not in UNSUPPORTED_CODES:
                 raise
             self.schedule = self.values[key] = None
             self.attributes.pop(key, None)

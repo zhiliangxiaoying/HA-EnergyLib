@@ -1524,6 +1524,37 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         values = await self.runtime.refresh({"battery_total_soc"}, force=True)
         self.assertEqual(values["battery_total_soc"], 40)
 
+    async def test_single_phase_model_answers_exception_3_for_missing_registers(self):
+        """The first single-phase 6 kW inverter: 3 (not 2) for what it does not have.
+
+        It has no total SOC, grid-charge or remote-control register, and battery 2 is
+        enabled in its settings without being connected.
+        """
+        for address in (0xC644, 0x322A, 0xC646, 0xC648):
+            self.model.registers.pop(address)
+            self.model.registers.pop(address + 1)
+        self.model.set_float(0x1212, 99)
+        self.model.set_float(0x3036, 1)
+        self.model.set_float(0x1216, 0)
+        original = ModbusTcpClient._request_once
+
+        async def exception_3(client, *args, **kwargs):
+            try:
+                return await original(client, *args, **kwargs)
+            except DeviceException as err:
+                raise DeviceException(3) from err
+
+        self.runtime.allow_control = True
+        await self.client.close()
+        with patch.object(ModbusTcpClient, "_request_once", exception_3):
+            values = await self.runtime.refresh(
+                {"battery_total_soc", "solar_power", "grid_power"}, force=True
+            )
+        self.assertEqual(values["battery_total_soc"], 99)
+        self.assertIsNotNone(values["solar_power"])
+        self.assertIsNotNone(values["grid_power"])
+        self.assertFalse(self.runtime.profile.controls_supported)
+
     async def test_read_only_server_rejects_writes(self):
         from dataclasses import replace
 
