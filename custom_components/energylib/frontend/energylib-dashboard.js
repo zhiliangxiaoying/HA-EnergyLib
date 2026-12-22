@@ -617,6 +617,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // The two 24 h charts first, then the running totals (12-04, user).
   const phoneEnergy = compact([powerChart, powerChart && signs, socChart, ...historyCards, maintained ? null : outages,
     ...batteryCards, ...energyCards]);
+  // A phone shows one page at a time and today's curve already has these readings, so its
+  // statistics leave the 24 h charts out (12-22, user). The web keeps them: they also keep the
+  // columns about as tall as each other. Without HA's energy cards little else would be left.
+  const phoneStats = curve && usesEnergy
+    ? phoneEnergy.filter((card) => ![powerChart, signs, socChart].includes(card)) : phoneEnergy;
   // The log right after the controls, to see what a change did (12-04, user).
   const controlPage = maintained ? controlCore : [];
   // On the web each column starts with a heading so the tops line up; the last one is
@@ -648,7 +653,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
           tabs: [
             // Without controls the log goes with the live page.
             { title: t.tabNow, icon: "mdi:flash", cards: phoneNow },
-            { title: t.tabEnergy, icon: "mdi:chart-bar", cards: phoneEnergy },
+            { title: t.tabEnergy, icon: "mdi:chart-bar", cards: phoneStats },
             // The schedule open on the phone's control page (12-04, user).
             { title: t.tabControl, icon: "mdi:tune",
               cards: controlPage.map((card) => (card.type === "custom:energylib-tou" ? { ...card, unfolded: true } : card)) },

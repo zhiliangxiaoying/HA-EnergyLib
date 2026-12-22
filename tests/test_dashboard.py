@@ -771,6 +771,13 @@ class StrategyOutputTests(unittest.TestCase):
             ],
         )
         self.assertEqual(energy["cards"][11]["heading"], "能源统计")
+        # The phone has today's curve on the live page: no 24 h charts in its statistics,
+        # everything else as on the web (12-22, user).
+        phone = self.out["energy_zh"]["views"][0]["sections"][-1]
+        self.assertEqual([c["type"] for c in phone["cards"][-1]["tabs"][1]["cards"]], types[4:])
+        # Without the Energy page they stay, or the page would hold only the totals.
+        phone = self.out["full_zh"]["views"][0]["sections"][-1]
+        self.assertIn("history-graph", [c["type"] for c in phone["cards"][-1]["tabs"][1]["cards"]])
         self.assertIn(
             "正为放电", energy["cards"][2]["content"]
         )  # the note on the signs under the 24 h chart
