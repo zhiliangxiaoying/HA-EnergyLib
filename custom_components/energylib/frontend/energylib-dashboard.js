@@ -914,6 +914,8 @@ class EnergyLibSankeyCard extends HTMLElement {
         background:none;color:var(--secondary-text-color)}
       .tabs button[aria-pressed="true"]{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color);font-weight:600;
         box-shadow:0 1px 3px rgba(0,0,0,.2)}
+      @media (max-width:767px),(pointer:coarse){
+        .tabs button{position:relative} .tabs button::after{content:"";position:absolute;inset:-10px -1px}}
       svg{display:block;width:100%;max-width:100%;height:auto} text{fill:var(--primary-text-color);font-family:inherit;font-size:18px}
       .value{fill:var(--secondary-text-color);font-size:16px} .note,.notice{font-size:12px;line-height:1.6;color:var(--secondary-text-color);overflow-wrap:anywhere}
       .notice{padding:24px 0;font-size:14px} [hidden]{display:none!important}
@@ -1608,8 +1610,11 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .chips.stacked span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .chip.mode i{background:#ff9f43} .chip.mode{color:var(--primary-text-color);background:color-mix(in srgb,var(--secondary-text-color) 20%,transparent)}
       .chip{display:flex;align-items:center;gap:6px;padding:3px 10px;border:0;border-radius:12px;
-        font:inherit;font-size:12px;cursor:pointer;color:var(--c,var(--secondary-text-color));background:color-mix(in srgb,var(--c,#888) 16%,transparent)}
+        font:inherit;font-size:12px;cursor:pointer;color:var(--c-ink,var(--c,var(--secondary-text-color)));background:color-mix(in srgb,var(--c,#888) 16%,transparent)}
+      ${INK_CSS}
       .chip i{width:7px;height:7px;border-radius:50%;background:currentColor}
+      @media (max-width:767px),(pointer:coarse){
+        .chips:not(.stacked) .chip{position:relative} .chips:not(.stacked) .chip::after{content:"";position:absolute;inset:-10px -3px}}
       .stage{position:relative;flex:1 1 auto;width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;container-type:inline-size}
       /* Tighten top/bottom spacers so the house dominates the hero card on desktop and phone alike. */
       .stage::before{content:"";flex:0.4 0 0} .stage::after{content:"";flex:0.4 0 0}
@@ -1864,7 +1869,8 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     if (runningKnown) {
       this.$("chip-text").textContent = hass.formatEntityState ? hass.formatEntityState(running) : running.state;
       const color = { on_grid: "#38d39f", off_grid: "#ff9f43" }[running.state];
-      if (color) this.$("chip").style.setProperty("--c", color); else this.$("chip").style.removeProperty("--c");
+      if (color) { this.$("chip").style.setProperty("--c", color); this.$("chip").style.setProperty("--c-ink", ink(color)); }
+      else { this.$("chip").style.removeProperty("--c"); this.$("chip").style.removeProperty("--c-ink"); }
     }
     if (!m.ready) {
       this.$("notice").textContent = t.unavailable || "";
@@ -2332,6 +2338,14 @@ class EnergyLibTodayCard extends HTMLElement {
 // today's kWh for it on top and its power from midnight under it. Grid and battery
 // keep the integration's signs: import and discharge above zero, export and charge
 // below. Power comes from HA's recorded history; energy from long-term statistics.
+// Coloured text: the bright flow colours are too pale to read on the light theme (12-22,
+// contrast 1.6 to 2.4), so there the same hue is darker. Lines, icons and dots keep theirs.
+const INK = { "#f7b731": "solar", "#5299ff": "grid", "#38d39f": "green", "#ff9f43": "orange", "#b28aff": "battery", "#26a69a": "soc" };
+const ink = (color) => (INK[color] ? `var(--ink-${INK[color]},${color})` : color);
+const INK_CSS = ":host(.light){--ink-solar:#8a5a00;--ink-grid:#1c62c4;--ink-green:#0a7650;--ink-orange:#b34a00;--ink-battery:#7446c8;--ink-soc:#0b6b60;"
+  + "--ink-primary:color-mix(in srgb,var(--primary-color,#009ac7) 72%,#000)}";
+const inkTheme = (card, hass) => card.classList?.toggle?.("light", hass?.themes?.darkMode === false);
+
 const CURVE_KEY = "energylib.curveTab";
 const CURVE_SOC_KEY = "energylib.curveSoc";
 const CURVE_SOC_COLOR = "#26a69a";
@@ -2631,12 +2645,13 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .exp-line{stroke:#fb923c;stroke-width:1.4;stroke-dasharray:5 3;opacity:.88}
       .exp-lbl{font-size:9.5px;fill:#fb923c;font-weight:600}
       :host(.nobattery) .tile[data-key="battery"]{display:none}
+      ${INK_CSS}
       .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
       .head h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
       .head-r{display:flex;align-items:center;gap:6px;flex:none}
       .fbadge{font-size:11px;font-weight:500;padding:1px 7px;border-radius:999px;
         background:color-mix(in srgb,var(--primary-color,#38bdf8) 18%,transparent);
-        color:var(--primary-color,#38bdf8)}
+        color:var(--ink-primary,var(--primary-color,#38bdf8))}
       .soc-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid transparent;border-radius:999px;
         padding:3px 8px;font:inherit;font-size:11px;font-weight:600;cursor:pointer;color:var(--secondary-text-color);
         background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent)}
@@ -2657,6 +2672,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .item b{font-size:20px;font-weight:600;line-height:1.1} .item b small{font-size:12px;font-weight:400;margin-left:2px}
       .item span{font-size:12px;color:var(--secondary-text-color)}
       .op{font-size:16px;color:var(--secondary-text-color);align-self:center}
+      /* A finger needs about 44 px: these answer around themselves too, looking the same (12-22). */
+      @media (max-width:767px),(pointer:coarse){
+        .soc-btn,.date button{position:relative} .soc-btn::after,.date button::after{content:"";position:absolute}
+        .soc-btn::after{inset:-11px -3px} .date button::after{inset:-8px -7px}}
       svg{display:block;width:100%;height:auto;touch-action:pan-y}
       .axis{font-size:10px;fill:var(--secondary-text-color)}
       .gridline{stroke:var(--divider-color,#444);stroke-dasharray:2 3}
@@ -2675,9 +2694,9 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .seg .line b{color:var(--primary-text-color);font-weight:600}
       .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
       .chip{font-size:11px;padding:1px 7px;border-radius:9px;background:color-mix(in srgb,var(--secondary-text-color) 15%,transparent);color:var(--secondary-text-color)}
-      .chip.now{background:color-mix(in srgb,#38d39f 22%,transparent);color:#38d39f;font-weight:600}
+      .chip.now{background:color-mix(in srgb,#38d39f 22%,transparent);color:${ink("#38d39f")};font-weight:600}
       .segmore{display:flex;align-items:center;gap:4px;margin:0 0 2px 44px;padding:4px 0;border:0;background:none;cursor:pointer;
-        font:inherit;font-size:12px;color:var(--primary-color)} .segmore ha-icon{--mdc-icon-size:16px}
+        font:inherit;font-size:12px;color:var(--ink-primary,var(--primary-color))} .segmore ha-icon{--mdc-icon-size:16px}
       .segnote{font-size:11px;color:var(--secondary-text-color);margin-top:4px}
     </style>
     <ha-card><div class="tiles" role="group">${this.tabs.map((tab) => `<button class="tile" aria-pressed="false" data-key="${tab.key}"
@@ -2826,6 +2845,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    inkTheme(this, hass);
     this.syncBattery();
     this.tiles();
     // After a failed fetch, try again at most every 15 s (not on every state change while HA
@@ -2865,7 +2885,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         const line = part("span", "");
         const label = part("i", e.label || "");
         const way = CURVE_WAYS[tab.key];
-        if (way) label.style.color = way[i];
+        if (way) label.style.color = ink(way[i]);
         const figure = part("span", "");
         figure.className = "fig";
         figure.append(part("b", Number.isFinite(values[i]) ? Math.max(values[i], 0).toFixed(1) : "--"), part("small", "kWh"));
@@ -3128,7 +3148,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       return this.energy[`${id}@${day}`];
     };
     const fmt = (x) => (Number.isFinite(x) ? x.toFixed(1) : "--");
-    const item = (value, label, color) => `<div class="item"><b style="color:${color}">${fmt(value)}<small>kWh</small></b><span>${label}</span></div>`;
+    const item = (value, label, color) => `<div class="item"><b style="color:${ink(color)}">${fmt(value)}<small>kWh</small></b><span>${label}</span></div>`;
     const colorsOf = (tab) => CURVE_COLORS[tab.key] || CURVE_COLORS.load;
     const [up, down] = CURVE_WAYS[shown[0].key] || colorsOf(shown[0]);
     if (multi) {
@@ -3148,14 +3168,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
       let extraHtml = "";
       if (!tomorrow && fDay) {
         if (tab.key === "solar" && fDay.remaining?.solar >= 0.1 && Number.isFinite(fDay.totals?.solar)) {
-          extraHtml += `<div class="item"><b style="color:${up};opacity:.78">${fmt(fDay.totals.solar)}<small>kWh</small></b><span>${esc(t.dayEstTotal)}</span></div>`;
+          extraHtml += `<div class="item"><b style="color:${ink(up)};opacity:.78">${fmt(fDay.totals.solar)}<small>kWh</small></b><span>${esc(t.dayEstTotal)}</span></div>`;
         } else if (tab.key === "load" && fDay.remaining?.load >= 0.1 && Number.isFinite(fDay.totals?.load)) {
-          extraHtml += `<div class="item"><b style="color:${up};opacity:.78">${fmt(fDay.totals.load)}<small>kWh</small></b><span>${esc(t.dayEstTotal)}</span></div>`;
+          extraHtml += `<div class="item"><b style="color:${ink(up)};opacity:.78">${fmt(fDay.totals.load)}<small>kWh</small></b><span>${esc(t.dayEstTotal)}</span></div>`;
         } else if (tab.key === "battery" && fDay.full_at) {
-          extraHtml += `<div class="item"><b style="color:${up};opacity:.85">${esc(fDay.full_at)}</b><span>${esc(t.dayEstFull)}</span></div>`;
+          extraHtml += `<div class="item"><b style="color:${ink(up)};opacity:.85">${esc(fDay.full_at)}</b><span>${esc(t.dayEstFull)}</span></div>`;
         }
       } else if (tomorrow && tab.key === "battery" && fDay?.full_at) {
-        extraHtml += `<div class="item"><b style="color:${up};opacity:.85">${esc(fDay.full_at)}</b><span>${esc(t.dayEstFull)}</span></div>`;
+        extraHtml += `<div class="item"><b style="color:${ink(up)};opacity:.85">${esc(fDay.full_at)}</b><span>${esc(t.dayEstFull)}</span></div>`;
       }
       root.getElementById("sum").innerHTML = tab.net && e.length === 2
         ? item(v0, e[0].label, up) + `<span class="op">−</span>` + item(v1, e[1].label, down)
@@ -3359,7 +3379,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const ySoc = (pct) => top + ((100 - Math.max(0, Math.min(100, pct))) / 100) * plotH;
     if (drawSoc) {
       for (const pct of [0, 50, 100]) {
-        svg.append(el("text", { x: CURVE_W - right + 4, y: ySoc(pct) + 3, class: "axis", style: `fill:${CURVE_SOC_COLOR};opacity:.85` }, `${pct}%`));
+        svg.append(el("text", { x: CURVE_W - right + 4, y: ySoc(pct) + 3, class: "axis", style: `fill:${ink(CURVE_SOC_COLOR)}` }, `${pct}%`));
       }
       const socLineOf = (pts) => pointRuns(pts).map((run) => run.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${ySoc(p.v).toFixed(1)}`).join(" ")).join(" ");
       if (socReal.length > 1) {
@@ -3408,7 +3428,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         const box = el("rect", { x: onLeft ? tx - 98 : tx - 3, y: top, width: 101, height: lines.length * 11 + 4, rx: 4,
           fill: "var(--card-background-color,#1c1c1c)", "fill-opacity": 0.85 });
         svg.append(box);
-        lines.forEach(([text, color], i) => svg.append(el("text", { x: tx, y: top + 11 + i * 11, class: "tip", "text-anchor": anchor, style: `fill:${color}` }, text)));
+        lines.forEach(([text, color], i) => svg.append(el("text", { x: tx, y: top + 11 + i * 11, class: "tip", "text-anchor": anchor, style: `fill:${ink(color)}` }, text)));
       }
     }
   }
@@ -3824,6 +3844,7 @@ class EnergyLibHealthCard extends HTMLElement {
   set hass(hass) {
     if (!this.config) return;
     this._hass = hass; // also for the check's button, when nothing here changed
+    inkTheme(this, hass);
     const c = this.config;
     const ids = [...(c.link_entities || []), c.alarm_entity, c.meter_entity, c.running_entity].filter(Boolean);
     const key = ids.map((id) => hass.states[id]).concat(hass.locale?.language);
@@ -3899,6 +3920,8 @@ class EnergyLibHealthCard extends HTMLElement {
       .btn-diag{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;font-weight:600;
         cursor:pointer;color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
       .btn-diag:hover{opacity:.9} .btn-diag:disabled{opacity:.6;cursor:default}
+      @media (max-width:767px),(pointer:coarse){
+        .btn-diag{position:relative} .btn-diag::after{content:"";position:absolute;inset:-9px -6px}}
       .btn-mini{border:1px solid var(--divider-color);border-radius:8px;padding:3px 9px;background:var(--secondary-background-color);
         color:var(--primary-text-color);font:inherit;font-size:12px;cursor:pointer}
       .diag-wrap{margin:10px 0 8px;display:flex;flex-direction:column;gap:10px}
@@ -3936,7 +3959,8 @@ class EnergyLibHealthCard extends HTMLElement {
       .state::before{content:"";width:8px;height:8px;border-radius:50%;flex:none;background:var(--l)}
       .help{grid-column:3;font-size:12px;color:var(--secondary-text-color);line-height:1.45;margin-top:-2px}
       .ok{--l:#38d39f} .warn{--l:#ff9f43} .bad{--l:var(--error-color,#db4437)}
-      .sum.ok{color:#38d39f} .sum.warn{color:#ff9f43} .sum.bad{color:var(--error-color,#db4437)}
+      ${INK_CSS}
+      .sum.ok{color:${ink("#38d39f")}} .sum.warn{color:${ink("#ff9f43")}} .sum.bad{color:var(--error-color,#db4437)}
     </style><ha-card>
       <div class="head"><ha-icon icon="mdi:stethoscope"></ha-icon><h3>${esc(t.healthTitle)}</h3>
         <span class="sum ${worst}">${esc({ ok: t.healthAllOk, warn: t.healthSomeWarn, bad: t.healthSomeBad }[worst])}</span>
@@ -4981,30 +5005,34 @@ class EnergyLibTabsCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
     this.pages = null;
+    // Another page using this card (the gateway's home page) remembers its own.
+    this.memoryKey = config.memory ? `${TABS_KEY}.${config.memory}` : TABS_KEY;
     let saved = 0;
-    try { saved = Number(localStorage.getItem(TABS_KEY)) || 0; } catch (e) { /* no storage */ }
+    try { saved = Number(localStorage.getItem(this.memoryKey)) || 0; } catch (e) { /* no storage */ }
     this.index = Math.min(Math.max(saved, 0), (config.tabs || []).length - 1);
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     root.innerHTML = `<style>
       :host{display:block;width:100%;max-width:760px;margin:0 auto}
+      /* HA's own variable also carries what its Android app reports; env() alone is 0 there. */
       /* Bottom navigation like a phone app (user decision 2026-11-23): the top of the
          screen goes to the house. Fixed to the screen bottom, across this card's width
          (set from script, so HA's sidebar on a tablet stays clear). */
       .bar{position:fixed;left:var(--bar-left,0);width:var(--bar-width,100%);bottom:0;z-index:5;display:grid;box-sizing:border-box;
-        grid-template-columns:repeat(${(config.tabs || []).length || 1},1fr);gap:4px;padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px));
+        grid-template-columns:repeat(${(config.tabs || []).length || 1},1fr);gap:4px;padding:4px 8px calc(4px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));
         background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 94%,transparent);backdrop-filter:blur(8px);
         border-top:1px solid var(--divider-color,#333)}
       .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;border:0;border-radius:10px;cursor:pointer;
         font:inherit;font-size:12px;font-weight:500;color:var(--secondary-text-color);background:none}
       .tab ha-icon{--mdc-icon-size:22px}
-      .tab[aria-selected="true"]{color:var(--primary-color)}
+      .tab[aria-selected="true"]{color:var(--ink-primary,var(--primary-color))}
+      ${INK_CSS}
       .tab .ico{position:relative;display:inline-flex}
       .tab .dot{position:absolute;top:-1px;right:-4px;width:8px;height:8px;border-radius:50%;
         background:var(--error-color,#db4437);box-shadow:0 0 0 2px var(--card-background-color,#1c1c1c)}
       .tab .dot[hidden]{display:none}
       .page{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;
-        padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+        padding-bottom:calc(72px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
       .bar[hidden]{display:none}
       .cell{grid-column:span 12;min-width:0} .cell[hidden]{display:none}
       .cell.half{grid-column:span 6}
@@ -5064,6 +5092,7 @@ class EnergyLibTabsCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    inkTheme(this, hass);
     if (!this.started) {
       this.started = true;
       this.build();
@@ -5098,7 +5127,7 @@ class EnergyLibTabsCard extends HTMLElement {
 
   show(index) {
     this.index = index;
-    try { localStorage.setItem(TABS_KEY, String(index)); } catch (e) { /* no storage */ }
+    try { localStorage.setItem(this.memoryKey, String(index)); } catch (e) { /* no storage */ }
     this.shadowRoot.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(Number(b.dataset.i) === index)));
     if (!this.pages) return;
     const page = this.pages[index] || [];

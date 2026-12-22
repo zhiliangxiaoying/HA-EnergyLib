@@ -28,6 +28,7 @@ class Root {
   }
   getElementById(id) { return this.nodes.get(id); }
   querySelectorAll(sel) { return sel === ".tile" ? this.tiles : []; }
+  querySelector() { return new Node(); }
 }
 
 globalThis.HTMLElement = class {
@@ -159,7 +160,7 @@ batCard.go(-1); await settle();
 assert.equal(batCard.classList.contains("nobattery"), false, "yesterday with battery history reveals tile");
 // Discharging orange and charging green, as on the house.
 assert.deepEqual(batCard.shadowRoot.getElementById("live-battery").children.map((l) => [l.children[0].textContent, l.children[1].children[0].textContent, l.children[0].style.color]),
-  [["放电", "2.4", "#ff9f43"], ["充电", "1.8", "#38d39f"]]);
+  [["放电", "2.4", "var(--ink-orange,#ff9f43)"], ["充电", "1.8", "var(--ink-green,#38d39f)"]]);
 batCard.go(1); await settle();
 assert.equal(batCard.classList.contains("nobattery"), true, "returning to disconnected today hides tile again");
 
@@ -311,5 +312,22 @@ assert.equal(hookCard.forecast?.available, true, "external hook populates live f
 assert.match(hookCard.shadowRoot.getElementById("sum").innerHTML, /预计全天/);
 assert.equal(hookCard.hasTomorrow(), false, "tomorrow tab remains hidden even when hook is present");
 delete globalThis.ENERGYLIB_FORECAST_HOOK;
+
+// The light theme gets darker text colours; dark, or a theme HA does not name, keeps the bright ones.
+const inked = new Card(); inked.setConfig(config);
+inked.hass = { ...hass, themes: { darkMode: false } };
+assert.equal(inked.classList.contains("light"), true);
+inked.hass = { ...hass, themes: { darkMode: true } };
+assert.equal(inked.classList.contains("light"), false);
+
+// The bottom tabs: each page using this card remembers its own (12-22).
+const Tabs = classes.get("energylib-tabs");
+const tabsOf = (extra) => { const c = new Tabs(); c.setConfig({ tabs: [{}, {}, {}, {}], ...extra }); return c; };
+store.delete("energylib.mobileTab");
+tabsOf({ memory: "home" }).show(2);
+assert.equal(tabsOf({}).index, 0, "the energy page is not moved by the home page");
+tabsOf({}).show(3);
+assert.equal(tabsOf({ memory: "home" }).index, 2, "nor the home page by the energy page");
+assert.equal(tabsOf({}).index, 3);
 
 console.log(JSON.stringify({ result: "passed" }));
