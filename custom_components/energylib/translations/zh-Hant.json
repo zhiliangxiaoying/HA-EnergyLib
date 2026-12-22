@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "市電 C 相電壓"
       },
+      "grid_current_a": {
+        "name": "市電 A 相電流"
+      },
+      "grid_current_b": {
+        "name": "市電 B 相電流"
+      },
+      "grid_current_c": {
+        "name": "市電 C 相電流"
+      },
       "grid_frequency": {
         "name": "市電頻率"
       },

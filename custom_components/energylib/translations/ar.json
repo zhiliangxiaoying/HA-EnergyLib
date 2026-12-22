@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "جهد الشبكة C"
       },
+      "grid_current_a": {
+        "name": "تيار الشبكة A"
+      },
+      "grid_current_b": {
+        "name": "تيار الشبكة B"
+      },
+      "grid_current_c": {
+        "name": "تيار الشبكة C"
+      },
       "grid_frequency": {
         "name": "تردد الشبكة"
       },

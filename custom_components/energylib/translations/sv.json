@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Elnätsspänning C"
       },
+      "grid_current_a": {
+        "name": "Elnätsström A"
+      },
+      "grid_current_b": {
+        "name": "Elnätsström B"
+      },
+      "grid_current_c": {
+        "name": "Elnätsström C"
+      },
       "grid_frequency": {
         "name": "Elnätsfrekvens"
       },

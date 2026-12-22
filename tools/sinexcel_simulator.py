@@ -337,6 +337,7 @@ class BenchModel:
         ):
             old[0xC102 + i] = word
         self.registers.update(old)
+        phases = {1: 1, 2: 2}.get(self.config.machine_type, 3)
         extras = {
             0xC644: self.base.soc,
             0xC05E: self.config.pv_count,
@@ -363,6 +364,11 @@ class BenchModel:
             0x1002: 231,
             0x1004: 229,
             0x1012: 50,
+            # Without a sign, as on a real 6 kW inverter; one phase carries everything there.
+            **{
+                0x1014 + i * 2: abs(grid) * 1000 / 230 / phases if i < phases else 0
+                for i in range(3)
+            },
             0x120C: 51.2,
             0x120E: -battery * 1000 / 51.2,
             0x1216: 51.0,  # battery 2 voltage

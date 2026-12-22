@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Napięcie sieci C"
       },
+      "grid_current_a": {
+        "name": "Prąd sieci A"
+      },
+      "grid_current_b": {
+        "name": "Prąd sieci B"
+      },
+      "grid_current_c": {
+        "name": "Prąd sieci C"
+      },
       "grid_frequency": {
         "name": "Częstotliwość sieci"
       },

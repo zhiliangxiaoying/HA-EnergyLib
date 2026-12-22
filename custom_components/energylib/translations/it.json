@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Tensione di rete C"
       },
+      "grid_current_a": {
+        "name": "Corrente di rete A"
+      },
+      "grid_current_b": {
+        "name": "Corrente di rete B"
+      },
+      "grid_current_c": {
+        "name": "Corrente di rete C"
+      },
       "grid_frequency": {
         "name": "Frequenza di rete"
       },

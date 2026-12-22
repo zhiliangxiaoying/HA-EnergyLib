@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "แรงดันกริด C"
       },
+      "grid_current_a": {
+        "name": "กระแสกริด A"
+      },
+      "grid_current_b": {
+        "name": "กระแสกริด B"
+      },
+      "grid_current_c": {
+        "name": "กระแสกริด C"
+      },
       "grid_frequency": {
         "name": "ความถี่กริด"
       },

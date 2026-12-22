@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Grid voltage C"
       },
+      "grid_current_a": {
+        "name": "Grid current A"
+      },
+      "grid_current_b": {
+        "name": "Grid current B"
+      },
+      "grid_current_c": {
+        "name": "Grid current C"
+      },
       "grid_frequency": {
         "name": "Grid frequency"
       },

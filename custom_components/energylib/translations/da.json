@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Netspænding C"
       },
+      "grid_current_a": {
+        "name": "Netstrøm A"
+      },
+      "grid_current_b": {
+        "name": "Netstrøm B"
+      },
+      "grid_current_c": {
+        "name": "Netstrøm C"
+      },
       "grid_frequency": {
         "name": "Netfrekvens"
       },

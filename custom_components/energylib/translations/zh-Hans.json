@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "电网 C 相电压"
       },
+      "grid_current_a": {
+        "name": "电网 A 相电流"
+      },
+      "grid_current_b": {
+        "name": "电网 B 相电流"
+      },
+      "grid_current_c": {
+        "name": "电网 C 相电流"
+      },
       "grid_frequency": {
         "name": "电网频率"
       },

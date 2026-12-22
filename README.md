@@ -32,7 +32,7 @@ Pages and entity names follow Home Assistant's language, in 19 languages: Englis
 - Identity check by reading the inverter serial number; no duplicate devices on address changes
 - 13 main measurements plus one alert status enabled by default (PV, battery, load and grid power; six cumulative
   energy counters; total SOC; running state; alert status; work mode)
-- More diagnostic sensors available but disabled by default (grid voltage/frequency,
+- More diagnostic sensors available but disabled by default (grid voltage/current/frequency,
   battery voltage/current/SOH, PV strings, temperatures, faults)
 - Controls (on by default for new devices, can be turned off): EMS mode, backup SOC, minimum SOC, grid charging,
   export limit, inverter power on/off, remote charge/discharge with a finite lease

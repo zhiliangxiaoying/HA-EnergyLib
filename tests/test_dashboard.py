@@ -638,7 +638,11 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(headings(right), ["运行控制", "充电桩", "维护", "运行记录"])
         ev_now = [c["entity"] for c in flow["cards"] if c["type"] == "tile"]
         self.assertEqual(
-            ev_now, ["sensor.dev1_renamed_ev_charger_status", "sensor.dev1_renamed_ev_charge_power"]
+            ev_now,
+            [
+                f"sensor.dev1_renamed_ev_{key}"
+                for key in ("charger_status", "charge_power", "session_energy", "charger_energy")
+            ],
         )
         ev_controls = [c["entity"] for c in right["cards"] if "_ev_" in c.get("entity", "")]
         self.assertEqual(ev_controls[0], "switch.dev1_renamed_ev_charger_on")

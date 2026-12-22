@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Điện áp lưới pha C"
       },
+      "grid_current_a": {
+        "name": "Dòng điện lưới pha A"
+      },
+      "grid_current_b": {
+        "name": "Dòng điện lưới pha B"
+      },
+      "grid_current_c": {
+        "name": "Dòng điện lưới pha C"
+      },
       "grid_frequency": {
         "name": "Tần số lưới"
       },

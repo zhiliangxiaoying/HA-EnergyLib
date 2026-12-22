@@ -397,8 +397,10 @@ class SinexcelProfile:
         if count is not None and count.is_integer() and 0 <= count <= 10:
             self.capabilities.update(f"pv{i}" for i in range(1, min(int(count), 4) + 1))
         if probes["battery_2"] == 1:
-            self.capabilities.add("battery_2")
-        # Battery 2 may be enabled in the settings without being there: 0 V then.
+            self.capabilities.add("battery_2")  # its settings are written along
+            # Enabled in the settings, it may still not be there: 0 V then, no readings.
+            if probes["battery_2_voltage"] != 0:
+                self.capabilities.add("battery_2_present")
         self.single_battery_confirmed = probes["battery_2"] == 0 or probes["battery_2_voltage"] == 0
         if probes["bms"] == 1:
             self.capabilities.add("bms")
@@ -440,6 +442,9 @@ class SinexcelProfile:
             "grid_voltage_b": 0x1002,
             "grid_voltage_c": 0x1004,
             "grid_frequency": 0x1012,
+            "grid_current_a": 0x1014,
+            "grid_current_b": 0x1016,
+            "grid_current_c": 0x1018,
             "battery_voltage": 0x120C,
             "battery_current": 0x120E,
             "battery_soh": 0xB108,

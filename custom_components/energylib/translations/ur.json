@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "گرڈ وولٹیج C"
       },
+      "grid_current_a": {
+        "name": "گرڈ کرنٹ A"
+      },
+      "grid_current_b": {
+        "name": "گرڈ کرنٹ B"
+      },
+      "grid_current_c": {
+        "name": "گرڈ کرنٹ C"
+      },
       "grid_frequency": {
         "name": "گرڈ فریکوئنسی"
       },

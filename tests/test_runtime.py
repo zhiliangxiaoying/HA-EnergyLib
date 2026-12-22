@@ -610,6 +610,22 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.initialize()
         self.assertFalse(keys & {p.key for p in self.runtime.points()})
 
+    async def test_battery_2_enabled_but_not_connected_has_no_readings(self):
+        self.runtime.allow_control = True
+        keys = {f"battery_2_{k}" for k in ("soc", "power", "voltage", "current")}
+        self.model.set_float(0x1216, 0)
+        self.now += 600  # the next check of what is there
+        await self.runtime.refresh({"solar_power"})
+        self.assertTrue(self.runtime.capabilities_changed)
+        self.assertFalse(keys & {p.key for p in self.runtime.points()})
+        # Its settings are still written along with those of battery 1.
+        await self.runtime.set_control("min_soc", 12)
+        self.assertEqual(self.model.get_float(0x30B8), 12)
+        self.model.set_float(0x1216, 51)
+        self.now += 600
+        await self.runtime.refresh({"solar_power"})
+        self.assertLessEqual(keys, {p.key for p in self.runtime.points()})
+
     async def test_grid_bit_is_an_alarm_source_and_diagnostics_are_gone(self):
         sources = self.runtime.profile.mappings["active_alarms"]
         self.assertIn(
@@ -812,6 +828,31 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.refresh({"solar_energy", "solar_power"})
         # The 60 s energy point is read again only on its own tier.
         self.assertEqual(self.runtime.last_frame_count, at_30 + 1)
+
+    async def test_phase_currents(self):
+        for address, amps in ((0x1014, 1.2), (0x1016, 2.3), (0x1018, 0)):
+            self.model.set_float(address, amps)
+        values = await self.runtime.refresh({f"grid_current_{p}" for p in "abc"})
+        self.assertAlmostEqual(values["grid_current_a"], 1.2, places=3)
+        self.assertAlmostEqual(values["grid_current_b"], 2.3, places=3)
+        self.assertEqual(values["grid_current_c"], 0)
+
+    async def test_noise_around_zero_is_zero(self):
+        keys = {"battery_power", "grid_power", "pv1_power", "battery_soh"}
+        for address, raw in ((0x1272, 0.0), (0x1276, 0.003), (0x1204, -0.003), (0xB108, 0)):
+            self.model.set_float(address, raw)
+        values = await self.runtime.refresh(keys)
+        for key in ("battery_power", "grid_power", "pv1_power"):
+            self.assertEqual(str(values[key]), "0.0", key)  # not "-0.0"
+        self.assertIsNone(values["battery_soh"])  # not reported, never 0 % health
+        # A real negative reading stays.
+        for address, raw in ((0x1272, 0.02), (0x1204, -0.05), (0xB108, 98)):
+            self.model.set_float(address, raw)
+        self.now += 30
+        values = await self.runtime.refresh(keys)
+        self.assertAlmostEqual(values["battery_power"], -0.02, places=4)
+        self.assertAlmostEqual(values["pv1_power"], -0.05, places=4)
+        self.assertEqual(values["battery_soh"], 98)
 
     async def test_flow_powers_poll_every_10_s_and_other_points_every_30_s(self):
         keys = {"solar_power", "grid_power", "grid_voltage_a"}
@@ -1577,6 +1618,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             "pv2_power",
             "grid_voltage_b",
             "grid_voltage_c",
+            "grid_current_b",
+            "grid_current_c",
             "battery_2_soc",
             "battery_soh",
         ):

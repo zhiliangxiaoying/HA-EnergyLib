@@ -149,6 +149,10 @@ def _update_entity_registry(hass, entry, device):
         # Was off by default before 0.8.43: the overview's schedule card needs it.
         "tou_schedule",
     }
+    # The EV charger's energy was off by default before 0.8.43.
+    now_on = {"ev_charger_energy", "ev_session_energy"}
+    if device.allow_control:
+        now_on |= ready
     retired = {
         (domain, f"{device.unique_id}_{key}")
         for key, domain in {
@@ -165,8 +169,7 @@ def _update_entity_registry(hass, entry, device):
             registry.async_remove(entity.entity_id)
             continue
         if (
-            device.allow_control
-            and entity.translation_key in ready
+            entity.translation_key in now_on
             and entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION
         ):
             registry.async_update_entity(entity.entity_id, disabled_by=None)

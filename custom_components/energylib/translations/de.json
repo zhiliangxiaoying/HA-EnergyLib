@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Netzspannung L3"
       },
+      "grid_current_a": {
+        "name": "Netzstrom L1"
+      },
+      "grid_current_b": {
+        "name": "Netzstrom L2"
+      },
+      "grid_current_c": {
+        "name": "Netzstrom L3"
+      },
       "grid_frequency": {
         "name": "Netzfrequenz"
       },

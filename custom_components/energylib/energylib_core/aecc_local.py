@@ -62,7 +62,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from .model.alarms import AlarmTracker
-from .model.points import ALARM_SUMMARIES, CONTROLS, MEASUREMENTS, RegisterMapping
+from .model.points import ALARM_SUMMARIES, CONTROLS, MEASUREMENTS, RegisterMapping, tidy
 from .model.remote import RemoteDraft
 from .model.tou import WEEKDAYS, TouLimits, TouPeriod, TouSchedule
 from .profiles.shenggerui_alarms import ALARM_BITS, BATTERY_MISSING_BITS, alarm_bits, describe_alarm
@@ -104,6 +104,16 @@ TS_ENERGY_BLOCKS = (
     (0xCB70, 4),  # lifetime grid export/import (with CT or meter)
 )
 TS_IDENTITY = (0xC738, 1)  # machine code
+# Voltage of phases B and C and the three currents, off by default: read only when wanted.
+TS_PHASE_BLOCKS = ((0x756D, 3), (0x7587, 3))
+PHASE_KEYS = (
+    "grid_voltage_b",
+    "grid_voltage_c",
+    "grid_current_a",
+    "grid_current_b",
+    "grid_current_c",
+)
+PHASE_PRESENT_V = 50.0  # a missing phase reads 0 or a few volts
 TS_KEYS = (
     "solar_power",
     "battery_power",
@@ -124,6 +134,7 @@ TS_KEYS = (
     "pv2_power",
     "pv3_power",
     "grid_voltage_a",
+    *PHASE_KEYS,
     "grid_frequency",
     "work_mode",  # 0xA034, every 30 s
 )
@@ -385,6 +396,21 @@ def _sum(values):
     return None if None in values else sum(values)
 
 
+def _phases(r, volts_a):
+    """The other phases of the grid; a phase that is not there has no reading, never 0."""
+    volts = {"a": volts_a, "b": r(0x756D, scale=0.1), "c": r(0x756F, scale=0.1)}
+    there = {p for p, v in volts.items() if v is not None and v >= PHASE_PRESENT_V}
+    # Same clamps as the grid power, which has the direction.
+    amps = {p: r(0x7587 + i, signed=True, scale=0.1) for i, p in enumerate("abc")}
+    return {
+        **{f"grid_voltage_{p}": volts[p] if p in there else None for p in "bc"},
+        **{
+            f"grid_current_{p}": abs(a) if a is not None and p in there else None
+            for p, a in amps.items()
+        },
+    }
+
+
 def decode_ts(blocks):
     """Standard values from Shenggerui registers ({first address: [registers]}).
 
@@ -435,6 +461,7 @@ def decode_ts(blocks):
         "pv2_power": kw(pv[1]),
         "pv3_power": kw(pv[2]),
         "grid_voltage_a": grid_volts,
+        **_phases(r, grid_volts),
         "grid_frequency": r(0x756C, scale=0.01),
     }
 
@@ -669,6 +696,14 @@ class AeccLocalRuntime:
                 except AeccLocalError as err:
                     self._energy = {}  # counters unknown until the next read
                     error = error or str(err)
+            if set(enabled) & set(PHASE_KEYS):
+                try:
+                    phases, read, phase_error = await self._read_blocks(TS_PHASE_BLOCKS)
+                    blocks.update(phases)
+                    frames += read
+                    error = error or phase_error
+                except AeccLocalError as err:
+                    error = error or str(err)
             values = decode_ts({**blocks, **self._energy})
             values.update(self._alarm_values())
             if self.allow_control and (force or now >= self._next_settings):
@@ -718,7 +753,7 @@ class AeccLocalRuntime:
             except AeccLocalError:
                 self.control_parameters = None  # not offered by this device
             frames += 1
-        self.values = values
+        self.values = {key: tidy(key, value) for key, value in values.items()}
         self.last_frame_count = frames
         return {key: self.values.get(key) for key in enabled}
 

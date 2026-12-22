@@ -57,10 +57,9 @@ class DecodeTests(unittest.TestCase):
             profile.control_values("ev_charge_mode", "turbo")
 
     def test_main_entities_on_by_default_others_off(self):
-        self.assertTrue(MEASUREMENTS["ev_charge_power"].enabled)
-        self.assertTrue(MEASUREMENTS["ev_charger_status"].enabled)
-        for key in EV_READINGS - {"ev_charge_power", "ev_charger_status"}:
-            self.assertFalse(MEASUREMENTS[key].enabled, key)
+        main = {"ev_charge_power", "ev_charger_status", "ev_charger_energy", "ev_session_energy"}
+        for key in EV_READINGS:
+            self.assertEqual(MEASUREMENTS[key].enabled, key in main, key)
         controls = {c.key: c for c in CONTROLS}
         self.assertFalse(controls["ev_charger_on"].advanced)
         self.assertFalse(controls["ev_charge_current"].advanced)

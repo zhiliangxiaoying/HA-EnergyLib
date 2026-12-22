@@ -260,6 +260,9 @@ def registers(t=None):
         0x755E: s16(load),  # all loads on AC OUT
         0x756A: 2301,
         0x756C: 5000,
+        0x756D: 2305,
+        0x756F: 2296,
+        0x7587: s16(round(s["MeterTotalActivePower"] / 23.01)),  # phase A only, 0.1 A
         0x7584: s16(s["MeterTotalActivePower"]),  # one CT on phase A; selling: negative
         0x7594: 3 if STATE["on"] else 1,
         0x7595: 2 if STATE["on"] else 0,  # inverter / standby

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from .legacy import IdentityMismatch, decode_float, decode_u32
 from .model.alarms import ALARM_KEYS, AlarmTracker
-from .model.points import CONTROLS, MEASUREMENTS
+from .model.points import CONTROLS, MEASUREMENTS, tidy
 from .model.remote import REMOTE_KEYS, RemoteDraft
 from .model.tou import OUTSIDE_MODES, WEEKDAYS, TouSchedule
 from .profiles import get_profile
@@ -426,7 +426,8 @@ class DeviceRuntime:
             elif MEASUREMENTS[key].kind == "connectivity":
                 self.values[key] = values[0] == 1
             else:
-                self.values[key] = max(values) if all(v is not None for v in values) else None
+                value = max(values) if all(v is not None for v in values) else None
+                self.values[key] = tidy(key, value)
 
     def control_options(self, definition, *, restoring=False):
         """Standard options this profile can encode and this model offers.

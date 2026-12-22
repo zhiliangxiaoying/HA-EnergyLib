@@ -113,6 +113,20 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(v["grid_import_energy"], 230.8)
         self.assertEqual(v["battery_voltage"], 53.2)
 
+    def test_shenggerui_phases(self):
+        blocks = {0x756A: [2301, 0, 5000], 0x756D: [2305, 0, 2296], 0x7587: [52, 0x10000 - 31, 0]}
+        v = decode_ts(blocks)
+        self.assertEqual((v["grid_voltage_b"], v["grid_voltage_c"]), (230.5, 229.6))
+        # The direction is that of the grid power, so the currents have none.
+        self.assertEqual([v[f"grid_current_{p}"] for p in "abc"], [5.2, 3.1, 0.0])
+        # A phase that is not there has no reading, neither has a block not read.
+        v = decode_ts({**blocks, 0x756D: [12, 0, 0]})
+        self.assertIsNone(v["grid_voltage_b"])
+        self.assertIsNone(v["grid_current_c"])
+        self.assertEqual(v["grid_current_a"], 5.2)
+        v = decode_ts({0x756A: blocks[0x756A]})
+        self.assertEqual({v[key] for key in aecc_local.PHASE_KEYS}, {None})
+
     def test_shenggerui_states_and_alarms(self):
         def state(startup, volts=2300, alarms=(0,) * 8):
             blocks = {0x756A: [volts, 0, 5000], 0x7594: [startup, 0], 0x75A5: list(alarms)}
@@ -336,8 +350,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             live, energy = len(aecc_local.TS_LIVE_BLOCKS), len(aecc_local.TS_ENERGY_BLOCKS)
             # Registers, the EMS mode block, one summary to look for accessories (none
             # here) and the control parameters.
-            self.assertEqual(runtime.client.requests - requests, live + energy + 3)
-            self.assertEqual(runtime.last_frame_count, live + energy + 3)
+            phases = len(aecc_local.TS_PHASE_BLOCKS)
+            self.assertEqual(runtime.client.requests - requests, live + energy + phases + 3)
+            self.assertEqual(runtime.last_frame_count, live + energy + phases + 3)
+            self.assertEqual(data["grid_voltage_b"], 230.5)
             self.assertEqual(data["work_mode"], "other")
             self.assertGreater(data["solar_energy"], 2000)
             self.assertEqual(data["battery_voltage"], 53.2)
@@ -347,8 +363,9 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(diagnostics["register_error"])
             self.assertEqual(diagnostics["inverter_code"], 54)
             self.assertEqual(diagnostics["control_parameters"]["DeviceGridInputPowerLimit"], "800")
-            # The live block every poll, the counters once a minute (kept meanwhile).
-            data = await runtime.refresh(set(keys))
+            # The live block every poll, the counters once a minute (kept meanwhile), the
+            # phases only while one of their entities is enabled.
+            data = await runtime.refresh(set(keys) - set(aecc_local.PHASE_KEYS))
             self.assertEqual(runtime.last_frame_count, live)
             self.assertGreater(data["solar_energy"], 2000)
         finally:
@@ -845,7 +862,7 @@ class AccessoryTests(unittest.IsolatedAsyncioTestCase):
         try:
             await runtime.initialize("AECCSIM0001")
             self.assertTrue(runtime.registers)
-            keys = {p.key for p in runtime.points()}
+            keys = {p.key for p in runtime.points() if p.enabled}
             await runtime.refresh(keys)
             await runtime.refresh(keys)
             # Live blocks plus the summary every poll while the EMS reports accessories.

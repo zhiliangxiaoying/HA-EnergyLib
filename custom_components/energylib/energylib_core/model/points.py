@@ -129,14 +129,18 @@ OPTIONAL = (
         Measurement("grid_voltage_a", "voltage", "V", False),
         Measurement("grid_voltage_b", "voltage", "V", False, frozenset({"three_phase"})),
         Measurement("grid_voltage_c", "voltage", "V", False, frozenset({"three_phase"})),
+        # Without a direction: that is the one of the grid power.
+        Measurement("grid_current_a", "current", "A", False),
+        Measurement("grid_current_b", "current", "A", False, frozenset({"three_phase"})),
+        Measurement("grid_current_c", "current", "A", False, frozenset({"three_phase"})),
         Measurement("grid_frequency", "frequency", "Hz", False),
         Measurement("battery_voltage", "voltage", "V", False),
         Measurement("battery_current", "current", "A", False),
         Measurement("battery_soh", "soc", "%", False, frozenset({"bms"})),
-        Measurement("battery_2_soc", "soc", "%", False, frozenset({"battery_2"})),
-        Measurement("battery_2_power", "power", "kW", False, frozenset({"battery_2"})),
-        Measurement("battery_2_voltage", "voltage", "V", False, frozenset({"battery_2"})),
-        Measurement("battery_2_current", "current", "A", False, frozenset({"battery_2"})),
+        Measurement("battery_2_soc", "soc", "%", False, frozenset({"battery_2_present"})),
+        Measurement("battery_2_power", "power", "kW", False, frozenset({"battery_2_present"})),
+        Measurement("battery_2_voltage", "voltage", "V", False, frozenset({"battery_2_present"})),
+        Measurement("battery_2_current", "current", "A", False, frozenset({"battery_2_present"})),
     )
     # Battery cabinet 1 as reported by the BMS (0xB10A-0xB15E). Created only for a
     # device that reports a BMS; floats in engineering units like the other points.
@@ -171,8 +175,8 @@ OPTIONAL = (
             "meter_online", "connectivity", enabled=False, capabilities=frozenset({"meter"})
         ),
     )
-    # EV charger behind the inverter, only when the inverter reports one. Power and
-    # status are on by default for those devices; the rest start disabled.
+    # EV charger behind the inverter, only when the inverter reports one. Power,
+    # status and energy are on by default for those devices; the rest start disabled.
     + (
         Measurement(
             "ev_charge_power",
@@ -188,10 +192,18 @@ OPTIONAL = (
             options=EV_CHARGER_STATES,
         ),
         Measurement(
-            "ev_charger_energy", "energy", "kWh", False, frozenset({"charger"}), interval=60
+            "ev_charger_energy",
+            "energy",
+            "kWh",
+            capabilities=frozenset({"charger"}),
+            interval=60,
         ),
         Measurement(
-            "ev_session_energy", "energy", "kWh", False, frozenset({"charger"}), interval=60
+            "ev_session_energy",
+            "energy",
+            "kWh",
+            capabilities=frozenset({"charger"}),
+            interval=60,
         ),
         Measurement(
             "ev_session_duration",
@@ -251,6 +263,20 @@ REMOTE_MEASUREMENTS = (
 # Point kinds published as binary sensors rather than sensors.
 BINARY_KINDS = ("problem", "connectivity")
 MEASUREMENTS = {p.key: p for p in CORE + OPTIONAL + ALARM_SUMMARIES + REMOTE_MEASUREMENTS}
+# kW. At night an input reads a few watts below zero (-3 W on a real 6 kW inverter).
+PV_NOISE = 0.02
+PV_INPUTS = frozenset(f"pv{i}_power" for i in range(1, 5))
+
+
+def tidy(key, value):
+    """The reading without what is only noise: never "-0.00", and no health of 0 %."""
+    if type(value) is not float or key not in MEASUREMENTS:
+        return value
+    # No battery in use has 0 % health: it is a battery that does not report it.
+    if key == "battery_soh" and value == 0:
+        return None
+    noise = PV_NOISE if key in PV_INPUTS else 0.5 * 10 ** -MEASUREMENTS[key].precision
+    return 0.0 if -noise < value <= 0 else value
 
 
 @dataclass(frozen=True)

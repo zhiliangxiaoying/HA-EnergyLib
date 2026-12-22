@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "전력망 전압 C"
       },
+      "grid_current_a": {
+        "name": "전력망 전류 A"
+      },
+      "grid_current_b": {
+        "name": "전력망 전류 B"
+      },
+      "grid_current_c": {
+        "name": "전력망 전류 C"
+      },
       "grid_frequency": {
         "name": "전력망 주파수"
       },

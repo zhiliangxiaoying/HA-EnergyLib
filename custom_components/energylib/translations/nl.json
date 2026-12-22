@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "Netspanning C"
       },
+      "grid_current_a": {
+        "name": "Netstroom A"
+      },
+      "grid_current_b": {
+        "name": "Netstroom B"
+      },
+      "grid_current_c": {
+        "name": "Netstroom C"
+      },
       "grid_frequency": {
         "name": "Netfrequentie"
       },

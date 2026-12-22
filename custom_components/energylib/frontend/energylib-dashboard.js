@@ -177,7 +177,8 @@ function buildHouseDetails(hass, device, t = translate(hass, "dashboard")) {
     grid: detailOf(t.grid, "mdi:transmission-tower", [
       ["", [["grid_power", "mdi:transmission-tower"], ["binary_sensor.meter_online", "mdi:meter-electric-outline"]]],
       [t.detailPhases, [["grid_voltage_a", "mdi:sine-wave"], ["grid_voltage_b", "mdi:sine-wave"], ["grid_voltage_c", "mdi:sine-wave"],
-        ["grid_frequency", "mdi:current-ac"]]],
+        ["grid_current_a", "mdi:current-ac"], ["grid_current_b", "mdi:current-ac"], ["grid_current_c", "mdi:current-ac"],
+        ["grid_frequency", "mdi:sine-wave"]]],
       [t.detailEnergy, [["grid_import_energy", "mdi:transmission-tower-import"], ["grid_export_energy", "mdi:transmission-tower-export"]]],
     ], t.detailMore),
     battery: detailOf(t.batteryShort, "mdi:home-battery", [
@@ -390,6 +391,8 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ...byCharger(ev),
     tile(ev["sensor.ev_charger_status"], "mdi:ev-plug-type2", "green", { grid_options: { columns: 6 } }),
     tile(ev["sensor.ev_charge_power"], "mdi:ev-station", "green", { grid_options: { columns: 6 } }),
+    tile(ev["sensor.ev_session_energy"], "mdi:battery-charging", "green", { grid_options: { columns: 6 } }),
+    tile(ev["sensor.ev_charger_energy"], "mdi:counter", "green", { grid_options: { columns: 6 } }),
   ]));
   const evControlCards = titled(heading(t.evCharger, "mdi:ev-station"), chargers.flatMap((ev) => {
     const tiles = compact([

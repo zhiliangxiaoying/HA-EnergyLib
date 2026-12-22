@@ -224,6 +224,15 @@
       "grid_voltage_c": {
         "name": "系統電圧 C"
       },
+      "grid_current_a": {
+        "name": "系統電流 A"
+      },
+      "grid_current_b": {
+        "name": "系統電流 B"
+      },
+      "grid_current_c": {
+        "name": "系統電流 C"
+      },
       "grid_frequency": {
         "name": "系統周波数"
       },
