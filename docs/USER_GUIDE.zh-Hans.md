@@ -37,7 +37,7 @@
 
 ![搜索 EnergyLIB](images/user-guide/02-add-integration.png)
 
-填采集棒的 IP 地址、端口（采集棒实际使用的端口）和设备地址（通常为 1），点 **提交**。
+填采集棒的 IP 地址、端口（采集棒实际使用的端口）和设备地址（通常为 1），点 **提交**。一体机只填采集棒的 IP 地址就行，端口和设备地址不用改。
 
 ![手动填写](images/user-guide/02-manual.png)
 

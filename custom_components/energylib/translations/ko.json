@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "EnergyLIB 연결",
-        "description": "EnergyLIB 데이터 로거의 Modbus TCP 주소를 입력하세요. 새 기기는 제어가 켜져 있으며 통합구성요소 옵션에서 끌 수 있습니다.",
+        "description": "EnergyLIB 데이터 로거의 주소를 입력하세요. 새 기기는 제어가 켜져 있으며 통합구성요소 옵션에서 끌 수 있습니다.\n\n일체형 기기는 데이터 로거의 IP 주소만 있으면 됩니다. 포트와 장치 ID는 그대로 두세요. 읽기 전용으로 추가되며, 제어를 지원하면 나중에 옵션에서 허용할 수 있습니다.",
         "data": {
           "host": "IP 주소 또는 호스트 이름",
           "port": "Modbus TCP 포트",
@@ -53,6 +53,7 @@
       "cannot_connect": "기기를 읽을 수 없습니다. 주소, 포트, 장치 ID를 확인하세요.",
       "unsupported_device": "기기가 이 프로필과 맞지 않습니다.",
       "identity_mismatch": "기기 식별 정보가 검색된 정보와 다릅니다.",
+      "no_serial": "연결되었지만 기기의 일련번호를 읽을 수 없어 추가할 수 없습니다. 고객 지원에 문의하세요.",
       "different_inverter": "이 주소에서 다른 인버터가 응답합니다."
     },
     "abort": {

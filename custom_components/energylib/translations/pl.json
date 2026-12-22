@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Połącz EnergyLIB",
-        "description": "Podaj adres Modbus TCP rejestratora danych EnergyLIB. Sterowanie jest włączone dla nowych urządzeń i można je wyłączyć w opcjach integracji.",
+        "description": "Podaj adres rejestratora danych EnergyLIB. Sterowanie jest włączone dla nowych urządzeń i można je wyłączyć w opcjach integracji.\n\nW przypadku urządzenia all-in-one wystarczy adres IP jego rejestratora danych; port i identyfikator jednostki pozostaw bez zmian. Jest dodawane tylko do odczytu; jeśli można nim sterować, zezwól na to później w opcjach.",
         "data": {
           "host": "Adres IP lub nazwa hosta",
           "port": "Port Modbus TCP",
@@ -53,6 +53,7 @@
       "cannot_connect": "Nie można odczytać urządzenia. Sprawdź adres, port i identyfikator jednostki.",
       "unsupported_device": "Urządzenie nie pasuje do tego profilu.",
       "identity_mismatch": "Tożsamość urządzenia nie zgadza się z wykryciem.",
+      "no_serial": "Połączono, ale urządzenie nie podaje numeru seryjnego, więc nie można go dodać. Skontaktuj się z pomocą techniczną.",
       "different_inverter": "Pod tym adresem odpowiada inny falownik."
     },
     "abort": {

@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "连接 EnergyLIB",
-        "description": "填写 EnergyLIB 采集棒的 Modbus TCP 地址。新添加的设备默认允许控制，可在集成选项中关闭。",
+        "description": "填写 EnergyLIB 采集棒的地址。新添加的设备默认允许控制，可在集成选项中关闭。\n\n一体机只要填对采集棒的 IP 地址，端口和设备地址不用改；添加后只读取数据，支持控制的可以之后在集成选项中允许。",
         "data": {
           "host": "IP 地址或主机名",
           "port": "Modbus TCP 端口",
@@ -53,6 +53,7 @@
       "cannot_connect": "无法读取设备，请检查地址、端口和设备地址。",
       "unsupported_device": "设备不符合所选适配方案。",
       "identity_mismatch": "设备身份与发现信息不一致。",
+      "no_serial": "已经连上，但读不到设备的序列号，不能添加。请联系售后。",
       "different_inverter": "这个地址上是另一台逆变器。"
     },
     "abort": {

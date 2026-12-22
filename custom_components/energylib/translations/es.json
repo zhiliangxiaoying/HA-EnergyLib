@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Conectar EnergyLIB",
-        "description": "Introduzca la dirección Modbus TCP del registrador de datos EnergyLIB. El control está activado para los dispositivos nuevos y se puede desactivar en las opciones de la integración.",
+        "description": "Introduzca la dirección del registrador de datos EnergyLIB. El control está activado para los dispositivos nuevos y se puede desactivar en las opciones de la integración.\n\nEn un equipo todo en uno basta con la dirección IP de su registrador de datos; deje el puerto y el ID de unidad como están. Se añade solo para lectura; si admite control, puede permitirlo más tarde en las opciones.",
         "data": {
           "host": "Dirección IP o nombre de host",
           "port": "Puerto Modbus TCP",
@@ -53,6 +53,7 @@
       "cannot_connect": "No se puede leer el dispositivo. Compruebe la dirección, el puerto y el ID de unidad.",
       "unsupported_device": "El dispositivo no coincide con este perfil.",
       "identity_mismatch": "La identidad del dispositivo no coincide con el descubrimiento.",
+      "no_serial": "Conectado, pero el dispositivo no indica su número de serie, así que no se puede añadir. Póngase en contacto con el servicio técnico.",
       "different_inverter": "En esta dirección responde otro inversor."
     },
     "abort": {

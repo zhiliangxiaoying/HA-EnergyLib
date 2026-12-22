@@ -8,7 +8,7 @@ interface document, 2026-11-16):
   write 0x06 / 0x10 to the settings and on/off, with the device's range checks): the
   Shenggerui inverter's registers (protocol V2.7.1.1): battery, PV, AC OUT, grid
   CT, state, alarms, energy counters, machine code 54, the EMS mode 0xA034 and
-  forced charge/discharge 0xA109-0xA10C (timed by the "inverter");
+  forced charge/discharge 0xA109-0xA10C (timed by the "inverter"), its serial 0xC746;
 - with `--accessories` (or ACCESSORIES = True): one EV charger charging on
   connector 1, a smart plug and a water heater in the summary's lists.
 It optionally advertises itself the way AECC devices do: `_http._tcp` service
@@ -63,6 +63,13 @@ def scenario(t=None):
 
 
 ACCESSORIES = False  # set by --accessories
+INVERTER_SERIAL = "SGRSIM0001"  # 0xC746, set by --inverter-serial ("" = blank)
+
+
+def text_words(text, count):
+    """ASCII as registers, two characters each, padded with zeros."""
+    data = text.encode("ascii").ljust(2 * count, b"\0")
+    return [int.from_bytes(data[i : i + 2], "big") for i in range(0, 2 * count, 2)]
 
 
 def accessories(t):
@@ -267,6 +274,7 @@ def registers(t=None):
         0x7594: 3 if STATE["on"] else 1,
         0x7595: 2 if STATE["on"] else 0,  # inverter / standby
         0xC738: 54,
+        **{0xC746 + i: word for i, word in enumerate(text_words(INVERTER_SERIAL, 30))},
         **{0x75A5 + i: word for i, word in enumerate(STATE["alarms"])},
         **{a: (s16(v) if a == 0xA109 else v) for a, v in SETTINGS.items()},
     }
@@ -384,6 +392,7 @@ def service_info(sn, bind, port, device_type=131):
 
 
 async def main():
+    global ACCESSORIES, INVERTER_SERIAL
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=15030)
@@ -391,9 +400,10 @@ async def main():
     parser.add_argument("--type", type=int, default=131)
     parser.add_argument("--mdns", action="store_true")
     parser.add_argument("--accessories", action="store_true", help="charger, plug, heater")
+    parser.add_argument("--inverter-serial", default=INVERTER_SERIAL, help='"" for none')
     args = parser.parse_args()
-    global ACCESSORIES
     ACCESSORIES = args.accessories
+    INVERTER_SERIAL = args.inverter_serial
     server = await asyncio.start_server(serve_client, args.bind, args.port)
     zc = info = None
     if args.mdns:

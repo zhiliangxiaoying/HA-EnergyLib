@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "EnergyLIB verbinden",
-        "description": "Geben Sie die Modbus-TCP-Adresse des EnergyLIB-Datenloggers ein. Steuerungen sind für neue Geräte aktiviert und können in den Integrationsoptionen deaktiviert werden.",
+        "description": "Geben Sie die Adresse des EnergyLIB-Datenloggers ein. Steuerungen sind für neue Geräte aktiviert und können in den Integrationsoptionen deaktiviert werden.\n\nBei einem All-in-One-Gerät genügt die IP-Adresse seines Datenloggers; Port und Geräte-ID bleiben unverändert. Es wird nur zum Auslesen hinzugefügt; ist es steuerbar, können Sie das später in den Optionen erlauben.",
         "data": {
           "host": "IP-Adresse oder Hostname",
           "port": "Modbus-TCP-Port",
@@ -53,6 +53,7 @@
       "cannot_connect": "Gerät kann nicht gelesen werden. Prüfen Sie Adresse, Port und Geräte-ID.",
       "unsupported_device": "Das Gerät entspricht nicht diesem Profil.",
       "identity_mismatch": "Geräteidentität stimmt nicht mit der Erkennung überein.",
+      "no_serial": "Verbunden, aber das Gerät nennt seine Seriennummer nicht und kann deshalb nicht hinzugefügt werden. Bitte wenden Sie sich an den Kundendienst.",
       "different_inverter": "Unter dieser Adresse antwortet ein anderer Wechselrichter."
     },
     "abort": {

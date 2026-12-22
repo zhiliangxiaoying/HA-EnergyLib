@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "EnergyLIB verbinden",
-        "description": "Voer het Modbus TCP-adres van de EnergyLIB-datalogger in. Bediening staat aan voor nieuwe apparaten en kan in de integratie-opties worden uitgeschakeld.",
+        "description": "Voer het adres van de EnergyLIB-datalogger in. Bediening staat aan voor nieuwe apparaten en kan in de integratie-opties worden uitgeschakeld.\n\nVoor een alles-in-één-apparaat is alleen het IP-adres van de datalogger nodig; laat poort en unit-ID zoals ze zijn. Het wordt toegevoegd om uit te lezen; kan het bediend worden, sta dat dan later toe in de opties.",
         "data": {
           "host": "IP-adres of hostnaam",
           "port": "Modbus TCP-poort",
@@ -53,6 +53,7 @@
       "cannot_connect": "Kan het apparaat niet uitlezen. Controleer adres, poort en unit-ID.",
       "unsupported_device": "Het apparaat past niet bij dit profiel.",
       "identity_mismatch": "De identiteit van het apparaat komt niet overeen met de detectie.",
+      "no_serial": "Verbonden, maar het apparaat geeft geen serienummer door en kan daarom niet worden toegevoegd. Neem contact op met de klantenservice.",
       "different_inverter": "Op dit adres antwoordt een andere omvormer."
     },
     "abort": {

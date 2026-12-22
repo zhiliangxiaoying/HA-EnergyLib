@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Connecter EnergyLIB",
-        "description": "Saisissez l’adresse Modbus TCP de l’enregistreur de données EnergyLIB. La commande est activée pour les nouveaux appareils et peut être désactivée dans les options de l’intégration.",
+        "description": "Saisissez l’adresse de l’enregistreur de données EnergyLIB. La commande est activée pour les nouveaux appareils et peut être désactivée dans les options de l’intégration.\n\nPour un appareil tout-en-un, l’adresse IP de son enregistreur de données suffit ; laissez le port et l’ID d’unité tels quels. Il est ajouté en lecture seule ; s’il peut être commandé, autorisez-le plus tard dans les options.",
         "data": {
           "host": "Adresse IP ou nom d’hôte",
           "port": "Port Modbus TCP",
@@ -53,6 +53,7 @@
       "cannot_connect": "Impossible de lire l’appareil. Vérifiez l’adresse, le port et l’ID d’unité.",
       "unsupported_device": "L’appareil ne correspond pas à ce profil.",
       "identity_mismatch": "L’identité de l’appareil ne correspond pas à la découverte.",
+      "no_serial": "Connecté, mais l’appareil n’indique pas son numéro de série et ne peut donc pas être ajouté. Contactez le service client.",
       "different_inverter": "Un autre onduleur répond à cette adresse."
     },
     "abort": {

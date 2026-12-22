@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Collega EnergyLIB",
-        "description": "Inserisci l’indirizzo Modbus TCP del data logger EnergyLIB. Il controllo è attivo per i nuovi dispositivi e si può disattivare nelle opzioni dell’integrazione.",
+        "description": "Inserisci l’indirizzo del data logger EnergyLIB. Il controllo è attivo per i nuovi dispositivi e si può disattivare nelle opzioni dell’integrazione.\n\nPer un dispositivo all-in-one basta l’indirizzo IP del suo data logger; lascia invariati porta e ID unità. Viene aggiunto in sola lettura; se può essere controllato, consentilo in seguito nelle opzioni.",
         "data": {
           "host": "Indirizzo IP o nome host",
           "port": "Porta Modbus TCP",
@@ -53,6 +53,7 @@
       "cannot_connect": "Impossibile leggere il dispositivo. Controlla indirizzo, porta e ID unità.",
       "unsupported_device": "Il dispositivo non corrisponde a questo profilo.",
       "identity_mismatch": "L’identità del dispositivo non corrisponde al rilevamento.",
+      "no_serial": "Collegato, ma il dispositivo non fornisce il numero di serie e quindi non può essere aggiunto. Contatta l’assistenza.",
       "different_inverter": "A questo indirizzo risponde un altro inverter."
     },
     "abort": {

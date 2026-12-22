@@ -56,6 +56,7 @@ summary has no load field, so it is derived from the sources.
 
 import asyncio
 import math
+import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -104,6 +105,9 @@ TS_ENERGY_BLOCKS = (
     (0xCB70, 4),  # lifetime grid export/import (with CT or meter)
 )
 TS_IDENTITY = (0xC738, 1)  # machine code
+# Text serials, in this order: the maker's product serial, then the customer's own.
+TS_SERIAL_BLOCKS = ((0xC746, 30), (0xC780, 20))
+_SERIAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{5,}")
 # Voltage of phases B and C and the three currents, off by default: read only when wanted.
 TS_PHASE_BLOCKS = ((0x756D, 3), (0x7587, 3))
 PHASE_KEYS = (
@@ -228,6 +232,66 @@ def summary(response):
     if isinstance(item, list):
         item = item[0] if item and isinstance(item[0], dict) else None
     return item if isinstance(item, dict) else None
+
+
+def decode_text(words):
+    """Register text, or "" when it is not plain ASCII. Two characters per register,
+    or one in the low byte (the protocol says so for the build time only, and nothing
+    for the serials): registers whose high byte is never a character are read that way.
+    """
+    pairs = []
+    for word in words:
+        if word in (0x0000, 0xFFFF):
+            break
+        pairs.append(divmod(int(word), 256))
+    if any(0x20 <= high < 0x7F for high, _ in pairs):
+        data = bytes(byte for pair in pairs for byte in pair)
+    else:
+        data = bytes(low for _, low in pairs)
+    data = data.split(b"\0")[0]
+    return data.decode("ascii").strip() if all(0x20 <= b < 0x7F for b in data) else ""
+
+
+def _usable_serial(text):
+    """The serial, or None for a blank or placeholder one ("00000000")."""
+    text = str(text or "").strip()
+    return text if _SERIAL.fullmatch(text) and len(set(text)) > 1 else None
+
+
+async def read_inverter_serial(client):
+    """The Shenggerui inverter's own serial through the pass-through, or None."""
+    for address, count in TS_SERIAL_BLOCKS:
+        try:
+            words = await client.read_registers(TS_SLAVE, address, count)
+        except AeccLocalError:
+            continue
+        if serial := _usable_serial(decode_text(words)):
+            return serial
+    return None
+
+
+async def identify(client):
+    """(serial or None, device type or None) of a device whose announcement was not seen.
+
+    The JSON interface does not report the EMS serial or type (they are only in the
+    announcement), so a Shenggerui inverter is recognised by its machine code and
+    identified by its own serial; any other device by its only storage unit's serial.
+    Raises AeccLocalError when nothing here speaks this interface.
+    """
+    response = await client.energy_parameters()
+    if summary(response) is None:
+        raise AeccLocalError("The answer has no system summary")
+    try:
+        (code,) = await client.read_registers(TS_SLAVE, *TS_IDENTITY)
+        await client.read_registers(TS_SLAVE, *TS_LIVE_BLOCKS[0])
+        device_type = TS_DEVICE_TYPE if code not in (0, 0xFFFF) else None
+    except AeccLocalError:
+        device_type = None
+    serial = await read_inverter_serial(client) if device_type else None
+    if serial is None:
+        units = {_usable_serial(item.get("StorageSN")) for item in _items(response, "Storage_list")}
+        serial = units.pop() if len(units) == 1 else None
+    return serial, device_type
 
 
 def decode(response):

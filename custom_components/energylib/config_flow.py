@@ -36,6 +36,9 @@ from .protocol.modbus import CannotConnect, EnergyLibError, ModbusTcpClient
 # AECC devices announce their local interface as `sxd-mdns-if…` over `_http._tcp`.
 AECC_SERVICE = "_http._tcp.local."
 AECC_NAME_PREFIX = "sxd-mdns-if"
+AECC_PORT = 8080  # its default; the announcement may name another
+LOGGER_PORTS = {DEFAULT_PORT, 8888}  # Modbus TCP: the form's default, the data logger's
+AECC_TS_TYPE = 131  # an EMS with a Shenggerui inverter behind it (aecc_local.TS_DEVICE_TYPE)
 
 
 async def async_probe(data: dict[str, Any]) -> DeviceIdentity:
@@ -334,15 +337,11 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured(
             updates={CONF_HOST: info.host, CONF_PORT: port}, reload_on_update=False
         )
-        self._data = {
-            CONF_SOURCE: SOURCE_AECC_LOCAL,
-            CONF_HOST: info.host,
-            CONF_PORT: port,
-            "serial": serial,
-            "device_type": device_type,
-            CONF_PROFILE_ID: AECC_PROFILE_ID,
-            "profile_version": 1,
-        }
+        self._data = self._aecc_data(info.host, port, serial, device_type)
+        if await self._aecc_added_by_address():
+            return self.async_abort(reason="already_configured")
+        # Typing this address in instead takes the serial from here (_async_aecc_manual).
+        self.context["energylib_aecc"] = dict(self._data)
         self.context["title_placeholders"] = {"name": f"EnergyLIB · {serial}"}
         return await self.async_step_aecc_confirm()
 
@@ -354,8 +353,13 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
             try:
                 if not await self._aecc_answers(self._data):
                     errors["base"] = "unsupported_device"
+                elif self._data["device_type"] == AECC_TS_TYPE:
+                    # Recognised by this if its address is ever typed in as well.
+                    self._data["inverter_serial"] = await self._aecc_inverter_serial(self._data)
             except EnergyLibError:
                 errors["base"] = "cannot_connect"
+            if not errors and await self._aecc_bind(self._data.get("inverter_serial")):
+                return self.async_abort(reason="already_configured")
             if not errors:
                 # Added without control; a Shenggerui inverter behind the EMS can be
                 # controlled once the user switches "allow control" on in the options.
@@ -372,6 +376,154 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
                 "port": str(self._data[CONF_PORT]),
             },
         )
+
+    @staticmethod
+    def _aecc_data(host, port, serial, device_type) -> dict[str, Any]:
+        return {
+            CONF_SOURCE: SOURCE_AECC_LOCAL,
+            CONF_HOST: host,
+            CONF_PORT: port,
+            "serial": serial,
+            "device_type": device_type,
+            CONF_PROFILE_ID: AECC_PROFILE_ID,
+            "profile_version": 1,
+        }
+
+    def _aecc_entries(self) -> list:
+        return [
+            entry
+            for entry in self._async_current_entries()
+            if entry.data.get(CONF_SOURCE) == SOURCE_AECC_LOCAL
+        ]
+
+    async def _aecc_inverter_serial(self, data: dict[str, Any]) -> str | None:
+        """The serial of the inverter behind this address, None when it gives none."""
+        from .energylib_core.aecc_local import read_inverter_serial
+        from .energylib_core.transport.aecc_local import AeccLocalClient
+
+        client = AeccLocalClient(data[CONF_HOST], data[CONF_PORT])
+        try:
+            return await read_inverter_serial(client)
+        finally:
+            await client.close()
+
+    async def _aecc_added_by_address(self) -> bool:
+        """Whether the announced device was already added by typing its address in.
+
+        That entry carries the inverter's serial, the announcement the EMS's: the
+        inverter is asked once, then the entry remembers the EMS serial too.
+        """
+        for entry in self._aecc_entries():
+            if entry.data.get("ems_serial") == self._data["serial"]:
+                self._aecc_follow(entry)
+                return True
+        unbound = [
+            e for e in self._aecc_entries() if e.data.get("manual") and not e.data.get("ems_serial")
+        ]
+        if not unbound:
+            return False
+        serial = await self._aecc_inverter_serial(self._data)
+        if serial is None:
+            # It does not say: the same address is the same device.
+            for entry in unbound:
+                if entry.data[CONF_HOST] == self._data[CONF_HOST]:
+                    self._aecc_follow(entry)
+                    return True
+        return await self._aecc_bind(serial)
+
+    async def _aecc_bind(self, inverter_serial: str | None) -> bool:
+        """Give the entry of this inverter the announced serial and address."""
+        for entry in self._aecc_entries() if inverter_serial else []:
+            if inverter_serial in (entry.data.get("inverter_serial"), entry.data["serial"]):
+                if entry.data[CONF_HOST] != self._data[CONF_HOST] and await self._aecc_still_there(
+                    entry.data
+                ):
+                    continue  # both answer: two devices that give the same serial
+                self._aecc_follow(entry)
+                return True
+        return False
+
+    def _aecc_follow(self, entry) -> None:
+        data = {
+            **entry.data,
+            CONF_HOST: self._data[CONF_HOST],
+            CONF_PORT: self._data[CONF_PORT],
+            "ems_serial": self._data["serial"],
+            "device_type": self._data["device_type"] or entry.data.get("device_type"),
+        }
+        if data != entry.data:
+            self.hass.config_entries.async_update_entry(entry, data=data)
+
+    async def _async_aecc_manual(self, host: str, port: int) -> ConfigFlowResult | None:
+        """Add the AECC device at a typed address; None when none answers there."""
+        from .energylib_core.aecc_local import identify
+        from .energylib_core.transport.aecc_local import AeccLocalClient
+
+        client = AeccLocalClient(host, port)
+        try:
+            serial, device_type = await identify(client)
+        except EnergyLibError:
+            return None
+        finally:
+            await client.close()
+        for entry in self._aecc_entries():
+            known = entry.data.get("inverter_serial")
+            if serial and serial in (known, entry.data["serial"]):
+                if (entry.data[CONF_HOST], entry.data[CONF_PORT]) != (
+                    host,
+                    port,
+                ) and not await self._aecc_still_there(entry.data):
+                    # The same inverter at a new address (not two with one serial).
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_HOST: host, CONF_PORT: port}
+                    )
+                return self.async_abort(reason="already_configured")
+            if entry.data[CONF_HOST] == host and not (serial and known):
+                return self.async_abort(reason="already_configured")
+        # Found on the network as well, and waiting to be confirmed: the same identity,
+        # so Home Assistant drops that card once this one is added.
+        found = next(
+            (
+                item
+                for flow in self._async_in_progress(include_uninitialized=True)
+                if (item := (flow.get("context") or {}).get("energylib_aecc"))
+                and item[CONF_HOST] == host
+            ),
+            None,
+        )
+        if found:
+            self._data = {**found, "inverter_serial": serial}
+        elif serial:
+            self._data = {
+                **self._aecc_data(host, port, serial, device_type),
+                "inverter_serial": serial,
+                "manual": True,
+            }
+        else:
+            # Without a serial it could not be told apart from another one later.
+            return self._connection_form("user", {"base": "no_serial"})
+        await self.async_set_unique_id(f"aecc_{self._data['serial']}", raise_on_progress=False)
+        self._abort_if_unique_id_configured(reload_on_update=False)
+        # As when it is found on the network: added to be read, control stays off.
+        return self.async_create_entry(
+            title="EnergyLIB", data=self._data, options={CONF_ALLOW_CONTROL: False}
+        )
+
+    @staticmethod
+    async def _port_open(host: str, port: int) -> bool:
+        try:
+            async with asyncio.timeout(3):
+                _, writer = await asyncio.open_connection(host, port)
+        except (OSError, TimeoutError):
+            return False
+        writer.close()
+        return True
+
+    async def _aecc_still_there(self, data: dict[str, Any]) -> bool:
+        try:
+            return await self._aecc_answers(data)
+        except EnergyLibError:
+            return False
 
     async def async_step_replace(self, info: dict[str, Any]) -> ConfigFlowResult:
         """Started by replace.async_replace after the user confirmed in Repairs."""
@@ -415,6 +567,15 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
             self._data[CONF_HOST] = self._data[CONF_HOST].strip()
             if not self._data[CONF_HOST]:
                 return self._connection_form(step, {"base": "cannot_connect"})
+            typed = self._data[CONF_HOST], self._data[CONF_PORT]
+            # One address field for both kinds of device: whichever answers is added.
+            # The all-in-one's port is looked at first: a logger that is not there takes
+            # the Modbus client over 10 seconds to give up.
+            if step == "user" and (
+                typed[1] == AECC_PORT or await self._port_open(typed[0], AECC_PORT)
+            ):
+                if added := await self._async_aecc_manual(typed[0], AECC_PORT):
+                    return added
             try:
                 await self._validate(self._data)
             except IdentityMismatch:
@@ -428,6 +589,14 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
                 if self._unreachable:
                     return await self.async_step_replace_or_add()
                 return await self.async_step_add_new()
+            if (
+                step == "user"
+                and errors["base"] != "identity_mismatch"
+                and typed[1] not in {AECC_PORT, *LOGGER_PORTS}
+            ):
+                # A port typed on purpose may be an all-in-one's that was changed.
+                if added := await self._async_aecc_manual(*typed):
+                    return added
         return self._connection_form(step, errors)
 
     async def async_step_replace_or_add(

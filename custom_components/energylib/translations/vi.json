@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Kết nối EnergyLIB",
-        "description": "Nhập địa chỉ Modbus TCP của bộ ghi dữ liệu EnergyLIB. Thiết bị mới được bật điều khiển và có thể tắt trong tùy chọn tích hợp.",
+        "description": "Nhập địa chỉ của bộ ghi dữ liệu EnergyLIB. Thiết bị mới được bật điều khiển và có thể tắt trong tùy chọn tích hợp.\n\nVới thiết bị tất cả trong một, chỉ cần địa chỉ IP của bộ ghi dữ liệu; giữ nguyên cổng và ID đơn vị. Thiết bị được thêm để đọc dữ liệu; nếu điều khiển được, hãy cho phép sau trong tùy chọn.",
         "data": {
           "host": "Địa chỉ IP hoặc tên máy chủ",
           "port": "Cổng Modbus TCP",
@@ -53,6 +53,7 @@
       "cannot_connect": "Không đọc được thiết bị. Kiểm tra địa chỉ, cổng và ID đơn vị.",
       "unsupported_device": "Thiết bị không khớp với cấu hình này.",
       "identity_mismatch": "Danh tính thiết bị không khớp với thông tin phát hiện.",
+      "no_serial": "Đã kết nối nhưng thiết bị không cung cấp số sê-ri nên không thể thêm. Vui lòng liên hệ bộ phận hỗ trợ.",
       "different_inverter": "Một biến tần khác phản hồi ở địa chỉ này."
     },
     "abort": {

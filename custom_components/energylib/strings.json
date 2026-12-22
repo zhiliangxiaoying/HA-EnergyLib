@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Connect EnergyLIB",
-        "description": "Enter the Modbus TCP address of the EnergyLIB data logger. Controls are on for new devices and can be turned off in the integration options.",
+        "description": "Enter the address of the EnergyLIB data logger. Controls are on for new devices and can be turned off in the integration options.\n\nFor an all-in-one, only the IP address of its data logger is needed; leave the port and unit ID as they are. It is added for reading; if it can be controlled, allow it later in the options.",
         "data": {
           "host": "IP address or hostname",
           "port": "Modbus TCP port",
@@ -53,6 +53,7 @@
       "cannot_connect": "Cannot read the device. Check address, port and unit ID.",
       "unsupported_device": "The device does not match this profile.",
       "identity_mismatch": "Device identity does not match discovery.",
+      "no_serial": "Connected, but the device does not give its serial number, so it cannot be added. Please contact support.",
       "different_inverter": "A different inverter answers at this address."
     },
     "abort": {

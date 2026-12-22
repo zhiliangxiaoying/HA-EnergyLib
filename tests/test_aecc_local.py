@@ -4,7 +4,7 @@ import asyncio
 import json
 import unittest
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from energylib_under_test.energylib_core import aecc_local
 from energylib_under_test.energylib_core.aecc_local import AeccLocalRuntime, decode, decode_ts
@@ -283,6 +283,68 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await client.close()
             server.close()
+
+
+class IdentifyTests(unittest.IsolatedAsyncioTestCase):
+    """Serial and type of a device whose announcement was not seen (typed address)."""
+
+    async def asyncSetUp(self):
+        self.server = await asyncio.start_server(serve_client, "127.0.0.1", 0)
+        self.client = AeccLocalClient("127.0.0.1", self.server.sockets[0].getsockname()[1])
+
+    async def asyncTearDown(self):
+        await self.client.close()
+        self.server.close()
+        await self.server.wait_closed()
+
+    async def identify(self, changed=None, **summary_lists):
+        regs, summ = registers(), {**scenario(), **summary_lists}
+        with (
+            patch.object(simulator, "registers", lambda t=None: {**regs, **(changed or {})}),
+            patch.object(self.client, "energy_parameters", AsyncMock(return_value=summ)),
+        ):
+            return await aecc_local.identify(self.client)
+
+    async def test_the_inverter_names_itself(self):
+        self.assertEqual(await aecc_local.identify(self.client), ("SGRSIM0001", 131))
+
+    async def test_blank_or_placeholder_serials_are_not_used(self):
+        blank = {0xC746 + i: 0 for i in range(30)}
+        customer = dict(enumerate(simulator.text_words("CUST-778899", 20), 0xC780))
+        self.assertEqual(await self.identify({**blank, **customer}), ("CUST-778899", 131))
+        for text in ("00000000", "AB1"):
+            words = dict(enumerate(simulator.text_words(text, 30), 0xC746))
+            self.assertEqual(await self.identify(words), (None, 131), text)
+        erased = {0xC746 + i: 0xFFFF for i in range(30)}
+        unit = [{"StorageSN": "ZL-2502250374-00039"}]
+        self.assertEqual(await self.identify(erased), (None, 131))
+        self.assertEqual(
+            await self.identify(erased, Storage_list=unit), ("ZL-2502250374-00039", 131)
+        )
+        # Two units: which one is meant is not known.
+        two = [*unit, {"StorageSN": "ZL-2502250374-00040"}]
+        self.assertEqual(await self.identify(erased, Storage_list=two), (None, 131))
+
+    async def test_another_device_is_identified_by_its_storage_unit(self):
+        unit = [{"StorageSN": "ZL-2502250374-00039"}]
+        with patch.object(
+            self.client,
+            "read_registers",
+            AsyncMock(side_effect=AeccLocalError("Pass-through failed")),
+        ):
+            self.assertEqual(await self.identify(Storage_list=unit), ("ZL-2502250374-00039", None))
+
+    async def test_something_else_on_the_port_is_not_a_device(self):
+        with patch.object(self.client, "energy_parameters", AsyncMock(return_value={"a": 1})):
+            with self.assertRaises(AeccLocalError):
+                await aecc_local.identify(self.client)
+
+    def test_text_in_one_or_two_characters_per_register(self):
+        self.assertEqual(aecc_local.decode_text(simulator.text_words("ABC12", 10)), "ABC12")
+        self.assertEqual(aecc_local.decode_text([ord(c) for c in "ABC12"] + [0, 7]), "ABC12")
+        self.assertEqual(aecc_local.decode_text([0xFF00 | ord(c) for c in "ABC12"]), "ABC12")
+        self.assertEqual(aecc_local.decode_text([0x4142, 0x0143]), "")  # not text
+        self.assertEqual(aecc_local.decode_text([0, 0]), "")
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):

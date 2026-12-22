@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "連接 EnergyLIB",
-        "description": "填寫 EnergyLIB 採集棒的 Modbus TCP 位址。新增的裝置預設允許控制，可在整合選項中關閉。",
+        "description": "填寫 EnergyLIB 採集棒的位址。新增的裝置預設允許控制，可在整合選項中關閉。\n\n一體機只要填對採集棒的 IP 位址，連接埠和裝置位址不用改；新增後只讀取資料，支援控制的可以之後在整合選項中允許。",
         "data": {
           "host": "IP 位址或主機名稱",
           "port": "Modbus TCP 連接埠",
@@ -53,6 +53,7 @@
       "cannot_connect": "無法讀取裝置，請檢查位址、連接埠和裝置位址。",
       "unsupported_device": "裝置不符合所選適配方案。",
       "identity_mismatch": "裝置身分與探索資訊不一致。",
+      "no_serial": "已經連上，但讀不到裝置的序號，無法新增。請聯絡售後。",
       "different_inverter": "這個位址上是另一台逆變器。"
     },
     "abort": {

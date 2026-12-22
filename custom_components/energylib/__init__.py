@@ -183,7 +183,15 @@ def _reload_settings(entry):
     return (
         tuple(
             entry.data.get(key)
-            for key in (CONF_HOST, CONF_PORT, "unit_id", "serial", "profile_id", "profile_version")
+            for key in (
+                CONF_HOST,
+                CONF_PORT,
+                "unit_id",
+                "serial",
+                "device_type",
+                "profile_id",
+                "profile_version",
+            )
         ),
         dict(entry.options),
     )

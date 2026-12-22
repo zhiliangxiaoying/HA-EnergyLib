@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Tilslut EnergyLIB",
-        "description": "Indtast Modbus TCP-adressen på EnergyLIB-dataloggeren. Styring er slået til for nye enheder og kan slås fra i integrationens indstillinger.",
+        "description": "Indtast adressen på EnergyLIB-dataloggeren. Styring er slået til for nye enheder og kan slås fra i integrationens indstillinger.\n\nTil en alt-i-én-enhed er dataloggerens IP-adresse nok; lad port og enheds-id være uændret. Den tilføjes til aflæsning; hvis den kan styres, kan du tillade det senere i indstillingerne.",
         "data": {
           "host": "IP-adresse eller værtsnavn",
           "port": "Modbus TCP-port",
@@ -53,6 +53,7 @@
       "cannot_connect": "Enheden kan ikke aflæses. Kontrollér adresse, port og enheds-id.",
       "unsupported_device": "Enheden passer ikke til denne profil.",
       "identity_mismatch": "Enhedens identitet stemmer ikke med den fundne.",
+      "no_serial": "Tilsluttet, men enheden oplyser ikke sit serienummer og kan derfor ikke tilføjes. Kontakt kundeservice.",
       "different_inverter": "En anden inverter svarer på denne adresse."
     },
     "abort": {

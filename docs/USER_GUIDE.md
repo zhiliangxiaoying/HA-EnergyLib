@@ -39,7 +39,7 @@ under *Discovered*, select **Add**, then **Submit**. The port and other details 
 
 ![Search for EnergyLIB](images/user-guide/en/02-add-integration.png)
 
-Enter the logger's IP address, its port and the unit ID (usually 1), then **Submit**.
+Enter the logger's IP address, its port and the unit ID (usually 1), then **Submit**. For an all-in-one, the data logger's IP address is enough; leave the port and unit ID as they are.
 
 ![Manual setup](images/user-guide/en/02-manual.png)
 

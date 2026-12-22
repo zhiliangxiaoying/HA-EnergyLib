@@ -1,6 +1,7 @@
 """Flow contract tests with a minimal HA API double, not HA runtime tests."""
 
 import ast
+import asyncio
 import importlib
 import sys
 import unittest
@@ -708,6 +709,193 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(AbortFlow):
             await self.flow.async_step_zeroconf(self.aecc())
         self.assertEqual(entry.data, {"host": "192.0.2.9", "port": 6000})
+
+    async def all_in_one(self, host="127.0.0.1", serial="SGRSIM0001"):
+        """A simulated all-in-one on its usual port; no data logger answers."""
+        from tools import aecc_local_simulator as simulator
+
+        server = await asyncio.start_server(simulator.serve_client, "127.0.0.1", 0)
+        self.addAsyncCleanup(server.wait_closed)
+        self.addCleanup(server.close)
+        port = server.sockets[0].getsockname()[1]
+        for target, name, value in (
+            (self.module, "AECC_PORT", port),
+            (simulator, "INVERTER_SERIAL", serial),
+        ):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.probe.side_effect = self.module.CannotConnect("nothing on this port")
+        return port
+
+    def typed(self, port=8888):
+        return self.flow.async_step_user({"host": " 127.0.0.1 ", "port": port, "unit_id": 1})
+
+    async def test_an_all_in_one_is_added_by_its_address_alone(self):
+        port = await self.all_in_one()
+        result = await self.typed()
+        self.probe.assert_not_awaited()  # its port is open: no wait for a data logger
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["unique_id"], "aecc_SGRSIM0001")
+        self.assertEqual(result["options"], {"allow_control": False})
+        self.assertEqual(
+            result["data"],
+            {
+                "source": "aecc_local",
+                "host": "127.0.0.1",
+                "port": port,
+                "serial": "SGRSIM0001",
+                "device_type": 131,
+                "profile_id": "aecc_local_v1",
+                "profile_version": 1,
+                "inverter_serial": "SGRSIM0001",
+                "manual": True,
+            },
+        )
+        # Its own port typed in, whether the usual one or a changed one.
+        self.assertEqual((await self.typed(port))["type"], "create_entry")
+        self.probe.assert_not_awaited()
+        with patch.object(self.module, "AECC_PORT", 1):
+            result = await self.typed(port)
+        self.assertEqual((result["type"], result["data"]["port"]), ("create_entry", port))
+        self.probe.assert_awaited_once()
+
+    async def test_a_data_logger_is_added_as_before(self):
+        with patch.object(self.module, "AECC_PORT", 1):  # nothing on the all-in-one's port
+            result = await self.typed()
+            self.assertEqual(result["data"]["profile_id"], "sinexcel_v2")
+            self.assertEqual(result["options"], {"allow_control": True})
+            self.probe.side_effect = self.module.CannotConnect("offline")
+            result = await self.typed()
+        self.assertEqual(result["errors"], {"base": "cannot_connect"})
+
+    async def test_a_data_logger_with_a_web_page_on_that_port_is_still_added(self):
+        async def web(reader, writer):
+            await reader.read(64)
+            writer.write(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+            writer.close()
+
+        server = await asyncio.start_server(web, "127.0.0.1", 0)
+        self.addAsyncCleanup(server.wait_closed)
+        self.addCleanup(server.close)
+        port = server.sockets[0].getsockname()[1]
+        with patch.object(self.module, "AECC_PORT", port):
+            result = await self.typed()
+        self.assertEqual(result["data"]["profile_id"], "sinexcel_v2")
+
+    async def test_an_all_in_one_without_a_serial_is_not_added(self):
+        await self.all_in_one(serial="")
+        result = await self.typed()
+        self.assertEqual((result["step_id"], result["errors"]), ("user", {"base": "no_serial"}))
+
+    def manual_entry(self, **data):
+        entry = SimpleNamespace(
+            unique_id="aecc_SGRSIM0001",
+            source="user",
+            data={
+                "source": "aecc_local",
+                "host": "127.0.0.1",
+                "port": 1,
+                "serial": "SGRSIM0001",
+                "device_type": 131,
+                "inverter_serial": "SGRSIM0001",
+                "manual": True,
+                **data,
+            },
+        )
+        self.flow.entries = [entry]
+        return entry
+
+    async def test_an_all_in_one_added_by_address_is_not_offered_again_when_found(self):
+        port = await self.all_in_one()
+        entry = self.manual_entry(host="192.0.2.77")  # it has moved since
+        found = self.aecc(s_type="131", s_port=str(port))
+        found.host = "127.0.0.1"
+        # Its old address still answers: another device that gives the same serial.
+        before = dict(entry.data)
+        with patch.object(self.flow, "_aecc_answers", AsyncMock(return_value=True)):
+            result = await self.flow.async_step_zeroconf(found)
+        self.assertEqual((result["step_id"], entry.data), ("aecc_confirm", before))
+        with patch.object(self.flow, "_aecc_answers", AsyncMock(return_value=False)):
+            result = await self.flow.async_step_zeroconf(found)
+        self.assertEqual((result["type"], result["reason"]), ("abort", "already_configured"))
+        self.assertEqual(entry.data["ems_serial"], "AECC0001")
+        self.assertEqual((entry.data["host"], entry.data["port"]), ("127.0.0.1", port))
+        self.assertEqual(entry.data["serial"], "SGRSIM0001")  # its history stays
+        # From now on the announcement alone is enough, and nothing changes any more.
+        self.flow.updates.clear()
+        with patch.object(self.flow, "_aecc_inverter_serial", AsyncMock()) as ask:
+            result = await self.flow.async_step_zeroconf(found)
+        self.assertEqual(result["reason"], "already_configured")
+        ask.assert_not_awaited()
+        self.assertEqual(self.flow.updates, [])
+
+    async def test_a_second_all_in_one_is_still_offered(self):
+        port = await self.all_in_one(serial="SGRSIM0002")
+        entry = self.manual_entry(host="192.0.2.77")
+        before = dict(entry.data)
+        found = self.aecc(s_type="131", s_port=str(port))
+        found.host = "127.0.0.1"
+        result = await self.flow.async_step_zeroconf(found)
+        self.assertEqual(result["step_id"], "aecc_confirm")
+        self.assertEqual(entry.data, before)
+
+    async def test_a_silent_inverter_is_matched_by_its_address_only(self):
+        port = await self.all_in_one(serial="")
+        found = self.aecc(s_type="131", s_port=str(port))
+        found.host = "127.0.0.1"
+        entry = self.manual_entry(serial="ZL-2502250374", inverter_serial="ZL-2502250374")
+        result = await self.flow.async_step_zeroconf(found)
+        self.assertEqual(result["reason"], "already_configured")
+        self.assertEqual(entry.data["ems_serial"], "AECC0001")
+        entry = self.manual_entry(host="192.0.2.77")
+        result = await self.flow.async_step_zeroconf(found)
+        self.assertEqual(result["step_id"], "aecc_confirm")
+
+    async def test_typing_the_address_of_one_already_added(self):
+        port = await self.all_in_one()
+        for data, moves in (
+            ({"port": port}, False),  # the same address
+            ({"host": "192.0.2.77"}, True),  # moved: its old address is silent
+            ({"serial": "AECC0001", "host": "192.0.2.77"}, True),  # was found, then moved
+        ):
+            with self.subTest(data=data):
+                entry = self.manual_entry(**data)
+                self.flow.updates.clear()
+                with patch.object(self.flow, "_aecc_answers", AsyncMock(return_value=False)):
+                    result = await self.typed()
+                self.assertEqual(result["reason"], "already_configured")
+                self.assertEqual(bool(self.flow.updates), moves)
+                self.assertEqual((entry.data["host"], entry.data["port"]), ("127.0.0.1", port))
+        # The old address still answers: two devices give one serial, nothing is moved.
+        entry = self.manual_entry(host="192.0.2.77")
+        with patch.object(self.flow, "_aecc_answers", AsyncMock(return_value=True)):
+            result = await self.typed()
+        self.assertEqual(
+            (result["reason"], entry.data["host"]), ("already_configured", "192.0.2.77")
+        )
+
+    async def test_a_waiting_discovery_gives_the_typed_address_its_identity(self):
+        port = await self.all_in_one()
+        found = self.aecc(s_type="131", s_port=str(port))
+        found.host = "127.0.0.1"
+        await self.flow.async_step_zeroconf(found)
+        self.flow.flows = [{"flow_id": "found", "context": self.flow.context}]
+        self.flow.other_flow_id = "aecc_AECC0001"  # still open: must not block this one
+        result = await self.typed()
+        self.assertEqual(result["unique_id"], "aecc_AECC0001")
+        self.assertEqual(result["data"]["inverter_serial"], "SGRSIM0001")
+        self.assertNotIn("manual", result["data"])
+
+    async def test_confirming_a_find_that_was_added_by_address_meanwhile(self):
+        port = await self.all_in_one()
+        found = self.aecc(s_type="131", s_port=str(port))
+        found.host = "127.0.0.1"
+        await self.flow.async_step_zeroconf(found)
+        entry = self.manual_entry(port=port)
+        result = await self.flow.async_step_aecc_confirm({})
+        self.assertEqual(result["reason"], "already_configured")
+        self.assertEqual(entry.data["ems_serial"], "AECC0001")
 
     async def test_manual_input_defaults_to_502_and_forbids_broadcast(self):
         result = await self.flow.async_step_user()
