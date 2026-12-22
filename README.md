@@ -15,7 +15,7 @@ time-of-use schedule), allowed by default for newly added devices.
 [中文说明](README.zh-Hans.md)
 
 [User guide](docs/USER_GUIDE.md): installation and everyday steps with screenshots.
-Pages and entity names follow Home Assistant's language, in 15 languages: English, Simplified and Traditional Chinese, German, Dutch, Polish, Japanese, Thai, French, Spanish, Italian, Russian, Vietnamese, Arabic and Urdu
+Pages and entity names follow Home Assistant's language, in 19 languages: English, Simplified and Traditional Chinese, German, Dutch, Polish, Japanese, Thai, French, Spanish, Italian, Russian, Vietnamese, Arabic, Urdu, Swedish, Norwegian, Danish and Korean
 (machine-translated except English and Simplified Chinese). Any other language shows English.
 
 > **Development preview.** Verified on one physical inverter (EnergyLIB, three-phase

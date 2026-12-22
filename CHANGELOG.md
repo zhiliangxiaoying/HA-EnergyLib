@@ -2,6 +2,7 @@
 
 ## 0.8.43.dev1
 
+- Four more languages, 19 in all: Swedish, Norwegian, Danish and Korean, for the settings, entity names and the EnergyLIB page (machine-translated, not yet proofread).
 - The EnergyLIB page downloads English and the user's language instead of all 15, and a language file that cannot be read leaves the page in English instead of stopping it.
 - The power split is drawn again only when one of its readings changes, not with every change in the house.
 - A running forced charge/discharge is no longer recorded again at every reading: the battery's power is no longer an attribute (`actual_power_kw`) of the task sensor (use the battery power sensor), and on local-interface devices the end time keeps still.

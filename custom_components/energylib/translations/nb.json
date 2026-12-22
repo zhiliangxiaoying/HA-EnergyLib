@@ -1,0 +1,799 @@
+{
+  "title": "EnergyLIB",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Koble til EnergyLIB",
+        "description": "Skriv inn Modbus TCP-adressen til EnergyLIB-dataloggeren. Styring er slått på for nye enheter og kan slås av i alternativene for integrasjonen.",
+        "data": {
+          "host": "IP-adresse eller vertsnavn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enhets-ID"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Bekreft EnergyLIB-enheten",
+        "description": "**Loggerens serienummer:** {logger_sn}\n\n**Loggermodell:** {logger_model}\n\n**Loggerens fastvare:** {logger_firmware}\n\nOpplysningene kommer fra loggeren selv. Vekselretterens serienummer kontrolleres separat ved tilkobling. Bekreft tilkoblingsinnstillingene nedenfor. Styring er slått på som standard og kan slås av i alternativene for integrasjonen.",
+        "data": {
+          "host": "IP-adresse eller vertsnavn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enhets-ID"
+        }
+      },
+      "aecc_confirm": {
+        "title": "Legg til EnergyLIB-enhet",
+        "description": "**Serienummer:** {serial}\n\n**Adresse:** {host}:{port}\n\nEn EnergyLIB-enhet i det lokale nettverket. Den legges til for å lese effekt og batterinivå. Hvis enheten kan styres, kan du tillate det senere i alternativene. Effektretningene er ennå ikke bekreftet for denne typen enhet."
+      },
+      "reconfigure": {
+        "title": "Endre vekselretterens adresse",
+        "description": "Skriv inn den nye adressen. Det må være den samme vekselretteren. Historikk og innstillinger beholdes.",
+        "data": {
+          "host": "IP-adresse eller vertsnavn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enhets-ID"
+        }
+      },
+      "replace_or_add": {
+        "title": "Erstatning eller ekstra vekselretter?",
+        "description": "{old} kan ikke nås akkurat nå. Hvis {new} har erstattet den, overtar den nye historikken, energipanelet, rommet, automasjonene og styringsinnstillingen, og den gamle fjernes. Hvis {new} er en ekstra vekselretter, beholdes begge, hver med sin egen side.",
+        "menu_options": {
+          "replace_old": "Den erstatter den gamle vekselretteren",
+          "add_new": "Det er en ekstra vekselretter"
+        }
+      },
+      "replace_old": {
+        "title": "Hvilken vekselretter ble byttet ut?",
+        "data": {
+          "old": "Vekselretter som ble byttet ut"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kan ikke lese enheten. Kontroller adresse, port og enhets-ID.",
+      "unsupported_device": "Enheten passer ikke til denne profilen.",
+      "identity_mismatch": "Enhetens identitet stemmer ikke med den som ble funnet.",
+      "different_inverter": "En annen vekselretter svarer på denne adressen."
+    },
+    "abort": {
+      "already_configured": "Enheten er allerede konfigurert.",
+      "already_in_progress": "Konfigurasjonen pågår allerede.",
+      "identity_mismatch": "Enhetens identitet stemmer ikke med den som ble funnet.",
+      "unsupported_discovery": "Overføringen, autentiseringen eller oppdagelsesformatet støttes ikke.",
+      "reconfigure_successful": "Adressen er endret.",
+      "replaced": "Den nye vekselretteren har overtatt for den gamle.",
+      "old_online": "Den gamle vekselretteren er tilkoblet igjen, så ingenting ble erstattet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EnergyLIB-innstillinger",
+        "menu_options": {
+          "control": "Styringstilgang",
+          "tou": "Tidsplan"
+        }
+      },
+      "control": {
+        "title": "Styringstilgang",
+        "description": "Slått på for nye enheter. Styringen som vekselretteren støtter (EMS-modus, SOC, lading fra strømnettet, eksportgrense), vises. Å slå dette på eller av endrer i seg selv ingen innstilling på enheten.",
+        "data": {
+          "allow_control": "Tillat styring"
+        }
+      },
+      "tou": {
+        "title": "Utkast til tidsplan",
+        "description": "Endringene blir i utkastet til du lagrer.",
+        "menu_options": {
+          "add": "Legg til periode",
+          "edit": "Rediger periode",
+          "delete": "Slett periode",
+          "settings": "Ukedager og modus utenfor periodene",
+          "save": "Forhåndsvis og lagre"
+        }
+      },
+      "settings": {
+        "title": "Innstillinger for planen",
+        "data": {
+          "weekdays": "Ukedager",
+          "outside_mode": "Modus utenfor periodene"
+        }
+      },
+      "save": {
+        "title": "Lagre planen",
+        "description": "Utkast:\n{preview}\nPlanen lagres i flere trinn. Hvis noe går galt, kan bare en del av den være lagret.",
+        "data": {
+          "activate": "Bytt til planlagt modus etter lagring"
+        }
+      },
+      "add": {
+        "title": "Legg til periode",
+        "data": {
+          "type": "Type",
+          "start": "Start",
+          "end": "Slutt",
+          "power": "Effekt (kW)"
+        }
+      },
+      "edit_period": {
+        "title": "Rediger periode",
+        "data": {
+          "type": "Type",
+          "start": "Start",
+          "end": "Slutt",
+          "power": "Effekt (kW)"
+        }
+      },
+      "edit": {
+        "title": "Velg periode",
+        "data": {
+          "period": "Periode"
+        }
+      },
+      "delete": {
+        "title": "Velg periode",
+        "data": {
+          "period": "Periode"
+        }
+      }
+    },
+    "error": {
+      "control_unverified": "Denne enheten har ikke registrene som trengs for styring.",
+      "cannot_connect": "Kan ikke lese enheten. Kontroller adresse, port og enhets-ID.",
+      "invalid_schedule": "Ugyldige perioder, overlapping, ukedager eller effekt.",
+      "command_failed": "Lagringen mislyktes, eller bare en del ble lagret. Kontroller enhetens faktiske tilstand før du prøver igjen."
+    },
+    "abort": {
+      "control_unverified": "Denne enheten har ikke registrene som trengs for styring.",
+      "cannot_connect": "Kan ikke lese enheten. Kontroller adresse, port og enhets-ID.",
+      "command_failed": "Lagringen mislyktes, eller bare en del ble lagret. Åpne alternativene på nytt for å lese enhetens faktiske plan før du prøver igjen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_soc": {
+        "name": "Batteriets ladenivå"
+      },
+      "battery_total_soc": {
+        "name": "Batteriets ladetilstand"
+      },
+      "grid_import_energy": {
+        "name": "Energi kjøpt fra strømnettet"
+      },
+      "grid_export_energy": {
+        "name": "Energi solgt til strømnettet"
+      },
+      "solar_energy": {
+        "name": "Solenergi"
+      },
+      "battery_charge_energy": {
+        "name": "Batteri, ladet energi"
+      },
+      "battery_discharge_energy": {
+        "name": "Batteri, utladet energi"
+      },
+      "load_energy": {
+        "name": "Hjemmets energiforbruk"
+      },
+      "solar_power": {
+        "name": "Soleffekt"
+      },
+      "battery_power": {
+        "name": "Batterieffekt"
+      },
+      "load_power": {
+        "name": "Hjemmets effekt"
+      },
+      "grid_power": {
+        "name": "Nettseffekt"
+      },
+      "running_state": {
+        "name": "Driftsstatus",
+        "state": {
+          "standby": "Ventemodus",
+          "ready": "Klar",
+          "off_grid": "Frakoblet strømnettet",
+          "on_grid": "Koblet til strømnettet",
+          "other": "Annet"
+        }
+      },
+      "active_alarms": {
+        "name": "Aktive alarmer"
+      },
+      "work_mode": {
+        "name": "EMS-modus",
+        "state": {
+          "self_consumption": "Eget forbruk",
+          "time_of_use": "Tidsstyrt",
+          "dynamic_tariff": "Dynamisk strømpris",
+          "backup": "Reservestrøm",
+          "remote": "Fjernstyring",
+          "pv_charge_priority": "Sollading først",
+          "feed_in_priority": "Salg til strømnettet først",
+          "voltage_regulation": "Spenningsregulering",
+          "peak_shaving": "Utjevning av effekttopper",
+          "other": "Annet"
+        }
+      },
+      "grid_voltage_a": {
+        "name": "Nettspenning A"
+      },
+      "grid_voltage_b": {
+        "name": "Nettspenning B"
+      },
+      "grid_voltage_c": {
+        "name": "Nettspenning C"
+      },
+      "grid_frequency": {
+        "name": "Nettfrekvens"
+      },
+      "battery_voltage": {
+        "name": "Batterispenning"
+      },
+      "battery_current": {
+        "name": "Batteristrøm"
+      },
+      "battery_soh": {
+        "name": "Batterihelse"
+      },
+      "battery_capacity": {
+        "name": "Batteriets installerte kapasitet"
+      },
+      "battery_remaining_energy": {
+        "name": "Batteriets gjenværende energi"
+      },
+      "battery_cell_voltage_max": {
+        "name": "Batteriets høyeste cellespenning"
+      },
+      "battery_cell_voltage_min": {
+        "name": "Batteriets laveste cellespenning"
+      },
+      "battery_cell_temperature_max": {
+        "name": "Batteriets høyeste celletemperatur"
+      },
+      "battery_cell_temperature_min": {
+        "name": "Batteriets laveste celletemperatur"
+      },
+      "bms_charge_current_limit": {
+        "name": "BMS-grense for ladestrøm"
+      },
+      "bms_discharge_current_limit": {
+        "name": "BMS-grense for utladestrøm"
+      },
+      "battery_2_soc": {
+        "name": "Batteri 2, ladetilstand"
+      },
+      "battery_2_power": {
+        "name": "Batteri 2, effekt"
+      },
+      "battery_2_voltage": {
+        "name": "Batteri 2, spenning"
+      },
+      "battery_2_current": {
+        "name": "Batteri 2, strøm"
+      },
+      "pv1_power": {
+        "name": "PV1-effekt"
+      },
+      "pv2_power": {
+        "name": "PV2-effekt"
+      },
+      "pv3_power": {
+        "name": "PV3-effekt"
+      },
+      "pv4_power": {
+        "name": "PV4-effekt"
+      },
+      "backup_load_power": {
+        "name": "Effekt til reservestrømslaster"
+      },
+      "generator_power": {
+        "name": "Generatoreffekt"
+      },
+      "ac_couple_power": {
+        "name": "AC-koblet effekt"
+      },
+      "inverter_temperature": {
+        "name": "Vekselretterens temperatur"
+      },
+      "tou_schedule": {
+        "name": "Tidsplan",
+        "state": {
+          "charge": "Ladeperiode",
+          "discharge": "Utladeperiode",
+          "outside_period": "Utenfor periodene",
+          "expired": "Gyldigheten er utløpt",
+          "inactive": "Inaktiv",
+          "remote": "Fjernstyring",
+          "unreadable": "Kan ikke vises"
+        }
+      },
+      "fault_count": {
+        "name": "Aktive feil"
+      },
+      "warning_count": {
+        "name": "Aktive advarsler"
+      },
+      "alarm_status": {
+        "name": "Enhetsvarsler",
+        "state": {
+          "normal": "Normal",
+          "abnormal": "Unormal",
+          "unrecognized": "Ukjent alarm",
+          "incomplete": "Ufullstendige data",
+          "offline": "Ingen kommunikasjon"
+        }
+      },
+      "remote_status": {
+        "name": "Batteridrift",
+        "state": {
+          "idle": "Inaktiv",
+          "charging": "Lader",
+          "discharging": "Lader ut",
+          "holding": "Holder null effekt",
+          "stopped": "Stoppet",
+          "completed": "Fullført",
+          "unconfirmed": "Utførelsen er ikke bekreftet"
+        }
+      },
+      "remote_end_time": {
+        "name": "Beregnet sluttid for fjernstyrt lading/utlading"
+      },
+      "ev_charge_power": {
+        "name": "Effekt"
+      },
+      "ev_charger_status": {
+        "name": "Status",
+        "state": {
+          "idle": "Inaktiv",
+          "waiting_for_vehicle": "Tilkoblet, venter på bilen",
+          "connected": "Bilen er tilkoblet",
+          "charging": "Lader",
+          "preparing": "Forbereder",
+          "finished": "Ladingen er ferdig",
+          "off": "Av",
+          "other": "Annet"
+        }
+      },
+      "ev_charger_energy": {
+        "name": "Total energi"
+      },
+      "ev_session_energy": {
+        "name": "Energi denne økten"
+      },
+      "ev_session_duration": {
+        "name": "Øktens varighet"
+      },
+      "ev_charger_voltage_a": {
+        "name": "Spenning L1"
+      },
+      "ev_charger_voltage_b": {
+        "name": "Spenning L2"
+      },
+      "ev_charger_voltage_c": {
+        "name": "Spenning L3"
+      },
+      "ev_charger_current_a": {
+        "name": "Strøm L1"
+      },
+      "ev_charger_current_b": {
+        "name": "Strøm L2"
+      },
+      "ev_charger_current_c": {
+        "name": "Strøm L3"
+      },
+      "ev_connector_energy": {
+        "name": "Energi via kontakten"
+      },
+      "plug_power": {
+        "name": "Effekt"
+      },
+      "plug_energy": {
+        "name": "Energi"
+      },
+      "plug_voltage": {
+        "name": "Spenning"
+      },
+      "plug_current": {
+        "name": "Strøm"
+      },
+      "heater_power": {
+        "name": "Effekt"
+      },
+      "heater_temperature": {
+        "name": "Temperatur"
+      },
+      "heater_temperature_max": {
+        "name": "Høyeste temperatur"
+      }
+    },
+    "binary_sensor": {
+      "any_fault": {
+        "name": "Feil foreligger"
+      },
+      "any_warning": {
+        "name": "Advarsel foreligger"
+      },
+      "meter_online": {
+        "name": "Strømmåler tilkoblet"
+      },
+      "ev_charger_meter_online": {
+        "name": "Strømmåler tilkoblet"
+      },
+      "plug_on": {
+        "name": "På"
+      },
+      "heater_on": {
+        "name": "På"
+      }
+    },
+    "select": {
+      "work_mode": {
+        "name": "EMS-modus (eldre)",
+        "state": {
+          "self_consumption": "Eget forbruk",
+          "time_of_use": "Tidsstyrt",
+          "dynamic_tariff": "Dynamisk strømpris",
+          "backup": "Reservestrøm",
+          "remote": "Fjernstyring",
+          "pv_charge_priority": "Sollading først",
+          "feed_in_priority": "Salg til strømnettet først",
+          "voltage_regulation": "Spenningsregulering",
+          "peak_shaving": "Utjevning av effekttopper",
+          "other": "Annet"
+        }
+      },
+      "home_mode": {
+        "name": "EMS-modus",
+        "state": {
+          "self_consumption": "Eget forbruk",
+          "time_of_use": "Planlagt",
+          "dynamic_tariff": "Dynamisk strømpris",
+          "backup": "Reservestrøm",
+          "remote": "Manuell",
+          "pv_charge_priority": "Sol til batteriet først",
+          "feed_in_priority": "Selg først",
+          "voltage_regulation": "Spenningsregulering",
+          "peak_shaving": "Utjevning av effekttopper",
+          "other": "Annet"
+        }
+      },
+      "ev_charge_mode": {
+        "name": "Lademodus",
+        "state": {
+          "eco": "ECO",
+          "fast": "Hurtig",
+          "smart": "Smart",
+          "green": "Grønn"
+        }
+      }
+    },
+    "number": {
+      "backup_soc": {
+        "name": "Reserve-SOC"
+      },
+      "min_soc": {
+        "name": "Laveste SOC"
+      },
+      "export_limit": {
+        "name": "Eksportgrense"
+      },
+      "max_soc": {
+        "name": "Høyeste SOC"
+      },
+      "max_charge_current": {
+        "name": "Høyeste ladestrøm"
+      },
+      "max_discharge_current": {
+        "name": "Høyeste utladestrøm"
+      },
+      "remote_power": {
+        "name": "Eldre fjerneffekt (umiddelbart, 5 minutter)"
+      },
+      "remote_target_power": {
+        "name": "Batterieffekt"
+      },
+      "remote_duration": {
+        "name": "Varighet"
+      },
+      "ev_charge_current": {
+        "name": "Grense for ladestrøm"
+      },
+      "ev_grid_max_power": {
+        "name": "Høyeste tilskudd fra strømnettet"
+      },
+      "grid_import_limit": {
+        "name": "Grense for kjøp fra strømnettet"
+      }
+    },
+    "switch": {
+      "grid_charge": {
+        "name": "Lading fra strømnettet"
+      },
+      "export_limit_enable": {
+        "name": "Eksportgrense slått på"
+      },
+      "inverter_power": {
+        "name": "Vekselretter av/på"
+      },
+      "remote_control": {
+        "name": "Eldre fjernstyring (umiddelbart, 5 minutter)"
+      },
+      "allow_remote_control": {
+        "name": "Tillat fjernstyrt lading/utlading"
+      },
+      "ev_charger_on": {
+        "name": "På/av"
+      },
+      "ev_green_priority": {
+        "name": "Grønn strøm først"
+      },
+      "ev_plug_and_charge": {
+        "name": "Lad direkte ved tilkobling"
+      },
+      "ev_battery_charging": {
+        "name": "Batterilading"
+      }
+    },
+    "button": {
+      "start_charge": {
+        "name": "Start lading"
+      },
+      "start_discharge": {
+        "name": "Start utlading"
+      },
+      "stop_remote": {
+        "name": "Stopp umiddelbart"
+      }
+    }
+  },
+  "services": {
+    "set_battery_power": {
+      "name": "Angi batterieffekt",
+      "description": "Krever styringstilgang i integrasjonen og Tillat fjernstyrt lading/utlading. Tilgangen alene starter aldri en oppgave.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "power_kw": {
+          "name": "Effekt (kW), negativt = lading"
+        },
+        "duration": {
+          "name": "Varighet (sekunder), obligatorisk"
+        }
+      }
+    },
+    "set_tou_schedule": {
+      "name": "Erstatt tidsplanen",
+      "description": "Krever \"Tillat styring\" i alternativene for integrasjonen og en enhet med styreregistre.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "periods": {
+          "name": "Perioder"
+        },
+        "weekdays": {
+          "name": "Ukedager"
+        },
+        "outside_mode": {
+          "name": "Modus utenfor periodene"
+        },
+        "activate": {
+          "name": "Aktiver etter kontroll"
+        }
+      }
+    },
+    "clear_tou_schedule": {
+      "name": "Tøm tidsplanen",
+      "description": "Krever \"Tillat styring\" i alternativene for integrasjonen og en enhet med styreregistre.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        }
+      }
+    },
+    "stop_battery_power": {
+      "name": "Stopp fjernstyringen av batteriet",
+      "description": "Avslutt fjernstyringen umiddelbart og kontroller ved å lese tilbake.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet",
+          "description": "EnergyLIB-enhet."
+        }
+      }
+    },
+    "set_remote_parameters": {
+      "name": "Angi parametere for lading/utlading",
+      "description": "Lagrer effekt og hele minutter lokalt, uten å starte en oppgave eller skrive til enheten.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "power_kw": {
+          "name": "Effekt"
+        },
+        "duration_minutes": {
+          "name": "Varighet (minutter)"
+        }
+      }
+    },
+    "set_remote_access": {
+      "name": "Angi tilgang til fjernstyrt lading/utlading",
+      "description": "Å slå på låser bare opp panelet. Å slå av bekrefter først at en pågående fjernstyrt oppgave er avsluttet.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "enabled": {
+          "name": "Tillat fjernstyrt lading/utlading"
+        }
+      }
+    },
+    "set_ems_mode": {
+      "name": "Angi EMS-modus",
+      "description": "Bytter EMS-modus med den faste nøkkelen, uavhengig av språk. Krever Tillat styring.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet",
+          "description": "EnergyLIB-enhet."
+        },
+        "mode": {
+          "name": "EMS-modus",
+          "description": "Eget forbruk, tidsstyrt, reservestrøm, sollading først, salg til strømnettet først eller utjevning av effekttopper (der det tilbys)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "period_type": {
+      "options": {
+        "charge": "Lading",
+        "discharge": "Utlading"
+      }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Mandag",
+        "tue": "Tirsdag",
+        "wed": "Onsdag",
+        "thu": "Torsdag",
+        "fri": "Fredag",
+        "sat": "Lørdag",
+        "sun": "Søndag"
+      }
+    },
+    "outside_mode": {
+      "options": {
+        "self_consumption": "Eget forbruk",
+        "backup": "Reservestrøm",
+        "pv_charge_priority": "Sollading først",
+        "feed_in_priority": "Salg til strømnettet først"
+      }
+    },
+    "ems_mode": {
+      "options": {
+        "self_consumption": "Eget forbruk",
+        "time_of_use": "Tidsstyrt",
+        "backup": "Reservestrøm",
+        "pv_charge_priority": "Sollading først",
+        "feed_in_priority": "Salg til strømnettet først",
+        "peak_shaving": "Utjevning av effekttopper"
+      }
+    }
+  },
+  "issues": {
+    "confirm_control": {
+      "title": "Bekreft EnergyLIB-vekselretteren som ble lagt til automatisk",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Er dette vekselretteren din?",
+            "description": "EnergyLIB-vekselretteren {serial} på {host} ble lagt til automatisk. Bekreft at det er din vekselretter for å tillate styring: EMS-modus, av/på og batteriinnstillinger. Velg Send inn for å tillate styring."
+          }
+        },
+        "abort": {
+          "entry_removed": "Vekselretteren er fjernet."
+        }
+      }
+    },
+    "replace_inverter": {
+      "title": "Er en EnergyLIB-vekselretter byttet ut?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Erstatte {old} med {new}?",
+            "description": "{old} er frakoblet, og en ny EnergyLIB-vekselretter, {new}, er funnet. Hvis du har byttet vekselretter, velger du Send inn: den nye overtar den gamles historikk, energipanel, rom, automasjoner og styringsinnstilling, og den gamle fjernes. Hvis {new} er en ekstra vekselretter, ignorerer du dette og legger den til fra de oppdagede enhetene i stedet.",
+            "data": {
+              "old": "Vekselretter som ble byttet ut"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Vekselretteren er fjernet.",
+          "already_added": "Den nye vekselretteren er allerede lagt til.",
+          "old_online": "Den gamle vekselretteren er tilkoblet igjen, så ingenting ble erstattet."
+        }
+      }
+    }
+  },
+  "device": {
+    "plug": {
+      "name": "Smartplugg {serial}"
+    },
+    "heater": {
+      "name": "Varmtvannsbereder {serial}"
+    },
+    "charger": {
+      "name": "Elbillader {serial}"
+    },
+    "charger_unnamed": {
+      "name": "Elbillader"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Stopp først den pågående ladingen eller utladingen."
+    },
+    "leave_tou_first": {
+      "message": "Gå først ut av modusen \"Planlagt\"."
+    },
+    "remote_access_off": {
+      "message": "Slå først på \"Tillat fjernstyrt lading/utlading\"."
+    },
+    "remote_loading": {
+      "message": "Fjernstyringen starter fortsatt. Prøv igjen om noen sekunder."
+    },
+    "remote_rejected": {
+      "message": "Vekselretteren godtok ikke oppgaven. Ingenting ble startet."
+    },
+    "power_required": {
+      "message": "Angi en effekt over 0 og innenfor vekselretterens grense."
+    },
+    "soc_order": {
+      "message": "Rekkefølgen må være: utladegrense ≤ reserve-SOC ≤ høyeste SOC."
+    },
+    "choose_mode_first": {
+      "message": "Velg først en EMS-modus."
+    },
+    "not_supported": {
+      "message": "Vekselretteren har ikke denne funksjonen."
+    },
+    "plan_every_day": {
+      "message": "Vekselretteren kjører planen hver dag. Dager kan ikke velges."
+    },
+    "control_off": {
+      "message": "Styringen er slått av. Slå på \"Tillat styring\" i alternativene for integrasjonen."
+    },
+    "power_not_confirmed": {
+      "message": "Vekselretteren bekreftet ikke at den ble slått på eller av. Kontroller statusen."
+    },
+    "plan_not_confirmed": {
+      "message": "Planen kan være bare delvis lagret. Kontroller den og lagre på nytt."
+    },
+    "plan_time": {
+      "message": "Ugyldig tid. En periode kan ikke gå over midnatt: del den i to."
+    },
+    "plan_overlap": {
+      "message": "To perioder overlapper."
+    },
+    "plan_weekdays": {
+      "message": "Velg minst én dag."
+    },
+    "plan_too_many": {
+      "message": "For mange perioder for denne vekselretteren."
+    },
+    "select_device": {
+      "message": "Velg en EnergyLIB-vekselretter som er konfigurert og tilkoblet."
+    },
+    "not_confirmed": {
+      "message": "Vekselretteren bekreftet ikke endringen. Kontroller innstillingen før du prøver igjen."
+    },
+    "value_not_allowed": {
+      "message": "Verdien er ikke tillatt. Ingenting ble endret."
+    },
+    "no_answer": {
+      "message": "Vekselretteren svarer ikke. Kontroller strømforsyningen og nettverket."
+    }
+  }
+}

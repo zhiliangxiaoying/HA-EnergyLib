@@ -2,7 +2,7 @@
 
 适用版本 `0.8.43.dev1`，适用于 EnergyLIB 逆变器（经采集棒接入）。想了解更多细节，看 [进阶说明](USER_GUIDE_ADVANCED.zh-Hans.md)。[English user guide](USER_GUIDE.md)
 
-界面语言跟随 Home Assistant：实体名称跟随系统语言（**设置 → 系统 → 常规**），卡片跟随每个用户自己的语言设置。共 15 种语言，其他语言显示英文。
+界面语言跟随 Home Assistant：实体名称跟随系统语言（**设置 → 系统 → 常规**），卡片跟随每个用户自己的语言设置。共 19 种语言，其他语言显示英文。
 
 ## 1. 安装
 

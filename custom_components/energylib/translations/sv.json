@@ -1,0 +1,799 @@
+{
+  "title": "EnergyLIB",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Anslut EnergyLIB",
+        "description": "Ange Modbus TCP-adressen till EnergyLIB-dataloggern. Styrning är påslagen för nya enheter och kan stängas av i integrationens alternativ.",
+        "data": {
+          "host": "IP-adress eller värdnamn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enhets-ID"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Bekräfta EnergyLIB-enheten",
+        "description": "**Loggerns serienummer:** {logger_sn}\n\n**Loggermodell:** {logger_model}\n\n**Loggerns firmware:** {logger_firmware}\n\nUppgifterna kommer från loggern själv. Växelriktarens serienummer kontrolleras separat vid anslutningen. Bekräfta anslutningsinställningarna nedan. Styrning är påslagen som standard och kan stängas av i integrationens alternativ.",
+        "data": {
+          "host": "IP-adress eller värdnamn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enhets-ID"
+        }
+      },
+      "aecc_confirm": {
+        "title": "Lägg till EnergyLIB-enhet",
+        "description": "**Serienummer:** {serial}\n\n**Adress:** {host}:{port}\n\nEn EnergyLIB-enhet i det lokala nätverket. Den läggs till för att läsa effekt och batterinivå. Om enheten kan styras kan du tillåta det senare i alternativen. Effektriktningarna är ännu inte verifierade för den här typen av enhet."
+      },
+      "reconfigure": {
+        "title": "Ändra växelriktarens adress",
+        "description": "Ange den nya adressen. Det måste vara samma växelriktare. Historik och inställningar behålls.",
+        "data": {
+          "host": "IP-adress eller värdnamn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enhets-ID"
+        }
+      },
+      "replace_or_add": {
+        "title": "Ersättning eller ytterligare växelriktare?",
+        "description": "{old} kan inte nås just nu. Om {new} har ersatt den tar den nya över dess historik, energipanel, rum, automationer och styrinställning, och den gamla tas bort. Om {new} är ytterligare en växelriktare behålls båda, var och en med sin egen sida.",
+        "menu_options": {
+          "replace_old": "Den ersätter den gamla växelriktaren",
+          "add_new": "Det är ytterligare en växelriktare"
+        }
+      },
+      "replace_old": {
+        "title": "Vilken växelriktare har bytts ut?",
+        "data": {
+          "old": "Växelriktare som har bytts ut"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Enheten kan inte läsas. Kontrollera adress, port och enhets-ID.",
+      "unsupported_device": "Enheten passar inte den här profilen.",
+      "identity_mismatch": "Enhetens identitet stämmer inte med den som hittades.",
+      "different_inverter": "En annan växelriktare svarar på den här adressen."
+    },
+    "abort": {
+      "already_configured": "Enheten är redan konfigurerad.",
+      "already_in_progress": "Konfigurationen pågår redan.",
+      "identity_mismatch": "Enhetens identitet stämmer inte med den som hittades.",
+      "unsupported_discovery": "Överföringen, autentiseringen eller identifieringsformatet stöds inte.",
+      "reconfigure_successful": "Adressen har ändrats.",
+      "replaced": "Den nya växelriktaren har tagit över efter den gamla.",
+      "old_online": "Den gamla växelriktaren är online igen, så inget har ersatts."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EnergyLIB-inställningar",
+        "menu_options": {
+          "control": "Styrbehörighet",
+          "tou": "Tidsschema"
+        }
+      },
+      "control": {
+        "title": "Styrbehörighet",
+        "description": "Påslagen för nya enheter. De styrningar som växelriktaren stöder (EMS-läge, SOC, laddning från elnätet, exportgräns) visas. Att slå på eller av detta ändrar i sig ingen inställning på enheten.",
+        "data": {
+          "allow_control": "Tillåt styrning"
+        }
+      },
+      "tou": {
+        "title": "Utkast till tidsschema",
+        "description": "Ändringarna stannar i utkastet tills du sparar.",
+        "menu_options": {
+          "add": "Lägg till period",
+          "edit": "Redigera period",
+          "delete": "Ta bort period",
+          "settings": "Veckodagar och läge utanför perioderna",
+          "save": "Granska och spara"
+        }
+      },
+      "settings": {
+        "title": "Schemainställningar",
+        "data": {
+          "weekdays": "Veckodagar",
+          "outside_mode": "Läge utanför perioderna"
+        }
+      },
+      "save": {
+        "title": "Spara schema",
+        "description": "Utkast:\n{preview}\nSchemat sparas i flera steg. Om något går fel kan bara en del av det ha sparats.",
+        "data": {
+          "activate": "Växla till schemaläge efter att det sparats"
+        }
+      },
+      "add": {
+        "title": "Lägg till period",
+        "data": {
+          "type": "Typ",
+          "start": "Start",
+          "end": "Slut",
+          "power": "Effekt (kW)"
+        }
+      },
+      "edit_period": {
+        "title": "Redigera period",
+        "data": {
+          "type": "Typ",
+          "start": "Start",
+          "end": "Slut",
+          "power": "Effekt (kW)"
+        }
+      },
+      "edit": {
+        "title": "Välj period",
+        "data": {
+          "period": "Period"
+        }
+      },
+      "delete": {
+        "title": "Välj period",
+        "data": {
+          "period": "Period"
+        }
+      }
+    },
+    "error": {
+      "control_unverified": "Den här enheten har inte de register som behövs för styrning.",
+      "cannot_connect": "Enheten kan inte läsas. Kontrollera adress, port och enhets-ID.",
+      "invalid_schedule": "Ogiltiga perioder, överlappning, veckodagar eller effekt.",
+      "command_failed": "Det gick inte att spara, eller så sparades bara en del. Kontrollera enhetens faktiska läge innan du försöker igen."
+    },
+    "abort": {
+      "control_unverified": "Den här enheten har inte de register som behövs för styrning.",
+      "cannot_connect": "Enheten kan inte läsas. Kontrollera adress, port och enhets-ID.",
+      "command_failed": "Det gick inte att spara, eller så sparades bara en del. Öppna alternativen igen för att läsa enhetens faktiska schema innan du försöker igen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_soc": {
+        "name": "Batteriets laddnivå"
+      },
+      "battery_total_soc": {
+        "name": "Batteriets laddningsstatus"
+      },
+      "grid_import_energy": {
+        "name": "Energi köpt från elnätet"
+      },
+      "grid_export_energy": {
+        "name": "Energi såld till elnätet"
+      },
+      "solar_energy": {
+        "name": "Solenergi"
+      },
+      "battery_charge_energy": {
+        "name": "Batteri, laddad energi"
+      },
+      "battery_discharge_energy": {
+        "name": "Batteri, urladdad energi"
+      },
+      "load_energy": {
+        "name": "Hemmets energiförbrukning"
+      },
+      "solar_power": {
+        "name": "Soleffekt"
+      },
+      "battery_power": {
+        "name": "Batterieffekt"
+      },
+      "load_power": {
+        "name": "Hemmets effekt"
+      },
+      "grid_power": {
+        "name": "Elnätseffekt"
+      },
+      "running_state": {
+        "name": "Driftstatus",
+        "state": {
+          "standby": "Vänteläge",
+          "ready": "Redo",
+          "off_grid": "Frånkopplad från elnätet",
+          "on_grid": "Ansluten till elnätet",
+          "other": "Annat"
+        }
+      },
+      "active_alarms": {
+        "name": "Aktiva larm"
+      },
+      "work_mode": {
+        "name": "EMS-läge",
+        "state": {
+          "self_consumption": "Egenförbrukning",
+          "time_of_use": "Tidsstyrt",
+          "dynamic_tariff": "Rörligt elpris",
+          "backup": "Reservkraft",
+          "remote": "Fjärrstyrning",
+          "pv_charge_priority": "Solladdning först",
+          "feed_in_priority": "Försäljning till elnätet först",
+          "voltage_regulation": "Spänningsreglering",
+          "peak_shaving": "Kapning av effekttoppar",
+          "other": "Annat"
+        }
+      },
+      "grid_voltage_a": {
+        "name": "Elnätsspänning A"
+      },
+      "grid_voltage_b": {
+        "name": "Elnätsspänning B"
+      },
+      "grid_voltage_c": {
+        "name": "Elnätsspänning C"
+      },
+      "grid_frequency": {
+        "name": "Elnätsfrekvens"
+      },
+      "battery_voltage": {
+        "name": "Batterispänning"
+      },
+      "battery_current": {
+        "name": "Batteriström"
+      },
+      "battery_soh": {
+        "name": "Batterihälsa"
+      },
+      "battery_capacity": {
+        "name": "Batteriets installerade kapacitet"
+      },
+      "battery_remaining_energy": {
+        "name": "Batteriets återstående energi"
+      },
+      "battery_cell_voltage_max": {
+        "name": "Batteriets högsta cellspänning"
+      },
+      "battery_cell_voltage_min": {
+        "name": "Batteriets lägsta cellspänning"
+      },
+      "battery_cell_temperature_max": {
+        "name": "Batteriets högsta celltemperatur"
+      },
+      "battery_cell_temperature_min": {
+        "name": "Batteriets lägsta celltemperatur"
+      },
+      "bms_charge_current_limit": {
+        "name": "BMS-gräns för laddström"
+      },
+      "bms_discharge_current_limit": {
+        "name": "BMS-gräns för urladdningsström"
+      },
+      "battery_2_soc": {
+        "name": "Batteri 2, laddningsstatus"
+      },
+      "battery_2_power": {
+        "name": "Batteri 2, effekt"
+      },
+      "battery_2_voltage": {
+        "name": "Batteri 2, spänning"
+      },
+      "battery_2_current": {
+        "name": "Batteri 2, ström"
+      },
+      "pv1_power": {
+        "name": "PV1-effekt"
+      },
+      "pv2_power": {
+        "name": "PV2-effekt"
+      },
+      "pv3_power": {
+        "name": "PV3-effekt"
+      },
+      "pv4_power": {
+        "name": "PV4-effekt"
+      },
+      "backup_load_power": {
+        "name": "Effekt till reservkraftslaster"
+      },
+      "generator_power": {
+        "name": "Generatoreffekt"
+      },
+      "ac_couple_power": {
+        "name": "AC-kopplad effekt"
+      },
+      "inverter_temperature": {
+        "name": "Växelriktarens temperatur"
+      },
+      "tou_schedule": {
+        "name": "Tidsschema",
+        "state": {
+          "charge": "Laddningsperiod",
+          "discharge": "Urladdningsperiod",
+          "outside_period": "Utanför perioderna",
+          "expired": "Giltighetstiden har gått ut",
+          "inactive": "Inaktivt",
+          "remote": "Fjärrstyrning",
+          "unreadable": "Kan inte visas"
+        }
+      },
+      "fault_count": {
+        "name": "Aktiva fel"
+      },
+      "warning_count": {
+        "name": "Aktiva varningar"
+      },
+      "alarm_status": {
+        "name": "Enhetslarm",
+        "state": {
+          "normal": "Normalt",
+          "abnormal": "Avvikande",
+          "unrecognized": "Okänt larm",
+          "incomplete": "Ofullständiga data",
+          "offline": "Ingen kommunikation"
+        }
+      },
+      "remote_status": {
+        "name": "Batteridrift",
+        "state": {
+          "idle": "Vilar",
+          "charging": "Laddar",
+          "discharging": "Laddar ur",
+          "holding": "Håller noll effekt",
+          "stopped": "Stoppad",
+          "completed": "Slutförd",
+          "unconfirmed": "Utförandet är inte bekräftat"
+        }
+      },
+      "remote_end_time": {
+        "name": "Beräknad sluttid för fjärrstyrd laddning/urladdning"
+      },
+      "ev_charge_power": {
+        "name": "Effekt"
+      },
+      "ev_charger_status": {
+        "name": "Status",
+        "state": {
+          "idle": "Vilar",
+          "waiting_for_vehicle": "Inkopplad, väntar på bilen",
+          "connected": "Bilen är ansluten",
+          "charging": "Laddar",
+          "preparing": "Förbereder",
+          "finished": "Laddningen är klar",
+          "off": "Av",
+          "other": "Annat"
+        }
+      },
+      "ev_charger_energy": {
+        "name": "Total energi"
+      },
+      "ev_session_energy": {
+        "name": "Energi denna session"
+      },
+      "ev_session_duration": {
+        "name": "Sessionens längd"
+      },
+      "ev_charger_voltage_a": {
+        "name": "Spänning L1"
+      },
+      "ev_charger_voltage_b": {
+        "name": "Spänning L2"
+      },
+      "ev_charger_voltage_c": {
+        "name": "Spänning L3"
+      },
+      "ev_charger_current_a": {
+        "name": "Ström L1"
+      },
+      "ev_charger_current_b": {
+        "name": "Ström L2"
+      },
+      "ev_charger_current_c": {
+        "name": "Ström L3"
+      },
+      "ev_connector_energy": {
+        "name": "Energi via kontakten"
+      },
+      "plug_power": {
+        "name": "Effekt"
+      },
+      "plug_energy": {
+        "name": "Energi"
+      },
+      "plug_voltage": {
+        "name": "Spänning"
+      },
+      "plug_current": {
+        "name": "Ström"
+      },
+      "heater_power": {
+        "name": "Effekt"
+      },
+      "heater_temperature": {
+        "name": "Temperatur"
+      },
+      "heater_temperature_max": {
+        "name": "Högsta temperatur"
+      }
+    },
+    "binary_sensor": {
+      "any_fault": {
+        "name": "Fel föreligger"
+      },
+      "any_warning": {
+        "name": "Varning föreligger"
+      },
+      "meter_online": {
+        "name": "Elmätaren online"
+      },
+      "ev_charger_meter_online": {
+        "name": "Elmätaren online"
+      },
+      "plug_on": {
+        "name": "På"
+      },
+      "heater_on": {
+        "name": "På"
+      }
+    },
+    "select": {
+      "work_mode": {
+        "name": "EMS-läge (äldre)",
+        "state": {
+          "self_consumption": "Egenförbrukning",
+          "time_of_use": "Tidsstyrt",
+          "dynamic_tariff": "Rörligt elpris",
+          "backup": "Reservkraft",
+          "remote": "Fjärrstyrning",
+          "pv_charge_priority": "Solladdning först",
+          "feed_in_priority": "Försäljning till elnätet först",
+          "voltage_regulation": "Spänningsreglering",
+          "peak_shaving": "Kapning av effekttoppar",
+          "other": "Annat"
+        }
+      },
+      "home_mode": {
+        "name": "EMS-läge",
+        "state": {
+          "self_consumption": "Egenförbrukning",
+          "time_of_use": "Schemalagt",
+          "dynamic_tariff": "Rörligt elpris",
+          "backup": "Reservkraft",
+          "remote": "Manuellt",
+          "pv_charge_priority": "Sol till batteriet först",
+          "feed_in_priority": "Sälj först",
+          "voltage_regulation": "Spänningsreglering",
+          "peak_shaving": "Kapning av effekttoppar",
+          "other": "Annat"
+        }
+      },
+      "ev_charge_mode": {
+        "name": "Laddningsläge",
+        "state": {
+          "eco": "ECO",
+          "fast": "Snabb",
+          "smart": "Smart",
+          "green": "Grön"
+        }
+      }
+    },
+    "number": {
+      "backup_soc": {
+        "name": "Reservkraftens SOC"
+      },
+      "min_soc": {
+        "name": "Lägsta SOC"
+      },
+      "export_limit": {
+        "name": "Exportgräns"
+      },
+      "max_soc": {
+        "name": "Högsta SOC"
+      },
+      "max_charge_current": {
+        "name": "Högsta laddström"
+      },
+      "max_discharge_current": {
+        "name": "Högsta urladdningsström"
+      },
+      "remote_power": {
+        "name": "Äldre fjärreffekt (direkt, 5 minuter)"
+      },
+      "remote_target_power": {
+        "name": "Batterieffekt"
+      },
+      "remote_duration": {
+        "name": "Varaktighet"
+      },
+      "ev_charge_current": {
+        "name": "Gräns för laddström"
+      },
+      "ev_grid_max_power": {
+        "name": "Högsta tillskott från elnätet"
+      },
+      "grid_import_limit": {
+        "name": "Gräns för köp från elnätet"
+      }
+    },
+    "switch": {
+      "grid_charge": {
+        "name": "Laddning från elnätet"
+      },
+      "export_limit_enable": {
+        "name": "Exportgräns påslagen"
+      },
+      "inverter_power": {
+        "name": "Växelriktare av/på"
+      },
+      "remote_control": {
+        "name": "Äldre fjärrstyrning (direkt, 5 minuter)"
+      },
+      "allow_remote_control": {
+        "name": "Tillåt fjärrstyrd laddning/urladdning"
+      },
+      "ev_charger_on": {
+        "name": "På/av"
+      },
+      "ev_green_priority": {
+        "name": "Grön el först"
+      },
+      "ev_plug_and_charge": {
+        "name": "Ladda direkt vid inkoppling"
+      },
+      "ev_battery_charging": {
+        "name": "Batteriladdning"
+      }
+    },
+    "button": {
+      "start_charge": {
+        "name": "Börja ladda"
+      },
+      "start_discharge": {
+        "name": "Börja ladda ur"
+      },
+      "stop_remote": {
+        "name": "Stoppa genast"
+      }
+    }
+  },
+  "services": {
+    "set_battery_power": {
+      "name": "Ställ in batterieffekt",
+      "description": "Kräver styrbehörighet i integrationen och Tillåt fjärrstyrd laddning/urladdning. Behörigheten ensam startar aldrig någon uppgift.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "power_kw": {
+          "name": "Effekt (kW), negativt = ladda"
+        },
+        "duration": {
+          "name": "Varaktighet (sekunder), obligatorisk"
+        }
+      }
+    },
+    "set_tou_schedule": {
+      "name": "Ersätt tidsschemat",
+      "description": "Kräver \"Tillåt styrning\" i integrationens alternativ och en enhet med styrregister.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "periods": {
+          "name": "Perioder"
+        },
+        "weekdays": {
+          "name": "Veckodagar"
+        },
+        "outside_mode": {
+          "name": "Läge utanför perioderna"
+        },
+        "activate": {
+          "name": "Aktivera efter kontroll"
+        }
+      }
+    },
+    "clear_tou_schedule": {
+      "name": "Rensa tidsschemat",
+      "description": "Kräver \"Tillåt styrning\" i integrationens alternativ och en enhet med styrregister.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        }
+      }
+    },
+    "stop_battery_power": {
+      "name": "Stoppa fjärrstyrningen av batteriet",
+      "description": "Avsluta fjärrstyrningen genast och kontrollera genom att läsa tillbaka.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet",
+          "description": "EnergyLIB-enhet."
+        }
+      }
+    },
+    "set_remote_parameters": {
+      "name": "Ställ in parametrar för laddning/urladdning",
+      "description": "Sparar effekt och hela minuter lokalt, utan att starta en uppgift eller skriva till enheten.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "power_kw": {
+          "name": "Effekt"
+        },
+        "duration_minutes": {
+          "name": "Varaktighet (minuter)"
+        }
+      }
+    },
+    "set_remote_access": {
+      "name": "Ställ in behörighet för fjärrstyrd laddning/urladdning",
+      "description": "Att slå på låser bara upp panelen. Att slå av bekräftar först att en pågående fjärrstyrd uppgift har avslutats.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet"
+        },
+        "enabled": {
+          "name": "Tillåt fjärrstyrd laddning/urladdning"
+        }
+      }
+    },
+    "set_ems_mode": {
+      "name": "Ställ in EMS-läge",
+      "description": "Byter EMS-läge med dess fasta nyckel, oberoende av språk. Kräver Tillåt styrning.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet",
+          "description": "EnergyLIB-enhet."
+        },
+        "mode": {
+          "name": "EMS-läge",
+          "description": "Egenförbrukning, tidsstyrt, reservkraft, solladdning först, försäljning till elnätet först eller kapning av effekttoppar (där det finns)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "period_type": {
+      "options": {
+        "charge": "Laddning",
+        "discharge": "Urladdning"
+      }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Måndag",
+        "tue": "Tisdag",
+        "wed": "Onsdag",
+        "thu": "Torsdag",
+        "fri": "Fredag",
+        "sat": "Lördag",
+        "sun": "Söndag"
+      }
+    },
+    "outside_mode": {
+      "options": {
+        "self_consumption": "Egenförbrukning",
+        "backup": "Reservkraft",
+        "pv_charge_priority": "Solladdning först",
+        "feed_in_priority": "Försäljning till elnätet först"
+      }
+    },
+    "ems_mode": {
+      "options": {
+        "self_consumption": "Egenförbrukning",
+        "time_of_use": "Tidsstyrt",
+        "backup": "Reservkraft",
+        "pv_charge_priority": "Solladdning först",
+        "feed_in_priority": "Försäljning till elnätet först",
+        "peak_shaving": "Kapning av effekttoppar"
+      }
+    }
+  },
+  "issues": {
+    "confirm_control": {
+      "title": "Bekräfta EnergyLIB-växelriktaren som lades till automatiskt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Är det här din växelriktare?",
+            "description": "EnergyLIB-växelriktaren {serial} på {host} lades till automatiskt. Bekräfta att det är din växelriktare för att tillåta styrning: EMS-läge, av/på och batteriinställningar. Välj Skicka för att tillåta styrning."
+          }
+        },
+        "abort": {
+          "entry_removed": "Växelriktaren har tagits bort."
+        }
+      }
+    },
+    "replace_inverter": {
+      "title": "Har en EnergyLIB-växelriktare bytts ut?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ersätta {old} med {new}?",
+            "description": "{old} är offline och en ny EnergyLIB-växelriktare, {new}, har hittats. Om du har bytt växelriktare väljer du Skicka: den nya tar över den gamlas historik, energipanel, rum, automationer och styrinställning, och den gamla tas bort. Om {new} är ytterligare en växelriktare ignorerar du detta och lägger till den från de upptäckta enheterna i stället.",
+            "data": {
+              "old": "Växelriktare som har bytts ut"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Växelriktaren har tagits bort.",
+          "already_added": "Den nya växelriktaren har redan lagts till.",
+          "old_online": "Den gamla växelriktaren är online igen, så inget har ersatts."
+        }
+      }
+    }
+  },
+  "device": {
+    "plug": {
+      "name": "Smart kontakt {serial}"
+    },
+    "heater": {
+      "name": "Varmvattenberedare {serial}"
+    },
+    "charger": {
+      "name": "Laddbox {serial}"
+    },
+    "charger_unnamed": {
+      "name": "Laddbox"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Stoppa först den pågående laddningen eller urladdningen."
+    },
+    "leave_tou_first": {
+      "message": "Lämna först läget \"Schemalagt\"."
+    },
+    "remote_access_off": {
+      "message": "Slå först på \"Tillåt fjärrstyrd laddning/urladdning\"."
+    },
+    "remote_loading": {
+      "message": "Fjärrstyrningen startar fortfarande. Försök igen om några sekunder."
+    },
+    "remote_rejected": {
+      "message": "Växelriktaren godtog inte uppgiften. Inget har startats."
+    },
+    "power_required": {
+      "message": "Ange en effekt över 0 och inom växelriktarens gräns."
+    },
+    "soc_order": {
+      "message": "Ordningen måste vara: urladdningsgräns ≤ reservkraftens SOC ≤ högsta SOC."
+    },
+    "choose_mode_first": {
+      "message": "Välj först ett EMS-läge."
+    },
+    "not_supported": {
+      "message": "Växelriktaren har inte den här funktionen."
+    },
+    "plan_every_day": {
+      "message": "Växelriktaren kör sitt schema varje dag. Det går inte att välja dagar."
+    },
+    "control_off": {
+      "message": "Styrningen är avstängd. Slå på \"Tillåt styrning\" i integrationens alternativ."
+    },
+    "power_not_confirmed": {
+      "message": "Växelriktaren bekräftade inte att den slogs på eller av. Kontrollera dess status."
+    },
+    "plan_not_confirmed": {
+      "message": "Schemat kan ha sparats bara delvis. Kontrollera det och spara igen."
+    },
+    "plan_time": {
+      "message": "Ogiltig tid. En period kan inte gå över midnatt: dela upp den i två."
+    },
+    "plan_overlap": {
+      "message": "Två perioder överlappar varandra."
+    },
+    "plan_weekdays": {
+      "message": "Välj minst en dag."
+    },
+    "plan_too_many": {
+      "message": "För många perioder för den här växelriktaren."
+    },
+    "select_device": {
+      "message": "Välj en EnergyLIB-växelriktare som är konfigurerad och online."
+    },
+    "not_confirmed": {
+      "message": "Växelriktaren bekräftade inte ändringen. Kontrollera inställningen innan du försöker igen."
+    },
+    "value_not_allowed": {
+      "message": "Värdet är inte tillåtet. Inget har ändrats."
+    },
+    "no_answer": {
+      "message": "Växelriktaren svarar inte. Kontrollera dess strömförsörjning och nätverk."
+    }
+  }
+}

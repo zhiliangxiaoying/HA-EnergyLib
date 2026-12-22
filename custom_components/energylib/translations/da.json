@@ -1,0 +1,799 @@
+{
+  "title": "EnergyLIB",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Tilslut EnergyLIB",
+        "description": "Indtast Modbus TCP-adressen på EnergyLIB-dataloggeren. Styring er slået til for nye enheder og kan slås fra i integrationens indstillinger.",
+        "data": {
+          "host": "IP-adresse eller værtsnavn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enheds-id"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Bekræft EnergyLIB-enheden",
+        "description": "**Loggerens serienummer:** {logger_sn}\n\n**Loggermodel:** {logger_model}\n\n**Loggerens firmware:** {logger_firmware}\n\nOplysningerne kommer fra loggeren selv. Inverterens serienummer kontrolleres separat ved tilslutning. Bekræft forbindelsesindstillingerne nedenfor. Styring er slået til som standard og kan slås fra i integrationens indstillinger.",
+        "data": {
+          "host": "IP-adresse eller værtsnavn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enheds-id"
+        }
+      },
+      "aecc_confirm": {
+        "title": "Tilføj EnergyLIB-enhed",
+        "description": "**Serienummer:** {serial}\n\n**Adresse:** {host}:{port}\n\nEn EnergyLIB-enhed på det lokale netværk. Den tilføjes for at aflæse effekt og batteriniveau. Hvis enheden kan styres, kan du tillade det senere i indstillingerne. Effektretningerne er endnu ikke bekræftet for denne type enhed."
+      },
+      "reconfigure": {
+        "title": "Skift inverterens adresse",
+        "description": "Indtast den nye adresse. Det skal være den samme inverter. Historik og indstillinger bevares.",
+        "data": {
+          "host": "IP-adresse eller værtsnavn",
+          "port": "Modbus TCP-port",
+          "unit_id": "Modbus-enheds-id"
+        }
+      },
+      "replace_or_add": {
+        "title": "Udskiftning eller ekstra inverter?",
+        "description": "{old} kan ikke nås lige nu. Hvis {new} har erstattet den, overtager den nye historikken, energipanelet, rummet, automatiseringerne og styringsindstillingen, og den gamle fjernes. Hvis {new} er en ekstra inverter, bevares begge, hver med sin egen side.",
+        "menu_options": {
+          "replace_old": "Den erstatter den gamle inverter",
+          "add_new": "Det er en ekstra inverter"
+        }
+      },
+      "replace_old": {
+        "title": "Hvilken inverter blev udskiftet?",
+        "data": {
+          "old": "Inverter, der blev udskiftet"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Enheden kan ikke aflæses. Kontrollér adresse, port og enheds-id.",
+      "unsupported_device": "Enheden passer ikke til denne profil.",
+      "identity_mismatch": "Enhedens identitet stemmer ikke med den fundne.",
+      "different_inverter": "En anden inverter svarer på denne adresse."
+    },
+    "abort": {
+      "already_configured": "Enheden er allerede konfigureret.",
+      "already_in_progress": "Konfigurationen er allerede i gang.",
+      "identity_mismatch": "Enhedens identitet stemmer ikke med den fundne.",
+      "unsupported_discovery": "Overførslen, godkendelsen eller registreringsformatet understøttes ikke.",
+      "reconfigure_successful": "Adressen er ændret.",
+      "replaced": "Den nye inverter har overtaget efter den gamle.",
+      "old_online": "Den gamle inverter er online igen, så intet blev erstattet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EnergyLIB-indstillinger",
+        "menu_options": {
+          "control": "Styringsadgang",
+          "tou": "Tidsplan"
+        }
+      },
+      "control": {
+        "title": "Styringsadgang",
+        "description": "Slået til for nye enheder. De styringer, som inverteren understøtter (EMS-tilstand, SOC, opladning fra elnettet, eksportgrænse), vises. At slå dette til eller fra ændrer ikke i sig selv nogen indstilling på enheden.",
+        "data": {
+          "allow_control": "Tillad styring"
+        }
+      },
+      "tou": {
+        "title": "Kladde til tidsplan",
+        "description": "Ændringerne bliver i kladden, indtil du gemmer.",
+        "menu_options": {
+          "add": "Tilføj periode",
+          "edit": "Rediger periode",
+          "delete": "Slet periode",
+          "settings": "Ugedage og tilstand uden for perioderne",
+          "save": "Gennemse og gem"
+        }
+      },
+      "settings": {
+        "title": "Indstillinger for planen",
+        "data": {
+          "weekdays": "Ugedage",
+          "outside_mode": "Tilstand uden for perioderne"
+        }
+      },
+      "save": {
+        "title": "Gem planen",
+        "description": "Kladde:\n{preview}\nPlanen gemmes i flere trin. Hvis noget går galt, kan kun en del af den være gemt.",
+        "data": {
+          "activate": "Skift til planlagt tilstand efter lagring"
+        }
+      },
+      "add": {
+        "title": "Tilføj periode",
+        "data": {
+          "type": "Type",
+          "start": "Start",
+          "end": "Slut",
+          "power": "Effekt (kW)"
+        }
+      },
+      "edit_period": {
+        "title": "Rediger periode",
+        "data": {
+          "type": "Type",
+          "start": "Start",
+          "end": "Slut",
+          "power": "Effekt (kW)"
+        }
+      },
+      "edit": {
+        "title": "Vælg periode",
+        "data": {
+          "period": "Periode"
+        }
+      },
+      "delete": {
+        "title": "Vælg periode",
+        "data": {
+          "period": "Periode"
+        }
+      }
+    },
+    "error": {
+      "control_unverified": "Denne enhed har ikke de registre, der kræves til styring.",
+      "cannot_connect": "Enheden kan ikke aflæses. Kontrollér adresse, port og enheds-id.",
+      "invalid_schedule": "Ugyldige perioder, overlap, ugedage eller effekt.",
+      "command_failed": "Lagringen mislykkedes, eller kun en del blev gemt. Kontrollér enhedens faktiske tilstand, før du prøver igen."
+    },
+    "abort": {
+      "control_unverified": "Denne enhed har ikke de registre, der kræves til styring.",
+      "cannot_connect": "Enheden kan ikke aflæses. Kontrollér adresse, port og enheds-id.",
+      "command_failed": "Lagringen mislykkedes, eller kun en del blev gemt. Åbn indstillingerne igen for at læse enhedens faktiske plan, før du prøver igen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_soc": {
+        "name": "Batteriets opladningsniveau"
+      },
+      "battery_total_soc": {
+        "name": "Batteriets ladetilstand"
+      },
+      "grid_import_energy": {
+        "name": "Energi købt fra elnettet"
+      },
+      "grid_export_energy": {
+        "name": "Energi solgt til elnettet"
+      },
+      "solar_energy": {
+        "name": "Solenergi"
+      },
+      "battery_charge_energy": {
+        "name": "Batteri, opladet energi"
+      },
+      "battery_discharge_energy": {
+        "name": "Batteri, afladet energi"
+      },
+      "load_energy": {
+        "name": "Hjemmets energiforbrug"
+      },
+      "solar_power": {
+        "name": "Soleffekt"
+      },
+      "battery_power": {
+        "name": "Batterieffekt"
+      },
+      "load_power": {
+        "name": "Hjemmets effekt"
+      },
+      "grid_power": {
+        "name": "Elneteffekt"
+      },
+      "running_state": {
+        "name": "Driftsstatus",
+        "state": {
+          "standby": "Standby",
+          "ready": "Klar",
+          "off_grid": "Frakoblet elnettet",
+          "on_grid": "Tilsluttet elnettet",
+          "other": "Andet"
+        }
+      },
+      "active_alarms": {
+        "name": "Aktive alarmer"
+      },
+      "work_mode": {
+        "name": "EMS-tilstand",
+        "state": {
+          "self_consumption": "Eget forbrug",
+          "time_of_use": "Tidsstyret",
+          "dynamic_tariff": "Dynamisk elpris",
+          "backup": "Nødstrøm",
+          "remote": "Fjernstyring",
+          "pv_charge_priority": "Solopladning først",
+          "feed_in_priority": "Salg til elnettet først",
+          "voltage_regulation": "Spændingsregulering",
+          "peak_shaving": "Udjævning af spidsbelastning",
+          "other": "Andet"
+        }
+      },
+      "grid_voltage_a": {
+        "name": "Netspænding A"
+      },
+      "grid_voltage_b": {
+        "name": "Netspænding B"
+      },
+      "grid_voltage_c": {
+        "name": "Netspænding C"
+      },
+      "grid_frequency": {
+        "name": "Netfrekvens"
+      },
+      "battery_voltage": {
+        "name": "Batterispænding"
+      },
+      "battery_current": {
+        "name": "Batteristrøm"
+      },
+      "battery_soh": {
+        "name": "Batterisundhed"
+      },
+      "battery_capacity": {
+        "name": "Batteriets installerede kapacitet"
+      },
+      "battery_remaining_energy": {
+        "name": "Batteriets resterende energi"
+      },
+      "battery_cell_voltage_max": {
+        "name": "Batteriets højeste cellespænding"
+      },
+      "battery_cell_voltage_min": {
+        "name": "Batteriets laveste cellespænding"
+      },
+      "battery_cell_temperature_max": {
+        "name": "Batteriets højeste celletemperatur"
+      },
+      "battery_cell_temperature_min": {
+        "name": "Batteriets laveste celletemperatur"
+      },
+      "bms_charge_current_limit": {
+        "name": "BMS-grænse for ladestrøm"
+      },
+      "bms_discharge_current_limit": {
+        "name": "BMS-grænse for afladestrøm"
+      },
+      "battery_2_soc": {
+        "name": "Batteri 2, ladetilstand"
+      },
+      "battery_2_power": {
+        "name": "Batteri 2, effekt"
+      },
+      "battery_2_voltage": {
+        "name": "Batteri 2, spænding"
+      },
+      "battery_2_current": {
+        "name": "Batteri 2, strøm"
+      },
+      "pv1_power": {
+        "name": "PV1-effekt"
+      },
+      "pv2_power": {
+        "name": "PV2-effekt"
+      },
+      "pv3_power": {
+        "name": "PV3-effekt"
+      },
+      "pv4_power": {
+        "name": "PV4-effekt"
+      },
+      "backup_load_power": {
+        "name": "Effekt til nødstrømsbelastninger"
+      },
+      "generator_power": {
+        "name": "Generatoreffekt"
+      },
+      "ac_couple_power": {
+        "name": "AC-koblet effekt"
+      },
+      "inverter_temperature": {
+        "name": "Inverterens temperatur"
+      },
+      "tou_schedule": {
+        "name": "Tidsplan",
+        "state": {
+          "charge": "Opladningsperiode",
+          "discharge": "Afladningsperiode",
+          "outside_period": "Uden for perioderne",
+          "expired": "Gyldigheden er udløbet",
+          "inactive": "Inaktiv",
+          "remote": "Fjernstyring",
+          "unreadable": "Kan ikke vises"
+        }
+      },
+      "fault_count": {
+        "name": "Aktive fejl"
+      },
+      "warning_count": {
+        "name": "Aktive advarsler"
+      },
+      "alarm_status": {
+        "name": "Enhedsalarmer",
+        "state": {
+          "normal": "Normal",
+          "abnormal": "Unormal",
+          "unrecognized": "Ukendt alarm",
+          "incomplete": "Ufuldstændige data",
+          "offline": "Ingen kommunikation"
+        }
+      },
+      "remote_status": {
+        "name": "Batteridrift",
+        "state": {
+          "idle": "Inaktiv",
+          "charging": "Oplader",
+          "discharging": "Aflader",
+          "holding": "Holder nul effekt",
+          "stopped": "Stoppet",
+          "completed": "Fuldført",
+          "unconfirmed": "Udførelsen er ikke bekræftet"
+        }
+      },
+      "remote_end_time": {
+        "name": "Forventet sluttid for fjernstyret op-/afladning"
+      },
+      "ev_charge_power": {
+        "name": "Effekt"
+      },
+      "ev_charger_status": {
+        "name": "Status",
+        "state": {
+          "idle": "Inaktiv",
+          "waiting_for_vehicle": "Tilsluttet, venter på bilen",
+          "connected": "Bilen er tilsluttet",
+          "charging": "Oplader",
+          "preparing": "Forbereder",
+          "finished": "Opladningen er færdig",
+          "off": "Fra",
+          "other": "Andet"
+        }
+      },
+      "ev_charger_energy": {
+        "name": "Samlet energi"
+      },
+      "ev_session_energy": {
+        "name": "Energi denne session"
+      },
+      "ev_session_duration": {
+        "name": "Sessionens varighed"
+      },
+      "ev_charger_voltage_a": {
+        "name": "Spænding L1"
+      },
+      "ev_charger_voltage_b": {
+        "name": "Spænding L2"
+      },
+      "ev_charger_voltage_c": {
+        "name": "Spænding L3"
+      },
+      "ev_charger_current_a": {
+        "name": "Strøm L1"
+      },
+      "ev_charger_current_b": {
+        "name": "Strøm L2"
+      },
+      "ev_charger_current_c": {
+        "name": "Strøm L3"
+      },
+      "ev_connector_energy": {
+        "name": "Energi via stikket"
+      },
+      "plug_power": {
+        "name": "Effekt"
+      },
+      "plug_energy": {
+        "name": "Energi"
+      },
+      "plug_voltage": {
+        "name": "Spænding"
+      },
+      "plug_current": {
+        "name": "Strøm"
+      },
+      "heater_power": {
+        "name": "Effekt"
+      },
+      "heater_temperature": {
+        "name": "Temperatur"
+      },
+      "heater_temperature_max": {
+        "name": "Højeste temperatur"
+      }
+    },
+    "binary_sensor": {
+      "any_fault": {
+        "name": "Fejl til stede"
+      },
+      "any_warning": {
+        "name": "Advarsel til stede"
+      },
+      "meter_online": {
+        "name": "Elmåler online"
+      },
+      "ev_charger_meter_online": {
+        "name": "Elmåler online"
+      },
+      "plug_on": {
+        "name": "Tændt"
+      },
+      "heater_on": {
+        "name": "Tændt"
+      }
+    },
+    "select": {
+      "work_mode": {
+        "name": "EMS-tilstand (ældre)",
+        "state": {
+          "self_consumption": "Eget forbrug",
+          "time_of_use": "Tidsstyret",
+          "dynamic_tariff": "Dynamisk elpris",
+          "backup": "Nødstrøm",
+          "remote": "Fjernstyring",
+          "pv_charge_priority": "Solopladning først",
+          "feed_in_priority": "Salg til elnettet først",
+          "voltage_regulation": "Spændingsregulering",
+          "peak_shaving": "Udjævning af spidsbelastning",
+          "other": "Andet"
+        }
+      },
+      "home_mode": {
+        "name": "EMS-tilstand",
+        "state": {
+          "self_consumption": "Eget forbrug",
+          "time_of_use": "Planlagt",
+          "dynamic_tariff": "Dynamisk elpris",
+          "backup": "Nødstrøm",
+          "remote": "Manuel",
+          "pv_charge_priority": "Sol til batteriet først",
+          "feed_in_priority": "Sælg først",
+          "voltage_regulation": "Spændingsregulering",
+          "peak_shaving": "Udjævning af spidsbelastning",
+          "other": "Andet"
+        }
+      },
+      "ev_charge_mode": {
+        "name": "Opladningstilstand",
+        "state": {
+          "eco": "ECO",
+          "fast": "Hurtig",
+          "smart": "Smart",
+          "green": "Grøn"
+        }
+      }
+    },
+    "number": {
+      "backup_soc": {
+        "name": "Nødstrøms-SOC"
+      },
+      "min_soc": {
+        "name": "Laveste SOC"
+      },
+      "export_limit": {
+        "name": "Eksportgrænse"
+      },
+      "max_soc": {
+        "name": "Højeste SOC"
+      },
+      "max_charge_current": {
+        "name": "Højeste ladestrøm"
+      },
+      "max_discharge_current": {
+        "name": "Højeste afladestrøm"
+      },
+      "remote_power": {
+        "name": "Ældre fjerneffekt (straks, 5 minutter)"
+      },
+      "remote_target_power": {
+        "name": "Batterieffekt"
+      },
+      "remote_duration": {
+        "name": "Varighed"
+      },
+      "ev_charge_current": {
+        "name": "Grænse for ladestrøm"
+      },
+      "ev_grid_max_power": {
+        "name": "Højeste tilskud fra elnettet"
+      },
+      "grid_import_limit": {
+        "name": "Grænse for køb fra elnettet"
+      }
+    },
+    "switch": {
+      "grid_charge": {
+        "name": "Opladning fra elnettet"
+      },
+      "export_limit_enable": {
+        "name": "Eksportgrænse slået til"
+      },
+      "inverter_power": {
+        "name": "Inverter til/fra"
+      },
+      "remote_control": {
+        "name": "Ældre fjernstyring (straks, 5 minutter)"
+      },
+      "allow_remote_control": {
+        "name": "Tillad fjernstyret op-/afladning"
+      },
+      "ev_charger_on": {
+        "name": "Til/fra"
+      },
+      "ev_green_priority": {
+        "name": "Grøn strøm først"
+      },
+      "ev_plug_and_charge": {
+        "name": "Oplad straks ved tilslutning"
+      },
+      "ev_battery_charging": {
+        "name": "Batteriopladning"
+      }
+    },
+    "button": {
+      "start_charge": {
+        "name": "Start opladning"
+      },
+      "start_discharge": {
+        "name": "Start afladning"
+      },
+      "stop_remote": {
+        "name": "Stop straks"
+      }
+    }
+  },
+  "services": {
+    "set_battery_power": {
+      "name": "Indstil batterieffekt",
+      "description": "Kræver styringsadgang i integrationen og Tillad fjernstyret op-/afladning. Adgangen alene starter aldrig en opgave.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed"
+        },
+        "power_kw": {
+          "name": "Effekt (kW), negativt = opladning"
+        },
+        "duration": {
+          "name": "Varighed (sekunder), påkrævet"
+        }
+      }
+    },
+    "set_tou_schedule": {
+      "name": "Erstat tidsplanen",
+      "description": "Kræver \"Tillad styring\" i integrationens indstillinger og en enhed med styringsregistre.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed"
+        },
+        "periods": {
+          "name": "Perioder"
+        },
+        "weekdays": {
+          "name": "Ugedage"
+        },
+        "outside_mode": {
+          "name": "Tilstand uden for perioderne"
+        },
+        "activate": {
+          "name": "Aktivér efter kontrol"
+        }
+      }
+    },
+    "clear_tou_schedule": {
+      "name": "Ryd tidsplanen",
+      "description": "Kræver \"Tillad styring\" i integrationens indstillinger og en enhed med styringsregistre.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed"
+        }
+      }
+    },
+    "stop_battery_power": {
+      "name": "Stop fjernstyringen af batteriet",
+      "description": "Afslut fjernstyringen straks, og kontrollér ved at læse tilbage.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed",
+          "description": "EnergyLIB-enhed."
+        }
+      }
+    },
+    "set_remote_parameters": {
+      "name": "Indstil parametre for op-/afladning",
+      "description": "Gemmer effekt og hele minutter lokalt uden at starte en opgave eller skrive til enheden.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed"
+        },
+        "power_kw": {
+          "name": "Effekt"
+        },
+        "duration_minutes": {
+          "name": "Varighed (minutter)"
+        }
+      }
+    },
+    "set_remote_access": {
+      "name": "Indstil adgang til fjernstyret op-/afladning",
+      "description": "At slå til låser kun panelet op. At slå fra bekræfter først, at en igangværende fjernstyret opgave er afsluttet.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed"
+        },
+        "enabled": {
+          "name": "Tillad fjernstyret op-/afladning"
+        }
+      }
+    },
+    "set_ems_mode": {
+      "name": "Indstil EMS-tilstand",
+      "description": "Skifter EMS-tilstand med dens faste nøgle, uafhængigt af sprog. Kræver Tillad styring.",
+      "fields": {
+        "device_id": {
+          "name": "Enhed",
+          "description": "EnergyLIB-enhed."
+        },
+        "mode": {
+          "name": "EMS-tilstand",
+          "description": "Eget forbrug, tidsstyret, nødstrøm, solopladning først, salg til elnettet først eller udjævning af spidsbelastning (hvor det tilbydes)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "period_type": {
+      "options": {
+        "charge": "Opladning",
+        "discharge": "Afladning"
+      }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Mandag",
+        "tue": "Tirsdag",
+        "wed": "Onsdag",
+        "thu": "Torsdag",
+        "fri": "Fredag",
+        "sat": "Lørdag",
+        "sun": "Søndag"
+      }
+    },
+    "outside_mode": {
+      "options": {
+        "self_consumption": "Eget forbrug",
+        "backup": "Nødstrøm",
+        "pv_charge_priority": "Solopladning først",
+        "feed_in_priority": "Salg til elnettet først"
+      }
+    },
+    "ems_mode": {
+      "options": {
+        "self_consumption": "Eget forbrug",
+        "time_of_use": "Tidsstyret",
+        "backup": "Nødstrøm",
+        "pv_charge_priority": "Solopladning først",
+        "feed_in_priority": "Salg til elnettet først",
+        "peak_shaving": "Udjævning af spidsbelastning"
+      }
+    }
+  },
+  "issues": {
+    "confirm_control": {
+      "title": "Bekræft EnergyLIB-inverteren, der blev tilføjet automatisk",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Er dette din inverter?",
+            "description": "EnergyLIB-inverteren {serial} på {host} blev tilføjet automatisk. Bekræft, at det er din inverter, for at tillade styring: EMS-tilstand, til/fra og batteriindstillinger. Vælg Indsend for at tillade styring."
+          }
+        },
+        "abort": {
+          "entry_removed": "Inverteren er fjernet."
+        }
+      }
+    },
+    "replace_inverter": {
+      "title": "Er en EnergyLIB-inverter blevet udskiftet?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Erstat {old} med {new}?",
+            "description": "{old} er offline, og en ny EnergyLIB-inverter, {new}, er fundet. Hvis du har udskiftet inverteren, skal du vælge Indsend: den nye overtager den gamles historik, energipanel, rum, automatiseringer og styringsindstilling, og den gamle fjernes. Hvis {new} er en ekstra inverter, skal du ignorere dette og i stedet tilføje den fra de fundne enheder.",
+            "data": {
+              "old": "Inverter, der blev udskiftet"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Inverteren er fjernet.",
+          "already_added": "Den nye inverter er allerede tilføjet.",
+          "old_online": "Den gamle inverter er online igen, så intet blev erstattet."
+        }
+      }
+    }
+  },
+  "device": {
+    "plug": {
+      "name": "Smartstik {serial}"
+    },
+    "heater": {
+      "name": "Vandvarmer {serial}"
+    },
+    "charger": {
+      "name": "Ladestander {serial}"
+    },
+    "charger_unnamed": {
+      "name": "Ladestander"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Stop først den igangværende op- eller afladning."
+    },
+    "leave_tou_first": {
+      "message": "Forlad først tilstanden \"Planlagt\"."
+    },
+    "remote_access_off": {
+      "message": "Slå først \"Tillad fjernstyret op-/afladning\" til."
+    },
+    "remote_loading": {
+      "message": "Fjernstyringen er stadig ved at starte. Prøv igen om et par sekunder."
+    },
+    "remote_rejected": {
+      "message": "Inverteren accepterede ikke opgaven. Intet blev startet."
+    },
+    "power_required": {
+      "message": "Angiv en effekt over 0 og inden for inverterens grænse."
+    },
+    "soc_order": {
+      "message": "Rækkefølgen skal være: afladningsgrænse ≤ nødstrøms-SOC ≤ højeste SOC."
+    },
+    "choose_mode_first": {
+      "message": "Vælg først en EMS-tilstand."
+    },
+    "not_supported": {
+      "message": "Inverteren har ikke denne funktion."
+    },
+    "plan_every_day": {
+      "message": "Inverteren kører sin plan hver dag. Der kan ikke vælges dage."
+    },
+    "control_off": {
+      "message": "Styringen er slået fra. Slå \"Tillad styring\" til i integrationens indstillinger."
+    },
+    "power_not_confirmed": {
+      "message": "Inverteren bekræftede ikke, at den blev tændt eller slukket. Kontrollér dens status."
+    },
+    "plan_not_confirmed": {
+      "message": "Planen er måske kun delvist gemt. Kontrollér den, og gem igen."
+    },
+    "plan_time": {
+      "message": "Ugyldig tid. En periode kan ikke gå hen over midnat: del den i to."
+    },
+    "plan_overlap": {
+      "message": "To perioder overlapper."
+    },
+    "plan_weekdays": {
+      "message": "Vælg mindst én dag."
+    },
+    "plan_too_many": {
+      "message": "For mange perioder til denne inverter."
+    },
+    "select_device": {
+      "message": "Vælg en EnergyLIB-inverter, der er konfigureret og online."
+    },
+    "not_confirmed": {
+      "message": "Inverteren bekræftede ikke ændringen. Kontrollér indstillingen, før du prøver igen."
+    },
+    "value_not_allowed": {
+      "message": "Værdien er ikke tilladt. Intet blev ændret."
+    },
+    "no_answer": {
+      "message": "Inverteren svarer ikke. Kontrollér dens strømforsyning og netværk."
+    }
+  }
+}

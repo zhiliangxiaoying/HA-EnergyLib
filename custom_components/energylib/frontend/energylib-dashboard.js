@@ -12,8 +12,9 @@ const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
 
 // Every visible string lives in translations/<language>.json. A missing key falls back to English; a language without a file
 // shows English. Traditional Chinese (zh-Hant, zh-HK, zh-TW) has its own file;
-// other Chinese uses Simplified. The 15 languages of the gateway (11-17).
-const LANGUAGES = ["en", "zh-Hans", "zh-Hant", "de", "nl", "pl", "ja", "th", "fr", "es", "it", "ru", "vi", "ar", "ur"];
+// other Chinese uses Simplified. The 15 languages of the gateway (11-17) and Swedish,
+// Norwegian, Danish and Korean (12-22).
+const LANGUAGES = ["en", "zh-Hans", "zh-Hant", "de", "nl", "pl", "ja", "th", "fr", "es", "it", "ru", "vi", "ar", "ur", "sv", "nb", "da", "ko"];
 // Only English and the user's language are downloaded. A file that cannot be read leaves
 // the page in English instead of stopping it; it is asked for again a minute later.
 const TRANSLATIONS = {};
@@ -37,6 +38,7 @@ function language(hass) {
   if (LANGUAGES.includes(lang)) return lang;
   if (lang.startsWith("zh")) return /hant|-tw|-hk|-mo/i.test(lang) ? "zh-Hant" : "zh-Hans";
   const base = lang.split("-")[0];
+  if (base === "no" || base === "nn") return "nb"; // Norwegian has one file
   return LANGUAGES.includes(base) ? base : "en";
 }
 

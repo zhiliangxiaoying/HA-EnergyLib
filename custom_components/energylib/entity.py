@@ -15,6 +15,9 @@ INVERTER_LABELS = {
     "ja": "インバーター",
     "th": "อินเวอร์เตอร์",
     "ur": "انورٹر",
+    "sv": "Växelriktare",
+    "nb": "Vekselretter",
+    "ko": "인버터",
 }
 
 

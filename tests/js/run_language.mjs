@@ -40,8 +40,9 @@ assert.equal(await shown("de"), noDevice("de"));
 // Another language on the page is there before the dashboard is built.
 assert.equal(await shown("fr-CA"), noDevice("fr"));
 assert.equal(await shown("zh-TW"), noDevice("zh-Hant"));
-assert.equal(await shown("sv"), noDevice("en"));
+assert.equal(await shown("fi"), noDevice("en"));
 assert.deepEqual(Object.keys(api.TRANSLATIONS).sort(), ["de", "en", "fr", "zh-Hant"]);
+for (const lang of ["nb", "nn", "no"]) assert.equal(await shown(lang), noDevice("nb"));
 // A card drawn before its language arrived is in English, then in that language.
 const nl = { locale: { language: "nl" } };
 assert.equal(api.translate(nl, "dashboard").noDevice, noDevice("en"));

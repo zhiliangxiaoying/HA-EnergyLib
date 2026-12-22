@@ -5,7 +5,7 @@ For version `0.8.43.dev1` and EnergyLIB inverters connected through a data logge
 
 The pages follow Home Assistant's language. Entity names use the system language
 (**Settings → System → General**); cards use each user's
-profile language. 15 languages are included; any other shows English.
+profile language. 19 languages are included; any other shows English.
 
 ## 1. Install
 

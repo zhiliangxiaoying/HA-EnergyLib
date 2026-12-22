@@ -81,7 +81,7 @@ class ErrorTests(unittest.TestCase):
             "no_answer",
         }
         files = [COMPONENT / "strings.json", *(COMPONENT / "translations").glob("*.json")]
-        self.assertEqual(len(files), 16)
+        self.assertEqual(len(files), 20)
         for path in files:
             with self.subTest(path=path.name):
                 data = json.loads(path.read_text(encoding="utf-8"))
