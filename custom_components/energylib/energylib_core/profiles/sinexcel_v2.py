@@ -34,7 +34,7 @@ from ..legacy import (
     decode_u32,
 )
 from ..model.points import CONTROLS, RUNNING_STATES, RegisterMapping
-from ..model.tou import OUTSIDE_MODES, WEEKDAYS, TouLimits, TouSchedule, minute
+from ..model.tou import OUTSIDE_MODES, WEEKDAYS, TouLimits, TouPeriod, TouSchedule, minute
 from ..planner import ReadBlock, plan_reads
 from ..transport.energylib_push import skip_logger_push
 from ..transport.modbus_tcp import DeviceException, EnergyLibError, InvalidResponse
@@ -184,7 +184,25 @@ def encode_schedule(schedule, today: date):
     return floats(times), meta, floats(powers)
 
 
-def decode_schedule(blocks, outside_mode, limits):
+def _device_time(value):
+    """HHMM as "HH:MM"; the end of the day (2400) is the midnight that follows."""
+    if not math.isfinite(value) or not value.is_integer():
+        raise ValueError("Invalid device time")
+    hours, minutes = divmod(int(value), 100)
+    if (hours, minutes) == (24, 0):
+        hours = 0
+    if not 0 <= hours < 24 or not 0 <= minutes < 60:
+        raise ValueError("Invalid device time")
+    return f"{hours:02}:{minutes:02}"
+
+
+def decode_schedule(blocks, outside_mode):
+    """The plan as the device holds it, also one HA would not write itself.
+
+    The manufacturer's app may store a period across midnight, no weekday or a power
+    above the rating. Those are shown as they are; `TouSchedule.parse` stays strict
+    for plans written from here. Only a plan that cannot be shown at all raises.
+    """
     time_words, meta, power_words = blocks
     times = struct.unpack(">24f", struct.pack(">48H", *time_words))
     powers = struct.unpack(">12f", struct.pack(">24H", *power_words))
@@ -194,30 +212,23 @@ def decode_schedule(blocks, outside_mode, limits):
             a, b = times[i * 4 + offset : i * 4 + offset + 2]
             if a == b:
                 continue
-            if not a.is_integer() or not b.is_integer():
-                raise ValueError("Invalid device time")
-            periods.append(
-                {
-                    "type": kind,
-                    "start": f"{int(a) // 100:02}:{int(a) % 100:02}",
-                    "end": f"{int(b) // 100:02}:{int(b) % 100:02}",
-                    "power": powers[i * 2 + offset // 2],
-                }
-            )
+            start, end = _device_time(a), _device_time(b)
+            power = powers[i * 2 + offset // 2]
+            # 00:00-24:00 has no "HH:MM" form of its own.
+            if start == end or not math.isfinite(power) or power < 0:
+                raise ValueError("Invalid device period")
+            periods.append(TouPeriod(kind, start, end, power))
     if meta[0] != 0 or meta[1] & ~0x7F:
         raise ValueError("Invalid weekday mask")
     days = [d for i, d in enumerate(WEEKDAYS) if meta[1] & (1 << ((i + 1) % 7))]
     if outside_mode is None or not outside_mode.is_integer() or not 0 <= outside_mode < 4:
         raise ValueError("Invalid outside mode")
-    return TouSchedule.parse(
-        {
-            "periods": periods,
-            "weekdays": days,
-            "outside_mode": OUTSIDE_MODES[int(outside_mode)],
-            "valid_from": datetime.fromtimestamp(meta[2] << 16 | meta[3], timezone.utc),
-            "valid_until": datetime.fromtimestamp(meta[4] << 16 | meta[5], timezone.utc),
-        },
-        limits,
+    return TouSchedule(
+        tuple(sorted(periods, key=lambda p: (p.start, p.type))),
+        tuple(days),
+        OUTSIDE_MODES[int(outside_mode)],
+        datetime.fromtimestamp(meta[2] << 16 | meta[3], timezone.utc),
+        datetime.fromtimestamp(meta[4] << 16 | meta[5], timezone.utc),
     )
 
 
@@ -635,7 +646,13 @@ class SinexcelProfile:
             return {key, key + "_2"}
         return {key}
 
-    async def read_controls(self, client, keys=None):
+    async def read_controls(self, client, keys=None, *, strict=True):
+        """Control states from the device.
+
+        `strict` (before and after a command): any value that is not understood fails
+        the read. Otherwise only that control is left out, so its entity becomes
+        unavailable while every other reading goes on.
+        """
         result = {}
         addresses = dict(self.control_addresses)
         if "battery_2" in self.capabilities:
@@ -659,21 +676,30 @@ class SinexcelProfile:
         for key, address in addresses.items():
             if keys is not None and key not in keys:
                 continue
+            try:
+                words = await client.read_holding_registers(address, 2)
+            except DeviceException as err:
+                # A definitive answer about this one register; the link is fine.
+                if strict or err.code not in (1, 2, 3):
+                    raise
+                continue
             raw = decode_float(
-                await client.read_holding_registers(address, 2),
-                kind="soc" if key in ("min_soc_2", "backup_soc_2") else "control",
+                words, kind="soc" if key in ("min_soc_2", "backup_soc_2") else "control"
             )
             result[key] = self.decode_enum(key, raw) if key == "work_mode" else raw
         if power:
             bit = (await self.read_discrete_inputs(client, DCAC_STATE, 1))[0]
             result["inverter_power"] = float(bool(bit))
-        if any(v is None for v in result.values()):
+        if strict and any(v is None for v in result.values()):
             raise InvalidResponse("Control state is incomplete")
+        result = {k: v for k, v in result.items() if v is not None}
         if "export_limit_enable" in result:
             result["export_limit_enable"] = float(result["export_limit_enable"] != 0)
         for key in ("grid_charge", "remote_control"):
             if key in result and result[key] not in (0, 1):
-                raise InvalidResponse("Invalid switch state")
+                if strict:
+                    raise InvalidResponse("Invalid switch state")
+                del result[key]
         return result
 
     @staticmethod
@@ -685,7 +711,7 @@ class SinexcelProfile:
     async def read_schedule(self, client):
         blocks = [await client.read_holding_registers(a, n) for a, n in SCHEDULE_BLOCKS]
         outside = decode_float(await client.read_holding_registers(OUTSIDE_MODE, 2), kind="control")
-        return decode_schedule(blocks, outside, self.tou_limits)
+        return decode_schedule(blocks, outside)
 
     def control_values(self, key, value):
         if key == "work_mode":

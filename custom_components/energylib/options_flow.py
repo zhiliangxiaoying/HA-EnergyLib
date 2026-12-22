@@ -6,7 +6,9 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlow
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 
+from .const import DOMAIN
 from .energylib_core.model.tou import OUTSIDE_MODES, WEEKDAYS, TouSchedule
 from .energylib_core.transport.modbus_tcp import EnergyLibError
 
@@ -15,6 +17,7 @@ class EnergyLibOptionsFlow(OptionsFlow):
     def __init__(self):
         self.draft = None
         self.saving_failed = False
+        self.type_labels = {}
 
     @property
     def coordinator(self):
@@ -136,6 +139,7 @@ class EnergyLibOptionsFlow(OptionsFlow):
                 self.draft["periods"].pop(self.edit_index)
                 return await self.async_step_tou()
             return await self.async_step_edit_period()
+        await self._load_type_labels()
         choices = {
             str(i): f"{self._type_label(p)} {p['start']}–{p['end']} ({p['power']} kW)"
             for i, p in enumerate(self.draft["periods"])
@@ -144,12 +148,16 @@ class EnergyLibOptionsFlow(OptionsFlow):
             step_id=step, data_schema=vol.Schema({vol.Required("period"): vol.In(choices)})
         )
 
+    async def _load_type_labels(self):
+        """The words of the "type" field, for texts this form puts together itself."""
+        strings = await async_get_translations(
+            self.hass, self.hass.config.language, "selector", {DOMAIN}
+        )
+        prefix = f"component.{DOMAIN}.selector.period_type.options."
+        self.type_labels = {k: strings.get(prefix + k, k) for k in ("charge", "discharge")}
+
     def _type_label(self, period):
-        # Labels built in code; the form fields themselves use selector translations.
-        labels = {"charge": "充电", "discharge": "放电"}
-        if not self.hass.config.language.startswith("zh"):
-            labels = {"charge": "Charge", "discharge": "Discharge"}
-        return labels[period["type"]]
+        return self.type_labels[period["type"]]
 
     async def async_step_edit(self, user_input=None):
         return await self._select_period("edit", user_input)
@@ -207,6 +215,7 @@ class EnergyLibOptionsFlow(OptionsFlow):
         if self.saving_failed:
             # A retry must start from authoritative device data, not the old draft.
             return self.async_abort(reason="command_failed")
+        await self._load_type_labels()
         preview = (
             "\n".join(
                 f"{self._type_label(p)} {p['start']}–{p['end']} {p['power']} kW"

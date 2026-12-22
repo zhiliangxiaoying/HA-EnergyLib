@@ -234,7 +234,10 @@
     "detailEnableAll": "Activar todo",
     "detailEnabling": "Activando…",
     "detailEnabledWait": "Activado; los valores aparecerán en breve.",
-    "detailOff": "Desactivado"
+    "detailOff": "Desactivado",
+    "outageNoData": "Aún no hay registros, así que no se sabe si hubo apagones.",
+    "outageNonePart": "Sin apagones en el tiempo registrado; el inversor estuvo desconectado parte de ese tiempo.",
+    "touUnreadable": "El programa del inversor no se puede mostrar aquí. Si guarda uno nuevo, lo sustituye."
   },
   "sankey": {
     "title": "Reparto de potencia en directo",
@@ -342,5 +345,50 @@
     "controlsOff": "El acceso al control está desactivado. Active Permitir el control en las opciones de la integración; la carga/descarga remota necesita además su propio permiso.",
     "hold": "Mantener (0 kW)",
     "startHold": "Iniciar espera"
+  },
+  "happening": {
+    "title": "Qué está pasando",
+    "cta": "Explicar",
+    "note": "Elaborado con reglas fijas a partir de las lecturas en vivo, solo como referencia.",
+    "sunStrong": "Ahora hay sol suficiente.",
+    "sunWeak": "La solar cubre parte del consumo.",
+    "sunNone": "Ahora no hay energía solar.",
+    "flowCharge": "La solar produce {solar}: la casa usa {load} y {battery} cargan la batería.",
+    "flowExport": "La solar produce {solar}: la casa usa {load} y {grid} van a la red.",
+    "flowBattery": "La batería da {battery} a la casa, que usa {load}.",
+    "flowFault": "El fallo «{alarm}» ha detenido el inversor. La casa usa {load}, red {grid}.",
+    "flowOther": "Ahora: {kind}. La casa usa {load}, red {grid}.",
+    "endFault": "Vea la nota sobre el fallo más abajo.",
+    "endOff": "El inversor está apagado. Enciéndalo en «Control» cuando lo necesite.",
+    "endLimit": "La venta a la red está limitada a {limit} kW.",
+    "endReason": "Motivo: {reason}.",
+    "endIdle": "Arranca solo cuando hay sol o la casa consume.",
+    "endBalanced": "El inversor equilibra la potencia por sí mismo.",
+    "alertGrid": "Problema en la red: {alarm}",
+    "alertDevice": "Alarma actual: {alarm}",
+    "guideGridFault": "El problema está en la red. El inversor suele reconectarse solo. Si ocurre a menudo, contacte con la distribuidora.",
+    "guideGridWarning": "Un aviso del lado de la red; el inversor suele estar bien. Si persiste, contacte con la distribuidora o con un electricista.",
+    "guideFault": "El inversor indica un fallo. Si no desaparece, contacte con su instalador.",
+    "guideWarning": "El inversor indica un aviso. Vea los detalles en la tarjeta de alarmas.",
+    "now": "Ahora",
+    "noHistory": "No hay registros de estas dos horas.",
+    "earlier": "Antes",
+    "later": "Después",
+    "limitLine": "Límite de venta {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Comprobar",
+    "running": "Leyendo el inversor…",
+    "done": "Comprobado a las {time}",
+    "count": "{total} comprobados · {note} a vigilar",
+    "normal": "Bien",
+    "note": "A vigilar",
+    "conclusion": "Resultado",
+    "close": "Cerrar",
+    "endOk": "Todo está bien. No hay que hacer nada.",
+    "endOffline": "El inversor no responde. Compruebe su alimentación y la red del registrador.",
+    "endFault": "El inversor indica un fallo. Contacte con su instalador.",
+    "endGrid": "El inversor está bien; el problema está en la red. Si ocurre a menudo, contacte con la distribuidora.",
+    "endNote": "Lea las notas de abajo y esté atento."
   }
 }

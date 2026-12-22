@@ -234,7 +234,10 @@
     "detailEnableAll": "Alles inschakelen",
     "detailEnabling": "Inschakelen…",
     "detailEnabledWait": "Ingeschakeld; waarden verschijnen zo.",
-    "detailOff": "Uitgeschakeld"
+    "detailOff": "Uitgeschakeld",
+    "outageNoData": "Nog geen gegevens, dus het is niet bekend of er stroomuitval was.",
+    "outageNonePart": "Geen stroomuitval in de geregistreerde tijd; de omvormer was een deel daarvan offline.",
+    "touUnreadable": "Het schema in de omvormer kan hier niet worden getoond. Een nieuw opgeslagen schema vervangt het."
   },
   "sankey": {
     "title": "Vermogensverdeling live",
@@ -342,5 +345,50 @@
     "controlsOff": "Bedieningstoegang staat uit. Schakel Bediening toestaan in bij de integratieopties; laden/ontladen op afstand vraagt nog een eigen toestemming.",
     "hold": "Vasthouden (0 kW)",
     "startHold": "Vasthouden starten"
+  },
+  "happening": {
+    "title": "Wat er nu gebeurt",
+    "cta": "Uitleg",
+    "note": "Volgens vaste regels gemaakt uit de actuele waarden, alleen ter informatie.",
+    "sunStrong": "Er is nu genoeg zon.",
+    "sunWeak": "De zon dekt een deel van het verbruik.",
+    "sunNone": "Er is nu geen zonnestroom.",
+    "flowCharge": "De panelen leveren {solar}: het huis gebruikt {load} en {battery} laadt de batterij.",
+    "flowExport": "De panelen leveren {solar}: het huis gebruikt {load} en {grid} gaat naar het net.",
+    "flowBattery": "De batterij levert {battery} aan het huis, dat {load} gebruikt.",
+    "flowFault": "De storing \"{alarm}\" heeft de omvormer gestopt. Het huis gebruikt {load}, net {grid}.",
+    "flowOther": "Nu: {kind}. Het huis gebruikt {load}, net {grid}.",
+    "endFault": "Zie de uitleg bij de storing hieronder.",
+    "endOff": "De omvormer is uitgeschakeld. Zet hem aan onder \"Bediening\" wanneer u hem nodig hebt.",
+    "endLimit": "De teruglevering is begrensd op {limit} kW.",
+    "endReason": "Reden: {reason}.",
+    "endIdle": "Hij start vanzelf zodra er zon is of het huis stroom gebruikt.",
+    "endBalanced": "De omvormer verdeelt het vermogen zelf.",
+    "alertGrid": "Probleem op het net: {alarm}",
+    "alertDevice": "Huidige melding: {alarm}",
+    "guideGridFault": "Het probleem ligt bij het net. De omvormer koppelt meestal vanzelf weer aan. Gebeurt het vaak, neem dan contact op met de netbeheerder.",
+    "guideGridWarning": "Een waarschuwing van het net; de omvormer zelf is meestal in orde. Blijft die staan, neem dan contact op met de netbeheerder of een elektricien.",
+    "guideFault": "De omvormer meldt een storing. Neem contact op met uw installateur als die niet verdwijnt.",
+    "guideWarning": "De omvormer meldt een waarschuwing. Zie de alarmkaart voor details.",
+    "now": "Nu",
+    "noHistory": "Geen gegevens voor deze twee uur.",
+    "earlier": "Eerder",
+    "later": "Later",
+    "limitLine": "Terugleverlimiet {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Nu controleren",
+    "running": "De omvormer wordt uitgelezen…",
+    "done": "Gecontroleerd om {time}",
+    "count": "{total} gecontroleerd · {note} om op te letten",
+    "normal": "In orde",
+    "note": "Let op",
+    "conclusion": "Resultaat",
+    "close": "Sluiten",
+    "endOk": "Alles is in orde. U hoeft niets te doen.",
+    "endOffline": "De omvormer antwoordt niet. Controleer de voeding en het netwerk van de datalogger.",
+    "endFault": "De omvormer meldt een storing. Neem contact op met uw installateur.",
+    "endGrid": "De omvormer is in orde; het probleem ligt bij het net. Gebeurt het vaak, neem dan contact op met de netbeheerder.",
+    "endNote": "Lees de toelichting hieronder en houd het in de gaten."
   }
 }

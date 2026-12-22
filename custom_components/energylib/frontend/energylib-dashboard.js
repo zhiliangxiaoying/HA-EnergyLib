@@ -31,6 +31,45 @@ function translate(hass, section) {
   return { ...TRANSLATIONS.en[section], ...TRANSLATIONS[language(hass)][section] };
 }
 
+// Why a command failed, in the user's language: the integration's errors carry a
+// translation key, whose words the backend has under "exceptions". Anything else keeps
+// its own message.
+async function errorText(hass, error) {
+  const { translation_domain: domain, translation_key: key, translation_placeholders: values } = error || {};
+  if (domain && key && hass?.loadBackendTranslation) {
+    try {
+      const localize = await hass.loadBackendTranslation("exceptions", domain);
+      const text = localize(`component.${domain}.exceptions.${key}.message`, values);
+      if (text) return text;
+    } catch (e) { /* not loaded: the message as it came */ }
+  }
+  return error?.message || String(error);
+}
+
+const fillText = (text, values) => String(text || "").replace(/\{(\w+)\}/g, (all, k) => (values[k] !== undefined ? String(values[k]) : all));
+
+// The phone's back button closes what is open over the page instead of leaving it.
+// Returns a function for every other way of closing: it takes the extra history entry
+// back, unless another page or dialog follows at once (stay = false).
+function closeOnBack(close) {
+  if (typeof history === "undefined" || !history.pushState) return () => {};
+  let open = true;
+  const stop = () => {
+    open = false;
+    window.removeEventListener("popstate", left);
+    window.removeEventListener("location-changed", left);
+  };
+  const left = () => { if (open) { stop(); close(); } };
+  history.pushState({ ...history.state, energylibSheet: true }, "");
+  window.addEventListener("popstate", left);
+  window.addEventListener("location-changed", left);
+  return (stay = true) => {
+    if (!open) return;
+    stop();
+    if (stay && history.state?.energylibSheet) history.back();
+  };
+}
+
 // Map "domain.translation_key" -> entity_id for one device.
 function deviceEntities(hass, deviceId) {
   const found = {};
@@ -162,6 +201,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       // The EMS mode beside the running state (11-23: from the today card, now gone); a tap opens the selector.
       mode_entity: s("work_mode"), mode_select_entity: ent["select.home_mode"],
       alarm_entity: s("alarm_status"),
+      ...(ent["switch.inverter_power"] ? { switch_entity: ent["switch.inverter_power"] } : {}),
       ...(ent["number.backup_soc"] ? { backup_soc_entity: ent["number.backup_soc"] } : {}),
       ...(ent["number.min_soc"] ? { min_soc_entity: ent["number.min_soc"] } : {}),
       ...(ent["number.export_limit"] ? { export_limit_entity: ent["number.export_limit"] } : {}),
@@ -628,7 +668,7 @@ if (!window.customStrategies.some((s) => s.type === "energylib")) {
 // Exposed for in-browser checks; not part of the HA strategy API.
 window.energyLibDashboard = {
   buildView, buildHouseDetails, houseDetails: buildHouseDetails, deviceEntities, energyLibDevices, TRANSLATIONS, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, sankeyEnergyModel, houseModel, todaySplit,
-  houseKind, skyPhase, socFace, segKind, homeWeather,
+  houseKind, skyPhase, socFace, segKind, homeWeather, curvePoints, pointRuns, daySegments, outagePeriods, errorText, happeningText,
 };
 
 // Built-in live energy flow (no third-party card), laid out like HA's energy card:
@@ -1345,6 +1385,40 @@ const HOUSE_IMAGES = {
   light: new URL(`./house/house-light.webp?v=${encodeURIComponent(VERSION)}`, import.meta.url).href,
 };
 
+// "What's happening" (the line over the house): its chart and its words.
+const WH_SPAN_MS = 2 * 3600 * 1000;
+const WH_BACK_MAX = 11; // a day back
+const WH_COLORS = { solar: "#f59e0b", load: "#10b981", battery: "#8b5cf6", grid: "#3b82f6" };
+
+// What the system does now, by rules from the live readings (also used by the tests):
+// {sun, flow, conclusion, alert: {title, guide, fault} | null}.
+function happeningText(hass, config, { m, kind, kindText, reason }) {
+  const h = translate(hass, "happening"), w = m.watts;
+  const zh = language(hass).startsWith("zh");
+  const alarms = hass.states[config.alarm_entity]?.attributes?.alarms || [];
+  const names = alarms.map((a) => (zh ? a.name || a.name_en : a.name_en || a.name)).filter(Boolean);
+  const fault = alarms.some((a) => a.severity === "fault");
+  const gridOnly = alarms.length > 0 && alarms.every((a) => a.grid_side);
+  const stopped = fault && kind === "idle";
+  const switchedOff = kind === "idle" && hass.states[config.switch_entity]?.state === "off";
+  const limitOn = hass.states[config.export_limit_enable_entity]?.state === "on";
+  const limit = Number(hass.states[config.export_limit_entity]?.state);
+  const limited = limitOn && limit > 0 && -w.grid >= limit * 920;
+  const values = { solar: formatWatts(w.solar), load: formatWatts(w.load), battery: formatWatts(w.battery), grid: formatWatts(w.grid),
+    kind: kindText, reason, limit, alarm: names[0] };
+  const flow = stopped ? h.flowFault : { pv_charge: h.flowCharge, pv_export: h.flowExport, battery: h.flowBattery }[kind] || h.flowOther;
+  const conclusion = stopped ? h.endFault : switchedOff ? h.endOff : limited ? h.endLimit : reason ? h.endReason
+    : kind === "idle" ? h.endIdle : h.endBalanced;
+  const guide = gridOnly ? (fault ? h.guideGridFault : h.guideGridWarning)
+    : alarms.some((a) => !a.grid_side && a.severity === "fault") ? h.guideFault : h.guideWarning;
+  return {
+    sun: w.solar <= FLOW_TOLERANCE_W ? (stopped || switchedOff ? "" : h.sunNone) : w.solar >= w.load ? h.sunStrong : h.sunWeak,
+    flow: fillText(flow, values),
+    conclusion: fillText(conclusion, values),
+    alert: names.length ? { title: fillText(gridOnly ? h.alertGrid : h.alertDevice, { alarm: names.slice(0, 2).join(zh ? "、" : ", ") }), guide, fault } : null,
+  };
+}
+
 class EnergyLibHouseFlowCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
@@ -1436,7 +1510,9 @@ class EnergyLibHouseFlowCard extends HTMLElement {
         border:1px solid color-mix(in srgb,var(--divider-color,#cbd5e1) 60%,transparent)}
       .wh-chart-title{font-size:13px;font-weight:650;color:var(--primary-text-color,#1e293b);margin-bottom:2px}
       .wh-chart-sub{font-size:11.5px;color:var(--secondary-text-color,#64748b);margin-bottom:8px}
-      .wh-chart svg{position:static;width:100%;height:144px;display:block;overflow:visible}
+      .wh-chart{min-height:144px} .wh-chart svg{position:static;width:100%;height:144px;display:block;overflow:visible}
+      .wh-chart text{font-size:9.5px;fill:var(--secondary-text-color,#64748b)}
+      .wh-none{display:flex;align-items:center;justify-content:center;min-height:144px;font-size:13px;color:var(--secondary-text-color,#64748b)}
       .wh-legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
       .wh-leg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--primary-text-color,#334155);
         padding:4px 10px;border-radius:999px;background:var(--card-background-color,#fff);
@@ -1612,13 +1688,13 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const body = document.createElement("energylib-detail-list");
     // HA's own dialog replaces the sheet (never one dialog over the other).
     const more = (entityId) => {
-      this.sheet?.close();
+      this.sheet?.close(false);
       this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
     };
     body.setConfig({
       groups: d.groups, hint: d.hint, device_name: this.config.device_name, more,
       device: this.config.device_path ? () => {
-        this.sheet?.close();
+        this.sheet?.close(false);
         history.pushState(null, "", this.config.device_path);
         window.dispatchEvent(new CustomEvent("location-changed"));
       } : null,
@@ -1646,7 +1722,10 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     requestAnimationFrame(() => this.bleed());
   }
 
-  disconnectedCallback() { window.removeEventListener("resize", this.onResize); }
+  disconnectedCallback() {
+    window.removeEventListener("resize", this.onResize);
+    this.closeWhatHappening(false);
+  }
 
   showView(view) {
     this.view = view;
@@ -1780,8 +1859,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       else if (modeKnown && mode.state === "remote" && ["grid_charge", "pv_charge", "battery", "battery_export"].includes(kind)) reason = reasons.mode_remote || "";
       this.$("status-reason").hidden = !reason;
       if (reason) this.$("status-reason").textContent = reason;
-      const zh = language(hass).startsWith("zh");
-      this.$("status-cta").textContent = zh ? "✦ 解读 ›" : "✦ Explain ›";
+      this.$("status-cta").textContent = `✦ ${translate(hass, "happening").cta} ›`;
       this._lastModel = { m, kind, kindText, reason, soc };
     }
 
@@ -1868,130 +1946,87 @@ class EnergyLibHouseFlowCard extends HTMLElement {
 
   openWhatHappening() {
     const info = this._lastModel;
-    if (!info?.m?.ready || !this._hass) return;
+    if (!info?.m?.ready || !this._hass || this._whOpen) return;
     this._whOpen = true;
-    const { m, kind, kindText, reason, soc } = info;
-    const w = m.watts;
-    const zh = language(this._hass).startsWith("zh");
+    const h = translate(this._hass, "happening");
+    const story = happeningText(this._hass, this.config, info);
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-    const expOn = this.config.export_limit_enable_entity && this._hass.states[this.config.export_limit_enable_entity]?.state === "on";
-    const expKw = this.config.export_limit_entity ? Number(this._hass.states[this.config.export_limit_entity]?.state) : NaN;
-    const expLimited = Boolean(expOn && Number.isFinite(expKw) && expKw > 0 && w.grid < -FLOW_TOLERANCE_W && Math.abs(w.grid) >= expKw * 920);
-    const alarmEid = this.config.alarm_entity || Object.values(this._hass.entities || {}).find((e) => e.platform === "energylib" && e.translation_key === "alarm_status")?.entity_id;
-    const alarmSt = alarmEid ? this._hass.states[alarmEid] : null;
-    const alarmList = Array.isArray(alarmSt?.attributes?.alarms) ? alarmSt.attributes.alarms : [];
-    const alarmNames = alarmList.map((a) => (zh ? (a?.name || a?.name_en || "") : (a?.name_en || a?.name || "")).trim()).filter(Boolean);
-    const hasGridAlarm = alarmList.some((a) => a?.grid_side);
-    const hasFault = alarmList.some((a) => a?.severity === "fault");
-    const hasDevFault = alarmList.some((a) => !a?.grid_side && a?.severity === "fault");
-    const isGridOnly = hasGridAlarm && alarmList.every((a) => a?.grid_side);
-    const hasAlert = alarmNames.length > 0;
-    const faultStop = hasFault && kind === "idle";
-    const alertGuide = isGridOnly
-      ? (hasFault
-        ? (zh ? "属于外部电网侧故障触发逆变器保护，电网恢复后通常会自动并网；如频繁触发建议联系供电公司排查。" : "Triggered by an external grid fault; the inverter normally reconnects once grid power stabilizes.")
-        : (zh ? "属于外部电网侧提示告警，设备本身通常正常；如持续存在建议联系供电公司或电工核查相序与电压。" : "External grid-side warning; the inverter hardware is usually normal. Contact your utility or electrician if it persists."))
-      : hasDevFault
-        ? (zh ? "设备侧存在故障告警，建议检查逆变器状态或联系运维售后协助排查。" : "Equipment-side fault active; inspect the inverter or contact support.")
-        : (zh ? "系统存在提示告警，建议前往设备告警卡片查看详情。" : "System warning active; check the Alarms card for details.");
-    const alertHtml = hasAlert ? `<div class="wh-alert ${hasFault ? "fault" : ""}"><div class="wh-alert-ttl"><span class="wh-alert-dot">!</span><span>${esc((isGridOnly ? (zh ? "外部电网侧告警：" : "Grid-side alert: ") : (zh ? "当前活跃告警：" : "Active alert: ")) + alarmNames.slice(0, 2).join(zh ? "、" : ", "))}</span></div><div class="wh-alert-body">${esc(alertGuide)}</div></div>` : "";
-    const sunPart = w.solar >= w.load && w.solar > FLOW_TOLERANCE_W
-      ? (zh ? "当前时段，光伏出力充足。" : "Right now, solar generation is ample.")
-      : w.solar > FLOW_TOLERANCE_W
-        ? (zh ? "当前时段，光伏部分出力。" : "Right now, solar partially covers home demand.")
-        : faultStop
-          ? (zh ? "当前时段，系统保护待机中。" : "Right now, system is in protection standby.")
-          : (zh ? "当前时段，无光伏发电。" : "Right now, no solar power is generated.");
-    const flowPart = kind === "pv_charge"
-      ? (zh ? `光伏发电 ${formatWatts(w.solar)} 优先供家 ${formatWatts(w.load)}，余电以 ${formatWatts(-w.battery)} 充入电池${soc !== null ? `（${Math.round(soc)}%）` : ""}。`
-        : `PV (${formatWatts(w.solar)}) feeds the home (${formatWatts(w.load)}) and charges the battery at ${formatWatts(-w.battery)}.`)
-      : kind === "pv_export"
-        ? (zh ? `光伏发电 ${formatWatts(w.solar)} 满足家庭 ${formatWatts(w.load)} 后，余电以 ${formatWatts(-w.grid)} 送入电网。`
-          : `PV (${formatWatts(w.solar)}) supplies home load (${formatWatts(w.load)}) and exports ${formatWatts(-w.grid)}.`)
-        : kind === "battery"
-          ? (zh ? `电池正以 ${formatWatts(w.battery)} 放电供家 ${formatWatts(w.load)}${soc !== null ? `（剩余 ${Math.round(soc)}%）` : ""}。`
-            : `Battery discharges ${formatWatts(w.battery)} to supply home demand (${formatWatts(w.load)}).`)
-          : faultStop
-            ? (zh ? `当前检测到「${alarmNames[0]}」故障告警，逆变器暂停并网出力（家庭 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}）。`
-              : `Fault "${alarmNames[0]}" is active, keeping the inverter in protection standby.`)
-            : (zh ? `当前状态为${kindText}：家庭用电 ${formatWatts(w.load)}，电网 ${formatWatts(w.grid)}。`
-              : `System is in ${kindText}: home demand ${formatWatts(w.load)}, grid ${formatWatts(w.grid)}.`);
-    const concl = faultStop
-      ? (zh ? "请查看下方故障说明与处理建议。" : "See the fault details below.")
-      : hasAlert && kind === "idle"
-        ? (zh ? `光照恢复或负载上升后将自动唤醒运行。另外检测到「${alarmNames[0]}」提示告警，可在下方查看处理建议。`
-          : `The system wakes automatically when sunlight or load returns. Separately, advisory alert "${alarmNames[0]}" is active—see details below.`)
-        : expLimited
-          ? (zh ? `当前上网功率已触发 ${expKw} kW 出口上限，因此没有继续多卖电。` : `Export power is currently capped at ${expKw} kW.`)
-          : reason ? (zh ? `策略说明：${reason}。` : `Active policy: ${reason}.`)
-            : kind === "idle"
-              ? (zh ? "光照恢复或负载上升后将自动唤醒运行。" : "The system wakes automatically when sunlight or load returns.")
-              : (zh ? "当前各支路功率按实时策略自动平衡。" : "Energy flows are balanced automatically.");
-    const pts = [0.86, 0.92, 0.97, 1, 0.99, 1].map((f) => ({ solar: Math.max(0, w.solar || 0) * f, load: Math.max(0, w.load || 0) * (0.9 + 0.1 * f), bat: Math.abs(w.battery || 0) * f, grid: Math.abs(w.grid || 0) * f }));
-    const hasBat = m.battery !== "missing";
-    const maxKw = Math.ceil((Math.max(1000, ...pts.flatMap((p) => [p.solar, p.load, hasBat ? p.bat : 0, p.grid])) / 1000) / 2) * 2 || 2;
-    const maxW = maxKw * 1000, W = 380, H = 138, padL = 28, padR = 8, padT = 16, padB = 20, plotW = W - padL - padR, plotH = H - padT - padB, baseY = padT + plotH;
-    const xAt = (i) => padL + (i / (pts.length - 1)) * plotW;
-    const yAt = (v) => baseY - (Math.min(Math.max(v, 0), maxW) / maxW) * plotH;
-    const lineOf = (fn) => {
-      const cs = pts.map((p, i) => [xAt(i), yAt(fn(p))]);
-      return cs.reduce((d, [cx, cy], i, a) => {
-        if (!i) return `M ${cx.toFixed(1)} ${cy.toFixed(1)}`;
-        const [px, py] = a[i - 1], mx = ((px + cx) / 2).toFixed(1);
-        return `${d} C ${mx} ${py.toFixed(1)}, ${mx} ${cy.toFixed(1)}, ${cx.toFixed(1)} ${cy.toFixed(1)}`;
-      }, "");
-    };
-    const areaOf = (fn) => `${lineOf(fn)} L ${xAt(pts.length - 1).toFixed(1)} ${baseY.toFixed(1)} L ${padL} ${baseY.toFixed(1)} Z`;
-    const nowD = new Date();
-    const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    const startD = new Date(nowD.getTime() - 2 * 3600 * 1000);
-    const nowX = xAt(pts.length - 1).toFixed(1);
-    const t = this.text;
+    const w = info.m.watts, t = this.text;
+    const legend = (key, name, watts) => `<span class="wh-leg" style="--c:${WH_COLORS[key]}"><i></i>${esc(name)} ${esc(formatWatts(watts))}</span>`;
+    const alert = story.alert;
     const modal = this.$("wh-modal");
-    modal.innerHTML = `<div class="wh-head"><h3>${esc(zh ? "现在发生了什么" : "What's Happening")}</h3><button type="button" class="wh-close" id="wh-close">×</button></div>
-      <div class="wh-story"><span class="wh-sun">${esc(sunPart)}</span> ${esc(flowPart)} ${esc(concl)}</div>
-      <div class="wh-disclaimer">${esc(zh ? "按实时能流规则生成，仅供参考" : "Generated from live flow rules. For reference only.")}</div>
-      ${alertHtml}
-      <div class="wh-chart-box"><div class="wh-chart-title">${esc(zh ? `现在 · ${hm(nowD)}` : `Now · ${hm(nowD)}`)}</div>
-        <div class="wh-chart-sub">${esc(kindText)}${reason ? ` · ${esc(reason)}` : ""}</div>
-        <div class="wh-chart"><svg viewBox="0 0 ${W} ${H}">
-          <defs><linearGradient id="swh-pv" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b" stop-opacity=".34"/><stop offset="100%" stop-color="#f59e0b" stop-opacity=".02"/></linearGradient>
-          <linearGradient id="swh-ld" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity=".28"/><stop offset="100%" stop-color="#10b981" stop-opacity=".02"/></linearGradient>
-          <linearGradient id="swh-bt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8b5cf6" stop-opacity=".28"/><stop offset="100%" stop-color="#8b5cf6" stop-opacity=".02"/></linearGradient></defs>
-          <text x="0" y="10" fill="var(--secondary-text-color,#64748b)" opacity=".78" font-size="9.5">kW</text>
-          ${[0, maxKw / 2, maxKw].map((kv) => `<line x1="${padL}" y1="${yAt(kv * 1000).toFixed(1)}" x2="${W - padR}" y2="${yAt(kv * 1000).toFixed(1)}" stroke="var(--divider-color,rgba(148,163,184,.28))"/><text x="${padL - 5}" y="${(yAt(kv * 1000) + 3).toFixed(1)}" text-anchor="end" fill="var(--secondary-text-color,#64748b)" opacity=".78" font-size="9.5">${kv}</text>`).join("")}
-          <path d="${areaOf((p) => p.solar)}" fill="url(#swh-pv)"/><path d="${areaOf((p) => p.load)}" fill="url(#swh-ld)"/>${hasBat ? `<path d="${areaOf((p) => p.bat)}" fill="url(#swh-bt)"/>` : ""}
-          <path d="${lineOf((p) => p.solar)}" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/><path d="${lineOf((p) => p.load)}" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
-          ${hasBat ? `<path d="${lineOf((p) => p.bat)}" fill="none" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round"/>` : ""}
-          <path d="${lineOf((p) => p.grid)}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="3 3"/>
-          <line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${baseY}" stroke="var(--primary-color,#03a9f4)" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="2 2"/><circle cx="${nowX}" cy="${yAt(Math.max(0, w.solar || 0)).toFixed(1)}" r="3.4" fill="var(--primary-color,#03a9f4)" stroke="var(--card-background-color,#fff)" stroke-width="1.4"/>
-          <text x="${padL}" y="${H - 4}" fill="var(--secondary-text-color,#64748b)" opacity=".75" font-size="9.5">${hm(startD)}</text>
-          <text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="var(--secondary-text-color,#64748b)" opacity=".75" font-size="9.5">${hm(nowD)}</text>
-        </svg></div>
-        <div class="wh-legend"><span class="wh-leg" style="--c:#f59e0b"><i></i>${esc(t.solar)} ${esc(formatWatts(w.solar))}</span>
-          <span class="wh-leg" style="--c:#10b981"><i></i>${esc(t.load)} ${esc(formatWatts(w.load))}</span>
-          ${hasBat ? `<span class="wh-leg" style="--c:#8b5cf6"><i></i>${esc(t.battery || (zh ? "储能电池" : "Battery"))} ${esc(formatWatts(w.battery))}</span>` : ""}
-          <span class="wh-leg" style="--c:#3b82f6"><i></i>${esc(t.grid)} ${esc(formatWatts(w.grid))}</span></div></div>
-      <div class="wh-nav"><button type="button" disabled>‹</button><div class="wh-nav-mid"><b>${hm(startD)}–${esc(zh ? "现在" : "Now")}</b><span>${esc(zh ? "当前时段" : "Current")}</span></div><button type="button" disabled>›</button></div>`;
+    modal.setAttribute("aria-label", h.title);
+    modal.innerHTML = `<div class="wh-head"><h3>${esc(h.title)}</h3><button type="button" class="wh-close" id="wh-close" aria-label="×">×</button></div>
+      <div class="wh-story"><span class="wh-sun">${esc(story.sun)}</span> ${esc(story.flow)} ${esc(story.conclusion)}</div>
+      <div class="wh-disclaimer">${esc(h.note)}</div>
+      ${alert ? `<div class="wh-alert ${alert.fault ? "fault" : ""}"><div class="wh-alert-ttl"><span class="wh-alert-dot">!</span><span>${esc(alert.title)}</span></div><div class="wh-alert-body">${esc(alert.guide)}</div></div>` : ""}
+      <div class="wh-chart-box"><div class="wh-chart-title">${esc(info.kindText)}</div>
+        <div class="wh-chart-sub">${esc(info.reason || "")}</div>
+        <div class="wh-chart" id="wh-chart"></div>
+        <div class="wh-legend">${legend("solar", t.solar, w.solar)}${legend("load", t.load, w.load)}
+          ${info.m.battery !== "missing" ? legend("battery", t.batteryShort, w.battery) : ""}${legend("grid", t.grid, w.grid)}</div></div>
+      <div class="wh-nav"><button type="button" id="wh-prev">‹</button><div class="wh-nav-mid"><b id="wh-span"></b></div><button type="button" id="wh-next">›</button></div>`;
     modal.querySelector("#wh-close").addEventListener("click", () => this.closeWhatHappening());
-    if (!this._onWhKey && typeof document !== "undefined") {
-      this._onWhKey = (e) => { if (e.key === "Escape" && this._whOpen) this.closeWhatHappening(); };
-      document.addEventListener("keydown", this._onWhKey);
-    }
+    modal.querySelector("#wh-prev").setAttribute("aria-label", h.earlier);
+    modal.querySelector("#wh-next").setAttribute("aria-label", h.later);
+    modal.querySelector("#wh-prev").addEventListener("click", () => this.drawHappening(this._whBack + 1));
+    modal.querySelector("#wh-next").addEventListener("click", () => this.drawHappening(this._whBack - 1));
+    this._onWhKey = (e) => { if (e.key === "Escape") this.closeWhatHappening(); };
+    document.addEventListener("keydown", this._onWhKey);
     this.$("wh-backdrop").hidden = false;
+    this._whRelease = closeOnBack(() => this.closeWhatHappening(false));
+    this.drawHappening(0);
   }
 
-  closeWhatHappening() {
-    this._whOpen = false;
-    if (this.$?.("wh-backdrop")) this.$("wh-backdrop").hidden = true;
-    if (this._onWhKey && typeof document !== "undefined") {
-      document.removeEventListener("keydown", this._onWhKey);
-      this._onWhKey = null;
+  // The recorded power of two hours, `back` windows ago (0 = until now): real history,
+  // or a line saying there is none.
+  async drawHappening(back) {
+    this._whBack = Math.min(Math.max(back, 0), WH_BACK_MAX);
+    const at = this._whBack, hass = this._hass, c = this.config, t = this.text, h = translate(hass, "happening");
+    const end = Date.now() - at * WH_SPAN_MS, start = end - WH_SPAN_MS;
+    const lang = hass.locale?.language || undefined;
+    const hm = (ms) => new Date(ms).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+    const modal = this.$("wh-modal"), box = modal.querySelector("#wh-chart");
+    modal.querySelector("#wh-span").textContent = `${hm(start)}–${at ? hm(end) : h.now}`;
+    modal.querySelector("#wh-prev").disabled = at >= WH_BACK_MAX;
+    modal.querySelector("#wh-next").disabled = at === 0;
+    const wanted = { solar: c.solar_entity, load: c.load_entity, battery: c.battery_entity, grid: c.grid_entity };
+    let rows = null;
+    try {
+      rows = await hass.callWS({ type: "history/history_during_period", start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(), entity_ids: Object.values(wanted),
+        minimal_response: true, no_attributes: true, significant_changes_only: false });
+    } catch (e) { /* no recorder: said below */ }
+    if (!this._whOpen || at !== this._whBack) return;
+    const series = Object.entries(wanted).map(([key, id]) => {
+      const points = curvePoints(rows?.[id], start, hass.states[id]?.attributes?.unit_of_measurement || "kW", false, WH_SPAN_MS);
+      const last = points[points.length - 1];
+      // The last reading held until the end of the window.
+      if (last && !points.offline && last.t < WH_SPAN_MS - CURVE_BUCKET_MS) points.push({ t: WH_SPAN_MS, v: points.lastV });
+      return { key, points };
+    }).filter((line) => line.points.length);
+    if (!series.length) { box.innerHTML = `<div class="wh-none"></div>`; box.firstChild.textContent = h.noHistory; return; }
+    const { min, max, step } = curveScale(series.flatMap((line) => line.points));
+    const W = 380, H = 138, left = 30, right = 8, top = 14, bottom = 20;
+    const x = (ms) => left + (ms / WH_SPAN_MS) * (W - left - right), y = (v) => top + ((max - v) / (max - min)) * (H - top - bottom);
+    let grid = "";
+    for (let v = min; v <= max + step / 2; v += step) {
+      const value = Math.round(v * 100) / 100;
+      grid += `<line x1="${left}" x2="${W - right}" y1="${y(value).toFixed(1)}" y2="${y(value).toFixed(1)}" stroke="var(--divider-color)" ${value === 0 ? "" : 'stroke-dasharray="2 3"'}/>`
+        + `<text x="${left - 5}" y="${(y(value) + 3).toFixed(1)}" text-anchor="end">${value}</text>`;
     }
+    const lines = series.map((line) => `<path d="${pointRuns(line.points).map((run) => run.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(" ")).join(" ")}"`
+      + ` fill="none" stroke="${WH_COLORS[line.key]}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`).join("");
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${Object.keys(wanted).map((k) => (k === "battery" ? t.batteryShort : t[k])).join(", ")}: kW">`
+      + `<text x="0" y="9">kW</text>${grid}${lines}<text x="${left}" y="${H - 4}">${hm(start)}</text><text x="${W - right}" y="${H - 4}" text-anchor="end">${hm(end)}</text></svg>`;
   }
 
-  disconnectedCallback() {
-    this.closeWhatHappening();
+  closeWhatHappening(stay = true) {
+    if (!this._whOpen) return;
+    this._whOpen = false;
+    this.$("wh-backdrop").hidden = true;
+    document.removeEventListener("keydown", this._onWhKey);
+    this._whRelease?.(stay);
   }
 
   getCardSize() { return 6; }
@@ -2249,19 +2284,17 @@ function midnight(now = new Date()) {
 // History rows to time-weighted 5-minute averages in kW (or raw unit when raw=true):
 // [{t: ms since midnight, v}] with `.lastV` carrying the actual final recorded state value
 // so brief pulses followed by 0 W do not hold a stale bucket average across hours of standby.
+// While the inverter was offline ("unavailable") there is no reading: no points, the first
+// point after it is marked `gap`, and `.offline` says the rows end that way.
 function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
   const scale = raw ? 1 : ({ W: 0.001, kW: 1, MW: 1000 }[unit] ?? 0.001);
   const samples = [];
   for (const row of rows || []) {
-    const value = Number(row.s ?? row.state);
+    const state = row.s ?? row.state;
+    const value = state === "" || state === null || state === undefined ? NaN : Number(state);
     const when = row.lu !== undefined ? row.lu * 1000 : Date.parse(row.last_updated || row.last_changed);
-    if (!Number.isFinite(value) || !Number.isFinite(when)) continue;
-    samples.push({ t: Math.max(0, Math.min(endMs, when - start)), v: value * scale });
-  }
-  if (!samples.length) {
-    const empty = [];
-    empty.lastV = null;
-    return empty;
+    if (!Number.isFinite(when)) continue;
+    samples.push({ t: Math.max(0, Math.min(endMs, when - start)), v: Number.isFinite(value) ? value * scale : null });
   }
   samples.sort((a, b) => a.t - b.t);
   const buckets = new Map();
@@ -2273,6 +2306,7 @@ function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
   };
   for (let i = 0; i < samples.length; i++) {
     const cur = samples[i];
+    if (cur.v === null) continue;
     const nextT = i + 1 < samples.length
       ? samples[i + 1].t
       : Math.min(endMs, (Math.floor(cur.t / CURVE_BUCKET_MS) + 1) * CURVE_BUCKET_MS);
@@ -2288,11 +2322,26 @@ function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
       pos = bEnd;
     }
   }
-  const pts = [...buckets.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([key, b]) => ({ t: key * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: b.w > 0 ? b.wsum / b.w : 0 }));
-  pts.lastV = samples[samples.length - 1].v;
+  const keys = [...buckets.keys()].sort((a, b) => a - b);
+  // A reading fills its time until the next one, so a missing bucket is time offline.
+  const pts = keys.map((key, i) => {
+    const b = buckets.get(key);
+    return { t: key * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: b.w > 0 ? b.wsum / b.w : 0,
+      ...(i && key - keys[i - 1] > 1 ? { gap: true } : {}) };
+  });
+  const last = samples[samples.length - 1];
+  pts.lastV = last ? last.v : null;
+  pts.offline = Boolean(last && last.v === null);
   return pts;
+}
+
+// The points in unbroken runs: a line stops where the inverter was offline.
+function pointRuns(points) {
+  return (points || []).reduce((runs, p) => {
+    if (!runs.length || p.gap) runs.push([]);
+    runs[runs.length - 1].push(p);
+    return runs;
+  }, []);
 }
 
 // A round axis step for the readings' range (kW).
@@ -2345,7 +2394,8 @@ function segKind({ solar, battery, grid }, th = SEG_TH) {
 function daySegments(series, until = 24 * 3600 * 1000) {
   const slots = Math.max(0, Math.min(96, Math.ceil(until / SEG_SLOT_MS)));
   const names = ["solar", "load", "battery", "grid"];
-  // Each reading per 15 minutes: the mean of its points there, else the last value held.
+  // Each reading per 15 minutes: the mean of its points there, else the last value held;
+  // nothing while the inverter was offline.
   const means = {};
   for (const name of [...names, ...(series.soc ? ["soc"] : [])]) {
     const points = series[name] || [];
@@ -2355,6 +2405,7 @@ function daySegments(series, until = 24 * 3600 * 1000) {
       let sum = 0, n = 0;
       while (i < points.length && points[i].t < (slot + 1) * SEG_SLOT_MS) { sum += points[i].v; n++; i++; }
       if (n) held = sum / n;
+      else if (i < points.length ? points[i].gap : points.offline) held = null;
       out[slot] = held;
     }
     means[name] = out;
@@ -2468,7 +2519,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       /* Bought / sold, discharged / charged: small, beside the name (the figure line is full). */
       .tile > div > b em{font-style:normal;font-weight:400;font-size:12px;margin-left:6px}
       .tile > div{flex:1;min-width:0}
-      .tile .spark{width:54px;height:22px;flex:none;opacity:.88;display:block}
+      /* The day's shape runs along the tile's foot, behind the text: beside it there was no
+         room left for the figure on a phone. */
+      .tile{position:relative;overflow:hidden} .tile > ha-icon,.tile > div{position:relative;z-index:1}
+      .tile .spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:12px;opacity:.4;pointer-events:none}
       .exp-line{stroke:#fb923c;stroke-width:1.4;stroke-dasharray:5 3;opacity:.88}
       .exp-lbl{font-size:9.5px;fill:#fb923c;font-weight:600}
       :host(.nobattery) .tile[data-key="battery"]{display:none}
@@ -2728,22 +2782,24 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const h = this.history[tab.power];
       let pts = h && h.day === day ? h.points : null;
       if (!pts || !pts.length) { sp.innerHTML = ""; continue; }
-      if (pts.length === 1) {
+      if (pts.length === 1 && !pts.offline) {
         const endT = Math.max(pts[0].t + CURVE_BUCKET_MS, nowMs);
         pts = [pts[0], { t: endT, v: pts[0].v }];
       }
       const vals = pts.map((p) => Math.abs(p.v));
       const max = Math.max(0.2, ...vals);
       const col = (CURVE_COLORS[tab.key] || CURVE_COLORS.load)[0];
-      const coords = pts.map((p) => {
-        const px = ((Math.min(Math.max(p.t, 0), dayMs) / dayMs) * 58 + 1).toFixed(1);
-        const py = (20 - (Math.abs(p.v) / max) * 17).toFixed(1);
-        return `${px},${py}`;
-      });
-      const firstX = coords[0].split(",")[0];
-      const lastX = coords[coords.length - 1].split(",")[0];
-      sp.innerHTML = `<polygon points="${firstX},21 ${coords.join(" ")} ${lastX},21" fill="${col}" fill-opacity="0.18"/>`
-        + `<polyline points="${coords.join(" ")}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+      sp.innerHTML = pointRuns(pts).map((run) => {
+        const coords = run.map((p) => {
+          const px = ((Math.min(Math.max(p.t, 0), dayMs) / dayMs) * 58 + 1).toFixed(1);
+          const py = (20 - (Math.abs(p.v) / max) * 17).toFixed(1);
+          return `${px},${py}`;
+        });
+        const firstX = coords[0].split(",")[0];
+        const lastX = coords[coords.length - 1].split(",")[0];
+        return `<polygon points="${firstX},21 ${coords.join(" ")} ${lastX},21" fill="${col}" fill-opacity="0.18"/>`
+          + `<polyline points="${coords.join(" ")}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+      }).join("");
     }
   }
 
@@ -2856,7 +2912,11 @@ class EnergyLibDayCurveCard extends HTMLElement {
       if (!h || h.day !== midnight().getTime() || state === this.seen[tab.power]) continue;
       this.seen[tab.power] = state;
       const w = stateWatts(this._hass, tab.power);
-      if (w === null) continue;
+      if (w === null) {
+        // Offline now: the line ends here until readings come back.
+        if (!h.points.offline) { h.points.offline = true; changed = true; }
+        continue;
+      }
       const t = Date.now() - h.day;
       const last = h.points[h.points.length - 1];
       const prevV = last ? last.v : 0;
@@ -2867,7 +2927,11 @@ class EnergyLibDayCurveCard extends HTMLElement {
       if (last && Math.floor(last.t / CURVE_BUCKET_MS) === Math.floor(t / CURVE_BUCKET_MS)) {
         last.n = (last.n || 1) + 1;
         last.v += (w / 1000 - last.v) / last.n; // running mean of the 5 minutes so far
-      } else h.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: w / 1000, n: 1 });
+      } else {
+        h.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: w / 1000, n: 1,
+          ...(h.points.offline ? { gap: true } : {}) });
+      }
+      h.points.offline = false;
       h.points.lastV = curKw;
       changed = true;
     }
@@ -2876,16 +2940,20 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const socSt = socEnt && this._hass.states[socEnt];
     if (hSoc && hSoc.day === midnight().getTime() && socSt && socSt !== this.seen[socEnt]) {
       this.seen[socEnt] = socSt;
-      const pct = Number(socSt.state);
+      const pct = socSt.state === "" ? NaN : Number(socSt.state);
       if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
         const t = Date.now() - hSoc.day;
         const last = hSoc.points[hSoc.points.length - 1];
         if (last && Math.floor(last.t / CURVE_BUCKET_MS) === Math.floor(t / CURVE_BUCKET_MS)) {
           last.n = (last.n || 1) + 1;
           last.v += (pct - last.v) / last.n;
-        } else hSoc.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: pct, n: 1 });
+        } else {
+          hSoc.points.push({ t: Math.floor(t / CURVE_BUCKET_MS) * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: pct, n: 1,
+            ...(hSoc.points.offline ? { gap: true } : {}) });
+        }
+        hSoc.points.offline = false;
         changed = true;
-      }
+      } else hSoc.points.offline = true;
     }
     if (wokeFromStandby && this.forecastWs() && Date.now() - this.forecastAt > 15 * 1000) {
       this.forecastAt = 0;
@@ -3020,7 +3088,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
       }
       const h = this.history[tab.power];
       let points = h && h.day === day ? h.points : null;
-      if (points?.length) {
+      // Offline at the end (or right now): the line stops at the last reading.
+      if (points?.length && !points.offline && !(this.offset === 0 && stateWatts(this._hass, tab.power) === null)) {
         const liveW = this.offset === 0 ? stateWatts(this._hass, tab.power) : null;
         const holdV = liveW !== null ? liveW / 1000 : (Number.isFinite(points.lastV) ? points.lastV : points[points.length - 1].v);
         const lastPt = points[points.length - 1];
@@ -3059,7 +3128,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       } else {
         const hs = socEnt && this.history[socEnt];
         if (hs && hs.day === day) socReal = hs.points || [];
-        if (this.offset === 0 && socReal.length && socReal[socReal.length - 1].t < nowMs - CURVE_BUCKET_MS) {
+        if (this.offset === 0 && socReal.length && !socReal.offline && socReal[socReal.length - 1].t < nowMs - CURVE_BUCKET_MS) {
           socReal = [...socReal, { t: nowMs, v: socReal[socReal.length - 1].v }];
         }
         if (this.offset === 0 && fDay) {
@@ -3109,21 +3178,21 @@ class EnergyLibDayCurveCard extends HTMLElement {
     svg.append(el("text", { x: 2, y: top - 2, class: "axis" }, "kW"));
     if (expLimitKw !== null && -expLimitKw >= min && -expLimitKw <= max) {
       const ly = y(-expLimitKw);
-      const zh = language(this._hass).startsWith("zh");
       svg.append(
         el("line", { x1: left, x2: CURVE_W - right, y1: ly, y2: ly, class: "exp-line" }),
         el("text", { x: CURVE_W - right - 2, y: ly - 3, class: "exp-lbl", "text-anchor": "end" },
-          zh ? `上网上限 ${expLimitKw} kW` : `Max feed-in ${expLimitKw} kW`),
+          fillText(translate(this._hass, "happening").limitLine, { limit: expLimitKw })),
       );
     }
-    // History keeps changes only: across a gap the reading held its last value, so
-    // the line stays level until just before the next one (no slope over the night).
-    const lineOf = (points, smooth = false) => points.map((p, i) => {
-      const prev = points[i - 1];
+    // History keeps changes only: between two readings the last value held, so the line
+    // stays level until just before the next one (no slope over the night). Where the
+    // inverter was offline there is no line at all.
+    const lineOf = (points, smooth = false) => pointRuns(points).map((run) => run.map((p, i) => {
+      const prev = run[i - 1];
       const hold = !smooth && prev && p.t - prev.t > 2 * CURVE_BUCKET_MS
         ? `L${x(p.t - CURVE_BUCKET_MS).toFixed(1)} ${y(prev.v).toFixed(1)} ` : "";
       return `${hold}${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
-    }).join(" ");
+    }).join(" ")).join(" ");
     if (!multi && drawn.length) {
       // Above zero in one colour, below in the other (import / export, discharge / charge).
       const points = drawn[0].points || [];
@@ -3149,7 +3218,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       svg.append(defs);
       if (points.length) {
         const line = lineOf(points);
-        const area = `${line} L${x(points[points.length - 1].t).toFixed(1)} ${y(0)} L${x(points[0].t).toFixed(1)} ${y(0)} Z`;
+        const area = pointRuns(points).map((run) => `${lineOf(run)} L${x(run[run.length - 1].t).toFixed(1)} ${y(0)} L${x(run[0].t).toFixed(1)} ${y(0)} Z`).join(" ");
         for (const [name, color] of [["up", up], ["down", down]]) {
           const g = el("g", { "clip-path": `url(#${id}-${name})` });
           g.append(el("path", { d: area, fill: `url(#${id}-${name}g)` }),
@@ -3191,7 +3260,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       for (const pct of [0, 50, 100]) {
         svg.append(el("text", { x: CURVE_W - right + 4, y: ySoc(pct) + 3, class: "axis", style: `fill:${CURVE_SOC_COLOR};opacity:.85` }, `${pct}%`));
       }
-      const socLineOf = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${ySoc(p.v).toFixed(1)}`).join(" ");
+      const socLineOf = (pts) => pointRuns(pts).map((run) => run.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${ySoc(p.v).toFixed(1)}`).join(" ")).join(" ");
       if (socReal.length > 1) {
         svg.append(el("path", { d: socLineOf(socReal), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.5, "stroke-opacity": 0.9, "stroke-linejoin": "round" }));
       }
@@ -3333,7 +3402,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const rows = list.map((p, i) => {
       if (i < hidden) return "";
       const kind = SEG_KINDS[p.kind];
-      const now = today && i === list.length - 1;
+      // Offline for a while: the last period is over, not "now".
+      const now = today && i === list.length - 1 && p.end >= until - SEG_SLOT_MS;
       const line = esc(lines[p.kind] || "").replace(/\{(pv|load|charge|discharge|imported|exported)\}/g, (_, k) => kwh(p[k]));
       const reasonChips = [];
       const segSoc = now && Number.isFinite(liveSoc) ? liveSoc : p.socEnd;
@@ -3393,7 +3463,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
       :host{display:block} ha-card{padding:16px 16px 14px}
       .head{display:flex;align-items:center;gap:8px} .head h3{margin:0;font-size:16px;font-weight:600}
       .head .now{margin-left:auto;font-size:13px;color:var(--secondary-text-color)} .head .now b{color:var(--primary-text-color);font-size:15px}
-      .wrap{position:relative;margin:18px 10px 4px;height:34px;touch-action:none;cursor:pointer}
+      .wrap{position:relative;margin:18px 10px 4px;height:34px}
       .track{position:absolute;inset:0;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--secondary-text-color) 16%,transparent)}
       .zone{position:absolute;top:0;bottom:0}
       .zone.reserve{background:color-mix(in srgb,${RANGE_COLORS.backup} 38%,transparent)}
@@ -3402,7 +3472,8 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
       .zone span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;white-space:nowrap;color:var(--primary-text-color);opacity:.85}
       .soc{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--primary-text-color);border-radius:1px;pointer-events:none}
       .knob{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid var(--card-background-color,#1c1c1c);
-        box-shadow:0 1px 4px rgba(0,0,0,.4);padding:0;cursor:grab;outline-offset:2px}
+        box-shadow:0 1px 4px rgba(0,0,0,.4);padding:0;cursor:grab;outline-offset:2px;touch-action:none}
+      .knob::after{content:"";position:absolute;inset:-12px;border-radius:50%} /* room for a finger */
       .knob:disabled{cursor:default;opacity:.5}
       .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:12px}
       .legend div{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--secondary-text-color);white-space:nowrap}
@@ -3429,7 +3500,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
     wrap.addEventListener("pointerdown", (e) => this.grab(e));
     wrap.addEventListener("pointermove", (e) => this.drag(e));
     wrap.addEventListener("pointerup", () => this.release());
-    wrap.addEventListener("pointercancel", () => this.release());
+    wrap.addEventListener("pointercancel", () => this.abandon());
     root.querySelectorAll(".knob").forEach((k) => k.addEventListener("keydown", (e) => this.key(e, k.dataset.key)));
   }
 
@@ -3477,26 +3548,30 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
     return rect.width ? ((e.clientX - rect.left) / rect.width) * 100 : null;
   }
 
+  // Only a handle moves a limit: these settings go to the inverter, so a touch on the bar
+  // (scrolling the page with a thumb) must not change them.
   grab(e) {
     if (this.disabled()) return;
     const at = this.percentAt(e);
-    if (at === null) return;
-    // The handle under the pointer, else the nearest one (on a tie the one the
-    // pointer is on the side of).
-    const keys = this.keys();
-    const knob = e.composedPath().find((n) => n.dataset?.key);
-    this.active = knob?.dataset.key || keys.reduce((best, k) => {
-      const d = Math.abs(this.value(k) - at), b = Math.abs(this.value(best) - at);
-      return d < b || (d === b && at > this.value(k)) ? k : best;
-    }, keys[0]);
+    const key = e.composedPath().find((n) => n.dataset?.key)?.dataset.key;
+    if (at === null || !key) return;
+    this.active = key;
+    this.grabbedAt = at - this.value(key); // the finger is rarely on the handle's middle
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    this.set(this.active, at);
   }
 
   drag(e) {
     if (!this.active) return;
     const at = this.percentAt(e);
-    if (at !== null) this.set(this.active, at);
+    if (at !== null) this.set(this.active, at - this.grabbedAt);
+  }
+
+  // The system took the gesture over (a scroll, a call): nothing is written.
+  abandon() {
+    if (!this.active) return;
+    delete this.draft[this.active];
+    this.active = null; this.limited = false;
+    this.render();
   }
 
   release() {
@@ -3531,7 +3606,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
       this.message = t.applied;
     } catch (error) {
       // Back to the device's value, with the reason.
-      this.message = error?.message || String(error);
+      this.message = await errorText(this._hass, error);
       this.failed = true;
     } finally {
       delete this.draft[key];
@@ -3589,6 +3664,8 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
     }
     $("legend").innerHTML = keys.map((k) => `<div><span class="dot" style="background:${RANGE_COLORS[k]}"></span>${name[k]} <b>${fmt(this.value(k))}</b></div>`).join("");
     const fill = (text) => (text || "").replace("{min}", Math.round(min ?? 0)).replace("{backup}", Math.round(backup ?? 0)).replace("{max}", Math.round(max));
+    // Without the device's values there is nothing to explain (it read "stops at 0%").
+    $("desc").hidden = min === null || backup === null;
     $("desc").textContent = this.limited ? t.rangeOrder : fill(t.rangeDesc) + (keys.includes("max") ? fill(t.rangeDescMax) : "");
     const mode = this.config.mode_entity && hass.states[this.config.mode_entity]?.state;
     const paused = ["backup", "pv_charge_priority", "remote"].includes(mode);
@@ -3596,7 +3673,7 @@ class EnergyLibBatteryRangeCard extends HTMLElement {
     const modeHint = mode === "backup" ? fill(t.rangeModeBackup)
       : mode === "pv_charge_priority" ? (t.rangeModePvPriority || "")
       : mode === "remote" ? (t.rangeModeRemote || "") : "";
-    $("mode-hint").hidden = !modeHint;
+    $("mode-hint").hidden = !modeHint || min === null;
     if (modeHint) $("mode-hint-text").textContent = modeHint;
     $("msg").hidden = !this.message;
     $("msg").textContent = this.message;
@@ -3616,17 +3693,41 @@ class EnergyLibHealthCard extends HTMLElement {
   setConfig(config) { this.config = config; }
   getCardSize() { return 3; }
   disconnectedCallback() {
+    if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; this._diagStep = Infinity; }
+  }
+
+  // The check reads the inverter again (not only what the page already shows), then
+  // goes through the lines one by one.
+  async diagnose() {
+    if (this._diagBusy) return;
     if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
+    this._diagOpen = this._diagBusy = true;
+    this._diagStep = 0;
+    this.render();
+    try {
+      await this._hass.callService("homeassistant", "update_entity", { entity_id: this.config.link_entities || [] }, undefined, false);
+    } catch (e) { /* the inverter does not answer: its line says so */ }
+    this._diagBusy = false;
+    this._diagAt = Date.now();
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) this._diagStep = Infinity;
+    else if (this.isConnected) {
+      this._diagTimer = setInterval(() => {
+        this._diagStep += 1;
+        if (this._diagStep >= this.rows().length) { clearInterval(this._diagTimer); this._diagTimer = null; }
+        this.render();
+      }, 300);
+    }
+    this.render();
   }
 
   set hass(hass) {
     if (!this.config) return;
+    this._hass = hass; // also for the check's button, when nothing here changed
     const c = this.config;
     const ids = [...(c.link_entities || []), c.alarm_entity, c.meter_entity, c.running_entity].filter(Boolean);
     const key = ids.map((id) => hass.states[id]).concat(hass.locale?.language);
     if (this._key && key.every((v, i) => v === this._key[i])) return;
     this._key = key;
-    this._hass = hass;
     this.render();
   }
 
@@ -3677,23 +3778,18 @@ class EnergyLibHealthCard extends HTMLElement {
 
   render() {
     const t = translate(this._hass, "dashboard");
-    const zh = language(this._hass).startsWith("zh");
+    const d = translate(this._hass, "diagnosis");
     const rows = this.rows();
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     const worst = rows.some((r) => r.level === "bad") ? "bad" : rows.some((r) => r.level === "warn") ? "warn" : "ok";
     const okCount = rows.filter((r) => r.level === "ok").length;
     const noteCount = rows.length - okCount;
-    const diagDone = Boolean(this._diagOpen && this._diagStep >= rows.length);
+    const diagDone = Boolean(this._diagOpen && !this._diagBusy && this._diagStep >= rows.length);
     const starSvg = `<svg viewBox="0 0 24 24" fill="currentColor" style="width:12px;height:12px" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2z"/></svg>`;
-    const diagConclusion = (() => {
-      const badRow = rows.find((r) => r.level === "bad");
-      const warnRow = rows.find((r) => r.level === "warn");
-      if (!badRow && !warnRow) return zh ? "全部体检项正常，系统健康，当前无需处理。" : "All checks passed. System is healthy—no action needed.";
-      if (badRow?.name === t.healthLink) return zh ? "通信链路离线：请检查采集棒供电与 Wi-Fi/网线连接，必要时重启采集棒。" : "Communication offline: check logger power and network connection.";
-      if (badRow) return zh ? "检测到设备故障告警：建议联系安装商或售后技术支持排查。" : "Equipment fault detected: please contact your installer or service support.";
-      if (warnRow?.name === t.healthGrid) return zh ? "设备本身正常，受外部电网波动或脱网保护影响；电网恢复后自动并网，如晴天频繁发生请联系供电公司。" : "Equipment is healthy; external grid disturbance detected. Contact your grid utility if frequent.";
-      return zh ? "存在提示项，请按上方说明核查或持续观察。" : "Advisory notice found above; review details or monitor.";
-    })();
+    const badRow = rows.find((r) => r.level === "bad"), warnRow = rows.find((r) => r.level === "warn");
+    const diagConclusion = badRow ? (badRow.name === t.healthLink ? d.endOffline : d.endFault)
+      : warnRow ? (warnRow.name === t.healthGrid ? d.endGrid : d.endNote) : d.endOk;
+    const diagTime = () => new Date(this._diagAt).toLocaleTimeString(this._hass.locale?.language || undefined, { hour: "2-digit", minute: "2-digit" });
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{display:block} ha-card{padding:14px 16px 10px}
@@ -3701,7 +3797,7 @@ class EnergyLibHealthCard extends HTMLElement {
       .sum{font-size:13px;font-weight:600}
       .btn-diag{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;font-weight:600;
         cursor:pointer;color:#fff;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
-      .btn-diag:hover{opacity:.9}
+      .btn-diag:hover{opacity:.9} .btn-diag:disabled{opacity:.6;cursor:default}
       .btn-mini{border:1px solid var(--divider-color);border-radius:8px;padding:3px 9px;background:var(--secondary-background-color);
         color:var(--primary-text-color);font:inherit;font-size:12px;cursor:pointer}
       .diag-wrap{margin:10px 0 8px;display:flex;flex-direction:column;gap:10px}
@@ -3740,37 +3836,25 @@ class EnergyLibHealthCard extends HTMLElement {
     </style><ha-card>
       <div class="head"><ha-icon icon="mdi:stethoscope"></ha-icon><h3>${esc(t.healthTitle)}</h3>
         <span class="sum ${worst}">${esc({ ok: t.healthAllOk, warn: t.healthSomeWarn, bad: t.healthSomeBad }[worst])}</span>
-        <button type="button" class="btn-diag" id="diag-btn">${starSvg}<span>${esc(zh ? "一键体检" : "Diagnose")}</span></button></div>
+        <button type="button" class="btn-diag" id="diag-btn" ${this._diagOpen && !diagDone ? "disabled" : ""}>${starSvg}<span>${esc(d.button)}</span></button></div>
       ${this._diagOpen ? `<div class="diag-wrap"><div class="diag-card"><div class="diag-top">
         <span class="diag-orb ${diagDone ? "" : "spin"}"><i style="background:#38bdf8"></i><i style="background:#34d399"></i><i style="background:#fbbf24"></i><i style="background:#a78bfa"></i></span>
-        <div><b>${esc(diagDone ? (zh ? "诊断完成" : "Diagnosis completed") : (zh ? "正在体检..." : "Running..."))}</b>
-          <span>${esc(diagDone ? (zh ? `共检测 ${rows.length} 项 · ${noteCount} 项需关注` : `${rows.length} checked · ${noteCount} to note`) : `${Math.min(this._diagStep + 1, rows.length)} / ${rows.length}`)}</span></div></div>
+        <div><b>${esc(diagDone ? fillText(d.done, { time: diagTime() }) : d.running)}</b>
+          <span>${esc(diagDone ? fillText(d.count, { total: rows.length, note: noteCount }) : this._diagBusy ? "" : `${Math.min(this._diagStep + 1, rows.length)} / ${rows.length}`)}</span></div></div>
         ${rows.map((r, i) => {
-          const st = i < this._diagStep ? "done" : i === this._diagStep && !diagDone ? "checking" : "";
+          const st = this._diagBusy ? "" : i < this._diagStep ? "done" : i === this._diagStep && !diagDone ? "checking" : "";
           const glyph = st === "done" ? (r.level === "ok" ? "✓" : "!") : "";
-          return `<div class="diag-step ${st} lvl-${r.level}"><span class="diag-chk">${glyph}</span><span>${esc(r.name)} · ${esc(r.text)}</span></div>`;
+          return `<div class="diag-step ${st} lvl-${r.level}"><span class="diag-chk">${glyph}</span><span>${esc(r.name)}${st === "done" ? ` · ${esc(r.text)}` : ""}</span></div>`;
         }).join("")}</div>
         ${diagDone ? `<div class="diag-card"><div class="rep-kpis">
-          <div class="rep-kpi ok"><strong>${okCount}</strong><span>${esc(zh ? "正常" : "Normal")}</span></div>
-          <div class="rep-kpi ${worst}"><strong>${noteCount}</strong><span>${esc(zh ? "需关注" : "Notice")}</span></div></div>
-          <div class="rep-concl"><b>${starSvg}${esc(zh ? "综合诊断结论" : "Diagnostic conclusion")}</b><div>${esc(diagConclusion)}</div></div>
-          <div style="text-align:right"><button type="button" class="btn-mini" id="diag-close">${esc(zh ? "收起报告" : "Close")}</button></div></div>` : ""}</div>` : ""}
+          <div class="rep-kpi ok"><strong>${okCount}</strong><span>${esc(d.normal)}</span></div>
+          <div class="rep-kpi ${worst}"><strong>${noteCount}</strong><span>${esc(d.note)}</span></div></div>
+          <div class="rep-concl"><b>${starSvg}${esc(d.conclusion)}</b><div>${esc(diagConclusion)}</div></div>
+          <div style="text-align:right"><button type="button" class="btn-mini" id="diag-close">${esc(d.close)}</button></div></div>` : ""}</div>` : ""}
       ${rows.map((r) => `<div class="row ${r.level}"><ha-icon icon="${r.icon}"></ha-icon><span class="name">${esc(r.name)}</span>
         <span class="state">${esc(r.text)}</span>${r.help ? `<span class="help">${esc(r.help)}</span>` : ""}</div>`).join("")}
     </ha-card>`;
-    root.getElementById("diag-btn")?.addEventListener("click", () => {
-      if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
-      this._diagOpen = true;
-      this._diagStep = 0;
-      const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-      if (reduced) { this._diagStep = rows.length; this.render(); return; }
-      this.render();
-      this._diagTimer = setInterval(() => {
-        this._diagStep += 1;
-        if (this._diagStep >= rows.length) { clearInterval(this._diagTimer); this._diagTimer = null; }
-        this.render();
-      }, 300);
-    });
+    root.getElementById("diag-btn")?.addEventListener("click", () => this.diagnose());
     root.getElementById("diag-close")?.addEventListener("click", () => {
       if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
       this._diagOpen = false;
@@ -3782,13 +3866,17 @@ class EnergyLibHealthCard extends HTMLElement {
 // A sheet over the page (12-04, after a reference app's drawers): details or an operation
 // open over the page instead of a jump to another page. Centred on a wide screen, from
 // the bottom on a phone. It sits on <body> (HA's theme variables are on <html>), so its
-// content gets hass from the card that opened it. Esc, the backdrop or X close it.
+// content gets hass from the card that opened it. Esc, the backdrop, X or the phone's
+// back button close it.
 class EnergyLibSheet extends HTMLElement {
   static open({ title, icon, body, owner }) {
-    document.querySelectorAll("energylib-sheet").forEach((s) => s.close());
+    document.querySelectorAll("energylib-sheet").forEach((s) => s.close(false));
     const sheet = document.createElement("energylib-sheet");
     sheet.show(title, icon, body, owner);
+    sheet.opener = document.activeElement;
     document.body.append(sheet);
+    sheet.release = closeOnBack(() => sheet.close(false));
+    sheet.shadowRoot.getElementById("x").focus?.();
     return sheet;
   }
 
@@ -3825,9 +3913,12 @@ class EnergyLibSheet extends HTMLElement {
 
   set hass(hass) { if (this.body) this.body.hass = hass; }
 
-  close() {
+  // stay = false: another page or HA's own dialog follows at once.
+  close(stay = true) {
     window.removeEventListener("keydown", this.onKey);
+    this.release?.(stay);
     this.remove();
+    if (stay) this.opener?.focus?.();
     if (this.owner?.sheet === this) this.owner.sheet = null;
   }
 }
@@ -3901,7 +3992,7 @@ class EnergyLibDetailList extends HTMLElement {
         this._enabledPending.add(entity_id);
       }
     } catch (error) {
-      this._enableError = error?.message || String(error);
+      this._enableError = await errorText(hass, error);
     } finally {
       ids.forEach((id) => this._enabling.delete(id));
       this.render();
@@ -4069,7 +4160,7 @@ class EnergyLibOutageCard extends HTMLElement {
       /* A phone: the three figures still on one line. */
       @container (max-width:380px){.sum{gap:14px}.sum b{font-size:17px}}
       .none{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--secondary-text-color)}
-      .none ha-icon{color:#38d39f}
+      .none ha-icon{color:#38d39f} .none.unsure ha-icon{color:var(--secondary-text-color)}
       .row{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--divider-color);font-size:13px}
       .row:first-of-type{margin-top:8px}
       .row ha-icon{--mdc-icon-size:18px;color:#ff9f43} .row .when{flex:1;font-variant-numeric:tabular-nums} .row b{font-weight:600}
@@ -4102,7 +4193,10 @@ class EnergyLibOutageCard extends HTMLElement {
     try {
       const r = await hass.callWS({ type: "history/history_during_period", start_time: start.toISOString(), entity_ids: [this.config.entity],
         minimal_response: true, no_attributes: true, significant_changes_only: false });
-      this.periods = outagePeriods(r?.[this.config.entity]);
+      const rows = r?.[this.config.entity] || [];
+      const known = (row) => !UNKNOWN_STATES.includes(row.s ?? row.state);
+      this.coverage = { known: rows.some(known), missing: !rows.every(known) };
+      this.periods = outagePeriods(rows);
     } catch (e) { /* HA still starting: the next update tries again */ } finally { this.loading = false; }
     this.render();
   }
@@ -4122,7 +4216,11 @@ class EnergyLibOutageCard extends HTMLElement {
     };
     const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     if (!list.length) {
-      $("body").innerHTML = `<div class="none"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${esc(t.outageNone)}</div>`;
+      // "No outage" only for the time there are records of.
+      const c = this.coverage || {};
+      const [icon, text] = !c.known ? ["mdi:help-circle-outline", t.outageNoData]
+        : c.missing ? ["mdi:check-circle-outline", t.outageNonePart] : ["mdi:check-circle-outline", t.outageNone];
+      $("body").innerHTML = `<div class="none${c.known ? "" : " unsure"}"><ha-icon icon="${icon}"></ha-icon>${esc(text)}</div>`;
       return;
     }
     const total = list.reduce((s, p) => s + p.end - p.start, 0);
@@ -4346,7 +4444,7 @@ class EnergyLibModeCard extends HTMLElement {
       this.failed = false;
     } catch (error) {
       // Show the device's mode again, with the reason.
-      this.message = error?.message || String(error);
+      this.message = await errorText(hass, error);
       this.failed = true;
     } finally {
       this.picked = null;
@@ -4600,7 +4698,7 @@ class EnergyLibTouCard extends HTMLElement {
       this.message = t.applied;
     } catch (error) {
       // Keep the draft so it can be corrected and saved again.
-      this.message = error?.message || String(error);
+      this.message = await errorText(hass, error);
       this.failed = true;
     } finally {
       this.busy = false; this._key = null; this.render();
@@ -4627,7 +4725,7 @@ class EnergyLibTouCard extends HTMLElement {
         }
         this.message = t.applied;
       } catch (error) {
-        this.message = error?.message || String(error);
+        this.message = await errorText(hass, error);
         this.failed = true;
       } finally {
         this.busy = false; this._key = null; this.render();
@@ -4645,7 +4743,7 @@ class EnergyLibTouCard extends HTMLElement {
         await hass.callService("switch", "turn_on", { entity_id: this.config.grid_charge_entity });
         this.message = t.applied;
       } catch (error) {
-        this.message = error?.message || String(error);
+        this.message = await errorText(hass, error);
         this.failed = true;
       } finally {
         this.busy = false; this._key = null; this.render();
@@ -4692,7 +4790,9 @@ class EnergyLibTouCard extends HTMLElement {
     const standbyText = !inactive ? "" : modeLocked ? (t.touModeLocked || "").replace("{mode}", this.modeWord(modeState))
       : modeState ? (t.touStandby || "").replace("{mode}", this.modeWord(modeState)) : (t.touInactive || "");
     const gridChargeOff = !offline && plan.periods.some((p) => p.type === "charge") && c.grid_charge_entity && hass.states[c.grid_charge_entity]?.state === "off";
+    const unreadable = sensor?.attributes?.readable === false;
     const hints = [
+      unreadable ? `<div class="hint warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${esc(t.touUnreadable)}</span></div>` : "",
       remote && t.touRemote ? `<div class="hint lock"><ha-icon icon="mdi:lock-outline"></ha-icon><span>${esc(t.touRemote)}</span></div>` : "",
       inactive && standbyText ? `<div class="hint"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>${esc(standbyText)}</span>${canActivate ? `<button type="button" class="hint-btn" data-action="activate-tou" ${this.busy ? "disabled" : ""}>${esc(t.touActivate)}</button>` : ""}</div>` : "",
       gridChargeOff && t.touGridChargeOff ? `<div class="hint warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${esc(t.touGridChargeOff)}</span><button type="button" class="hint-btn" data-action="enable-grid-charge" ${this.busy ? "disabled" : ""}>${esc(t.touEnableGridCharge)}</button></div>` : "",
@@ -4700,7 +4800,7 @@ class EnergyLibTouCard extends HTMLElement {
     // While the plan is not in use (another EMS mode) only the title line shows; a
     // tap opens it. Never folded with unsaved edits, nor on the phone's control page
     // ("unfolded", 12-04, user: the page has the room).
-    const foldable = (sensor?.state === "inactive" || (modeState !== null && !remote && modeState !== "time_of_use")) && !this.config.unfolded;
+    const foldable = (sensor?.state === "inactive" || (modeState !== null && !remote && modeState !== "time_of_use")) && !unreadable && !this.config.unfolded;
     const folded = foldable && !this.open && !this.draft && !this.form;
     const summary = plan.periods.length ? ` · ${plan.periods.length}` : "";
     this.root.innerHTML = `<style>
@@ -5076,7 +5176,11 @@ class EnergyLibDispatchCard extends HTMLElement {
       max_power_kw: states[this.config.power_entity]?.attributes.max,
     };
   }
-  showError(error) { this.el("error").textContent = error.message || String(error); this.el("error").hidden = false; }
+  showError(error, id = "error") {
+    this.shownError = error;
+    this.el(id).textContent = error.message || String(error); this.el(id).hidden = false;
+    errorText(this._hass, error).then((text) => { if (this.shownError === error) this.el(id).textContent = text; });
+  }
   saveOnly() {
     if (this.busy || !this.accessEnabled) return;
     let snapshot;
@@ -5135,7 +5239,7 @@ class EnergyLibDispatchCard extends HTMLElement {
       await this.queue.catch(() => {});
       await this._hass.callService("energylib", "set_remote_access", { device_id: this.config.device_id, enabled: !this.accessEnabled });
     } catch (error) {
-      this.el("access-error").textContent = error.message || String(error); this.el("access-error").hidden = false;
+      this.showError(error, "access-error");
     } finally { this.busy = false; this.render(); }
   }
   render() {

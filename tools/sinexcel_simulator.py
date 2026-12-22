@@ -235,7 +235,7 @@ class BenchModel:
 
     def schedule(self):
         blocks = [[self.registers[a + i] for i in range(n)] for a, n in SCHEDULE_BLOCKS]
-        return _sx.decode_schedule(blocks, self.get_float(0x314E), tou_limits(self.config))
+        return _sx.decode_schedule(blocks, self.get_float(0x314E))
 
     def schedule_in_effect(self, today: date):
         """0xC0B6/0xC0B8: U32 local-date stamps bounding the TOU plan."""

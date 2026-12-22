@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "Dodaj urządzenie EnergyLIB",
         "description": "**Numer seryjny:** {serial}\n\n**Adres:** {host}:{port}\n\nUrządzenie EnergyLIB w sieci lokalnej. Zostanie dodane do odczytu mocy i poziomu baterii; jeśli urządzenie obsługuje sterowanie, można na nie zezwolić później w opcjach. Kierunki mocy nie zostały jeszcze sprawdzone na tym typie urządzenia."
+      },
+      "reconfigure": {
+        "title": "Zmień adres falownika",
+        "description": "Podaj nowy adres. Musi to być ten sam falownik; historia i ustawienia zostaną zachowane.",
+        "data": {
+          "host": "Adres IP lub nazwa hosta",
+          "port": "Port Modbus TCP",
+          "unit_id": "Identyfikator jednostki Modbus"
+        }
       }
     },
     "error": {
       "cannot_connect": "Nie można odczytać urządzenia. Sprawdź adres, port i identyfikator jednostki.",
       "unsupported_device": "Urządzenie nie pasuje do tego profilu.",
-      "identity_mismatch": "Tożsamość urządzenia nie zgadza się z wykryciem."
+      "identity_mismatch": "Tożsamość urządzenia nie zgadza się z wykryciem.",
+      "different_inverter": "Pod tym adresem odpowiada inny falownik."
     },
     "abort": {
       "already_configured": "Urządzenie jest już skonfigurowane.",
       "already_in_progress": "Konfiguracja jest już w toku.",
       "identity_mismatch": "Tożsamość urządzenia nie zgadza się z wykryciem.",
-      "unsupported_discovery": "Nieobsługiwany transport, uwierzytelnianie lub kontrakt wykrywania."
+      "unsupported_discovery": "Nieobsługiwany transport, uwierzytelnianie lub kontrakt wykrywania.",
+      "reconfigure_successful": "Adres został zmieniony."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Poza okresami",
           "expired": "Ważność wygasła",
           "inactive": "Nieaktywny",
-          "remote": "Sterowanie zdalne"
+          "remote": "Sterowanie zdalne",
+          "unreadable": "Nie można wyświetlić"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Ładowarka EV"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Najpierw zatrzymaj trwające ładowanie / rozładowanie."
+    },
+    "leave_tou_first": {
+      "message": "Najpierw wyjdź z trybu „Harmonogram”."
+    },
+    "remote_access_off": {
+      "message": "Najpierw włącz „Zezwól na zdalne ładowanie / rozładowanie”."
+    },
+    "remote_loading": {
+      "message": "Zdalne sterowanie jeszcze się uruchamia. Spróbuj ponownie za kilka sekund."
+    },
+    "remote_rejected": {
+      "message": "Falownik nie przyjął zadania. Nic nie zostało uruchomione."
+    },
+    "power_required": {
+      "message": "Podaj moc większą od 0 i mieszczącą się w limicie falownika."
+    },
+    "soc_order": {
+      "message": "Kolejność musi być taka: granica rozładowania ≤ SOC rezerwy ≤ najwyższy SOC."
+    },
+    "choose_mode_first": {
+      "message": "Najpierw wybierz tryb EMS."
+    },
+    "not_supported": {
+      "message": "Ten falownik nie ma tej funkcji."
+    },
+    "plan_every_day": {
+      "message": "Ten falownik wykonuje harmonogram codziennie; nie można wybrać dni."
+    },
+    "control_off": {
+      "message": "Sterowanie jest wyłączone. Włącz „Zezwól na sterowanie” w opcjach integracji."
+    },
+    "power_not_confirmed": {
+      "message": "Falownik nie potwierdził włączenia lub wyłączenia. Sprawdź jego stan."
+    },
+    "plan_not_confirmed": {
+      "message": "Harmonogram mógł zapisać się tylko częściowo. Sprawdź go i zapisz ponownie."
+    },
+    "plan_time": {
+      "message": "Nieprawidłowa godzina. Okres nie może przechodzić przez północ: podziel go na dwa."
+    },
+    "plan_overlap": {
+      "message": "Dwa okresy nakładają się."
+    },
+    "plan_weekdays": {
+      "message": "Wybierz co najmniej jeden dzień."
+    },
+    "plan_too_many": {
+      "message": "Za dużo okresów dla tego falownika."
+    },
+    "select_device": {
+      "message": "Wybierz jeden skonfigurowany falownik EnergyLIB, który jest online."
+    },
+    "not_confirmed": {
+      "message": "Falownik nie potwierdził zmiany. Sprawdź ustawienie, zanim spróbujesz ponownie."
+    },
+    "value_not_allowed": {
+      "message": "Ta wartość jest niedozwolona. Nic nie zostało zmienione."
+    },
+    "no_answer": {
+      "message": "Falownik nie odpowiada. Sprawdź zasilanie i sieć."
     }
   }
 }

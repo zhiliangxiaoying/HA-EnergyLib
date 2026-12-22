@@ -234,7 +234,10 @@
     "detailEnableAll": "Abilita tutto",
     "detailEnabling": "Abilitazione…",
     "detailEnabledWait": "Abilitato; i valori appariranno a breve.",
-    "detailOff": "Disattivato"
+    "detailOff": "Disattivato",
+    "outageNoData": "Ancora nessuna registrazione: non si sa se ci sono stati blackout.",
+    "outageNonePart": "Nessun blackout nel tempo registrato; per una parte l'inverter era offline.",
+    "touUnreadable": "Il programma nell'inverter non può essere mostrato qui. Salvandone uno nuovo viene sostituito."
   },
   "sankey": {
     "title": "Ripartizione della potenza in tempo reale",
@@ -342,5 +345,50 @@
     "controlsOff": "L’accesso ai comandi è disattivato. Attiva Consenti il controllo nelle opzioni dell’integrazione; la carica/scarica remota richiede anche un consenso a parte.",
     "hold": "Mantieni (0 kW)",
     "startHold": "Avvia mantenimento"
+  },
+  "happening": {
+    "title": "Cosa sta succedendo",
+    "cta": "Spiega",
+    "note": "Creato con regole fisse dalle letture in tempo reale, solo come riferimento.",
+    "sunStrong": "Ora c'è abbastanza sole.",
+    "sunWeak": "Il solare copre una parte dei consumi.",
+    "sunNone": "Ora non c'è energia solare.",
+    "flowCharge": "Il solare produce {solar}: la casa usa {load} e {battery} caricano la batteria.",
+    "flowExport": "Il solare produce {solar}: la casa usa {load} e {grid} vanno in rete.",
+    "flowBattery": "La batteria fornisce {battery} alla casa, che usa {load}.",
+    "flowFault": "Il guasto \"{alarm}\" ha fermato l'inverter. La casa usa {load}, rete {grid}.",
+    "flowOther": "Ora: {kind}. La casa usa {load}, rete {grid}.",
+    "endFault": "Vedi la nota sul guasto qui sotto.",
+    "endOff": "L'inverter è spento. Accendilo in \"Controllo\" quando ti serve.",
+    "endLimit": "L'immissione è limitata a {limit} kW.",
+    "endReason": "Motivo: {reason}.",
+    "endIdle": "Si avvia da solo quando c'è sole o la casa consuma.",
+    "endBalanced": "L'inverter bilancia la potenza da solo.",
+    "alertGrid": "Problema sulla rete: {alarm}",
+    "alertDevice": "Allarme attuale: {alarm}",
+    "guideGridFault": "Il problema è sulla rete. Di solito l'inverter si ricollega da solo. Se succede spesso, contatta il gestore di rete.",
+    "guideGridWarning": "Un avviso dal lato rete; di solito l'inverter è a posto. Se resta, contatta il gestore di rete o un elettricista.",
+    "guideFault": "L'inverter segnala un guasto. Se non scompare, contatta il tuo installatore.",
+    "guideWarning": "L'inverter segnala un avviso. Vedi i dettagli nella scheda degli allarmi.",
+    "now": "Adesso",
+    "noHistory": "Nessuna registrazione per queste due ore.",
+    "earlier": "Prima",
+    "later": "Dopo",
+    "limitLine": "Limite di immissione {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Controlla ora",
+    "running": "Lettura dell'inverter…",
+    "done": "Controllato alle {time}",
+    "count": "{total} controllati · {note} da tenere d'occhio",
+    "normal": "A posto",
+    "note": "Da tenere d'occhio",
+    "conclusion": "Risultato",
+    "close": "Chiudi",
+    "endOk": "Tutto a posto. Non serve fare nulla.",
+    "endOffline": "L'inverter non risponde. Controlla la sua alimentazione e la rete del datalogger.",
+    "endFault": "L'inverter segnala un guasto. Contatta il tuo installatore.",
+    "endGrid": "L'inverter è a posto; il problema è sulla rete. Se succede spesso, contatta il gestore di rete.",
+    "endNote": "Leggi le note qui sotto e tieni d'occhio la situazione."
   }
 }

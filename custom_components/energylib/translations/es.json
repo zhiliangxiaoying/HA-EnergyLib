@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "Añadir dispositivo EnergyLIB",
         "description": "**Número de serie:** {serial}\n\n**Dirección:** {host}:{port}\n\nUn dispositivo EnergyLIB en la red local. Se añade para leer la potencia y el nivel de batería; si el dispositivo admite control, puede permitirlo más tarde en las opciones. Los sentidos de la potencia aún no se han comprobado en este tipo de dispositivo."
+      },
+      "reconfigure": {
+        "title": "Cambiar la dirección del inversor",
+        "description": "Introduzca la nueva dirección. Debe ser el mismo inversor; el historial y los ajustes se conservan.",
+        "data": {
+          "host": "Dirección IP o nombre de host",
+          "port": "Puerto Modbus TCP",
+          "unit_id": "ID de unidad Modbus"
+        }
       }
     },
     "error": {
       "cannot_connect": "No se puede leer el dispositivo. Compruebe la dirección, el puerto y el ID de unidad.",
       "unsupported_device": "El dispositivo no coincide con este perfil.",
-      "identity_mismatch": "La identidad del dispositivo no coincide con el descubrimiento."
+      "identity_mismatch": "La identidad del dispositivo no coincide con el descubrimiento.",
+      "different_inverter": "En esta dirección responde otro inversor."
     },
     "abort": {
       "already_configured": "Dispositivo ya configurado.",
       "already_in_progress": "La configuración ya está en curso.",
       "identity_mismatch": "La identidad del dispositivo no coincide con el descubrimiento.",
-      "unsupported_discovery": "Transporte, autenticación o descubrimiento no admitidos."
+      "unsupported_discovery": "Transporte, autenticación o descubrimiento no admitidos.",
+      "reconfigure_successful": "Se cambió la dirección."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Fuera de franjas",
           "expired": "Validez caducada",
           "inactive": "Inactivo",
-          "remote": "Control remoto"
+          "remote": "Control remoto",
+          "unreadable": "No se puede mostrar"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Cargador VE"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Detenga primero la carga / descarga en curso."
+    },
+    "leave_tou_first": {
+      "message": "Salga primero del modo «Programado»."
+    },
+    "remote_access_off": {
+      "message": "Active primero «Permitir carga / descarga remota»."
+    },
+    "remote_loading": {
+      "message": "El control remoto aún se está iniciando. Inténtelo de nuevo en unos segundos."
+    },
+    "remote_rejected": {
+      "message": "El inversor no aceptó la tarea. No se inició nada."
+    },
+    "power_required": {
+      "message": "Introduzca una potencia mayor que 0 y dentro del límite del inversor."
+    },
+    "soc_order": {
+      "message": "El orden debe ser: corte de descarga ≤ SOC de respaldo ≤ SOC máximo."
+    },
+    "choose_mode_first": {
+      "message": "Elija primero un modo EMS."
+    },
+    "not_supported": {
+      "message": "Este inversor no ofrece esta función."
+    },
+    "plan_every_day": {
+      "message": "Este inversor ejecuta el programa todos los días; no se pueden elegir días."
+    },
+    "control_off": {
+      "message": "El control está desactivado. Active «Permitir el control» en las opciones de la integración."
+    },
+    "power_not_confirmed": {
+      "message": "El inversor no confirmó el encendido o apagado. Compruebe su estado."
+    },
+    "plan_not_confirmed": {
+      "message": "Puede que el programa solo se guardara en parte. Revíselo y guárdelo de nuevo."
+    },
+    "plan_time": {
+      "message": "Hora no válida. Un periodo no puede pasar de medianoche: divídalo en dos."
+    },
+    "plan_overlap": {
+      "message": "Dos periodos se solapan."
+    },
+    "plan_weekdays": {
+      "message": "Elija al menos un día."
+    },
+    "plan_too_many": {
+      "message": "Demasiados periodos para este inversor."
+    },
+    "select_device": {
+      "message": "Elija un inversor EnergyLIB configurado y en línea."
+    },
+    "not_confirmed": {
+      "message": "El inversor no confirmó el cambio. Compruebe el ajuste antes de volver a intentarlo."
+    },
+    "value_not_allowed": {
+      "message": "Este valor no está permitido. No se cambió nada."
+    },
+    "no_answer": {
+      "message": "El inversor no responde. Compruebe la alimentación y la red."
     }
   }
 }

@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "EnergyLIB-apparaat toevoegen",
         "description": "**Serienummer:** {serial}\n\n**Adres:** {host}:{port}\n\nEen EnergyLIB-apparaat in het lokale netwerk. Het wordt toegevoegd om vermogen en batterijlading te lezen; als het apparaat bediening ondersteunt, kunt u die later in de opties toestaan. De vermogensrichtingen zijn bij dit type apparaat nog niet gecontroleerd."
+      },
+      "reconfigure": {
+        "title": "Adres van de omvormer wijzigen",
+        "description": "Voer het nieuwe adres in. Het moet dezelfde omvormer zijn; geschiedenis en instellingen blijven behouden.",
+        "data": {
+          "host": "IP-adres of hostnaam",
+          "port": "Modbus TCP-poort",
+          "unit_id": "Modbus unit-ID"
+        }
       }
     },
     "error": {
       "cannot_connect": "Kan het apparaat niet uitlezen. Controleer adres, poort en unit-ID.",
       "unsupported_device": "Het apparaat past niet bij dit profiel.",
-      "identity_mismatch": "De identiteit van het apparaat komt niet overeen met de detectie."
+      "identity_mismatch": "De identiteit van het apparaat komt niet overeen met de detectie.",
+      "different_inverter": "Op dit adres antwoordt een andere omvormer."
     },
     "abort": {
       "already_configured": "Apparaat is al geconfigureerd.",
       "already_in_progress": "De configuratie is al bezig.",
       "identity_mismatch": "De identiteit van het apparaat komt niet overeen met de detectie.",
-      "unsupported_discovery": "Niet-ondersteund transport, authenticatie of detectiecontract."
+      "unsupported_discovery": "Niet-ondersteund transport, authenticatie of detectiecontract.",
+      "reconfigure_successful": "Het adres is gewijzigd."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Buiten periodes",
           "expired": "Geldigheid verlopen",
           "inactive": "Inactief",
-          "remote": "Bediening op afstand"
+          "remote": "Bediening op afstand",
+          "unreadable": "Kan niet worden getoond"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Laadpaal"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Stop eerst de lopende laad-/ontlaadtaak."
+    },
+    "leave_tou_first": {
+      "message": "Verlaat eerst de modus \"Tijdschema\"."
+    },
+    "remote_access_off": {
+      "message": "Zet eerst \"Laden/ontladen op afstand toestaan\" aan."
+    },
+    "remote_loading": {
+      "message": "De bediening op afstand start nog. Probeer het over enkele seconden opnieuw."
+    },
+    "remote_rejected": {
+      "message": "De omvormer heeft de taak niet geaccepteerd. Er is niets gestart."
+    },
+    "power_required": {
+      "message": "Voer een vermogen in boven 0 en binnen de grens van de omvormer."
+    },
+    "soc_order": {
+      "message": "De volgorde moet zijn: ontlaadgrens ≤ back-up-SOC ≤ hoogste SOC."
+    },
+    "choose_mode_first": {
+      "message": "Kies eerst een EMS-modus."
+    },
+    "not_supported": {
+      "message": "Deze omvormer biedt deze functie niet."
+    },
+    "plan_every_day": {
+      "message": "Deze omvormer voert het schema elke dag uit; dagen zijn niet te kiezen."
+    },
+    "control_off": {
+      "message": "De bediening staat uit. Zet \"Bediening toestaan\" aan in de opties van de integratie."
+    },
+    "power_not_confirmed": {
+      "message": "De omvormer heeft het in- of uitschakelen niet bevestigd. Controleer de toestand."
+    },
+    "plan_not_confirmed": {
+      "message": "Het schema is misschien maar deels opgeslagen. Controleer het en sla het opnieuw op."
+    },
+    "plan_time": {
+      "message": "Ongeldige tijd. Een periode kan niet over middernacht lopen: splits hem in twee."
+    },
+    "plan_overlap": {
+      "message": "Twee perioden overlappen."
+    },
+    "plan_weekdays": {
+      "message": "Kies minstens één dag."
+    },
+    "plan_too_many": {
+      "message": "Te veel perioden voor deze omvormer."
+    },
+    "select_device": {
+      "message": "Kies één EnergyLIB-omvormer die is ingesteld en online is."
+    },
+    "not_confirmed": {
+      "message": "De omvormer heeft de wijziging niet bevestigd. Controleer de instelling voordat u het opnieuw probeert."
+    },
+    "value_not_allowed": {
+      "message": "Deze waarde is niet toegestaan. Er is niets gewijzigd."
+    },
+    "no_answer": {
+      "message": "De omvormer antwoordt niet. Controleer de voeding en het netwerk."
     }
   }
 }

@@ -234,7 +234,10 @@
     "detailEnableAll": "Alle aktivieren",
     "detailEnabling": "Aktiviere…",
     "detailEnabledWait": "Aktiviert; Werte erscheinen in Kürze.",
-    "detailOff": "Deaktiviert"
+    "detailOff": "Deaktiviert",
+    "outageNoData": "Noch keine Aufzeichnungen; ob es Stromausfälle gab, ist nicht bekannt.",
+    "outageNonePart": "Keine Stromausfälle in der aufgezeichneten Zeit; der Wechselrichter war zeitweise offline.",
+    "touUnreadable": "Der Plan im Wechselrichter kann hier nicht angezeigt werden. Ein neu gespeicherter Plan ersetzt ihn."
   },
   "sankey": {
     "title": "Leistungsverteilung live",
@@ -342,5 +345,50 @@
     "controlsOff": "Steuerzugriff ist aus. Aktivieren Sie Steuerung erlauben in den Integrationsoptionen; Fernladen/-entladen braucht zusätzlich seine eigene Freigabe.",
     "hold": "Halten (0 kW)",
     "startHold": "Halten starten"
+  },
+  "happening": {
+    "title": "Was gerade passiert",
+    "cta": "Erklären",
+    "note": "Nach festen Regeln aus den aktuellen Werten erstellt, nur zur Orientierung.",
+    "sunStrong": "Gerade scheint genug Sonne.",
+    "sunWeak": "Die Sonne deckt einen Teil des Verbrauchs.",
+    "sunNone": "Gerade kein Solarstrom.",
+    "flowCharge": "Die PV liefert {solar}: Das Haus nutzt {load}, {battery} laden die Batterie.",
+    "flowExport": "Die PV liefert {solar}: Das Haus nutzt {load}, {grid} gehen ins Netz.",
+    "flowBattery": "Die Batterie gibt {battery} an das Haus ab, das {load} verbraucht.",
+    "flowFault": "Die Störung „{alarm}“ hat den Wechselrichter angehalten. Das Haus nutzt {load}, Netz {grid}.",
+    "flowOther": "Jetzt: {kind}. Das Haus nutzt {load}, Netz {grid}.",
+    "endFault": "Siehe Hinweis zur Störung unten.",
+    "endOff": "Der Wechselrichter ist ausgeschaltet. Schalten Sie ihn bei Bedarf unter „Steuerung“ ein.",
+    "endLimit": "Die Einspeisung ist auf {limit} kW begrenzt.",
+    "endReason": "Grund: {reason}.",
+    "endIdle": "Er startet von selbst, sobald Sonne da ist oder das Haus Strom braucht.",
+    "endBalanced": "Der Wechselrichter gleicht die Leistung selbst aus.",
+    "alertGrid": "Problem im Netz: {alarm}",
+    "alertDevice": "Aktuelle Meldung: {alarm}",
+    "guideGridFault": "Das Problem liegt im Netz. Der Wechselrichter verbindet sich meist von selbst wieder. Kommt es oft vor, wenden Sie sich an den Netzbetreiber.",
+    "guideGridWarning": "Eine Warnung vom Netz; der Wechselrichter selbst ist meist in Ordnung. Bleibt sie, wenden Sie sich an den Netzbetreiber oder eine Elektrofachkraft.",
+    "guideFault": "Der Wechselrichter meldet eine Störung. Verschwindet sie nicht, wenden Sie sich an Ihren Installateur.",
+    "guideWarning": "Der Wechselrichter meldet eine Warnung. Einzelheiten stehen in der Alarmkarte.",
+    "now": "Jetzt",
+    "noHistory": "Keine Aufzeichnungen für diese zwei Stunden.",
+    "earlier": "Früher",
+    "later": "Später",
+    "limitLine": "Einspeisegrenze {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Jetzt prüfen",
+    "running": "Wechselrichter wird gelesen…",
+    "done": "Geprüft um {time}",
+    "count": "{total} geprüft · {note} zu beachten",
+    "normal": "In Ordnung",
+    "note": "Zu beachten",
+    "conclusion": "Ergebnis",
+    "close": "Schließen",
+    "endOk": "Alles in Ordnung. Nichts zu tun.",
+    "endOffline": "Der Wechselrichter antwortet nicht. Prüfen Sie seine Stromversorgung und das Netzwerk des Datenloggers.",
+    "endFault": "Der Wechselrichter meldet eine Störung. Wenden Sie sich an Ihren Installateur.",
+    "endGrid": "Der Wechselrichter ist in Ordnung; das Problem liegt im Netz. Kommt es oft vor, wenden Sie sich an den Netzbetreiber.",
+    "endNote": "Beachten Sie die Hinweise unten und behalten Sie es im Auge."
   }
 }

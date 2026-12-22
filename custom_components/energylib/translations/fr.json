@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "Ajouter un appareil EnergyLIB",
         "description": "**Numéro de série :** {serial}\n\n**Adresse :** {host}:{port}\n\nUn appareil EnergyLIB sur le réseau local. Il est ajouté pour lire la puissance et le niveau de batterie ; si l’appareil prend en charge le contrôle, vous pourrez l’autoriser plus tard dans les options. Les sens de puissance ne sont pas encore vérifiés sur ce type d’appareil."
+      },
+      "reconfigure": {
+        "title": "Modifier l'adresse de l'onduleur",
+        "description": "Saisissez la nouvelle adresse. Ce doit être le même onduleur ; l'historique et les réglages sont conservés.",
+        "data": {
+          "host": "Adresse IP ou nom d’hôte",
+          "port": "Port Modbus TCP",
+          "unit_id": "ID d’unité Modbus"
+        }
       }
     },
     "error": {
       "cannot_connect": "Impossible de lire l’appareil. Vérifiez l’adresse, le port et l’ID d’unité.",
       "unsupported_device": "L’appareil ne correspond pas à ce profil.",
-      "identity_mismatch": "L’identité de l’appareil ne correspond pas à la découverte."
+      "identity_mismatch": "L’identité de l’appareil ne correspond pas à la découverte.",
+      "different_inverter": "Un autre onduleur répond à cette adresse."
     },
     "abort": {
       "already_configured": "Appareil déjà configuré.",
       "already_in_progress": "La configuration est déjà en cours.",
       "identity_mismatch": "L’identité de l’appareil ne correspond pas à la découverte.",
-      "unsupported_discovery": "Transport, authentification ou découverte non pris en charge."
+      "unsupported_discovery": "Transport, authentification ou découverte non pris en charge.",
+      "reconfigure_successful": "L'adresse a été modifiée."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Hors périodes",
           "expired": "Validité expirée",
           "inactive": "Inactif",
-          "remote": "Commande à distance"
+          "remote": "Commande à distance",
+          "unreadable": "Affichage impossible"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Borne VE"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Arrêtez d'abord la charge / décharge en cours."
+    },
+    "leave_tou_first": {
+      "message": "Quittez d'abord le mode « Programmé »."
+    },
+    "remote_access_off": {
+      "message": "Activez d'abord « Autoriser la charge / décharge à distance »."
+    },
+    "remote_loading": {
+      "message": "La commande à distance démarre encore. Réessayez dans quelques secondes."
+    },
+    "remote_rejected": {
+      "message": "L'onduleur n'a pas accepté la tâche. Rien n'a démarré."
+    },
+    "power_required": {
+      "message": "Saisissez une puissance supérieure à 0 et dans la limite de l'onduleur."
+    },
+    "soc_order": {
+      "message": "L'ordre doit être : seuil de décharge ≤ SOC de secours ≤ SOC maximal."
+    },
+    "choose_mode_first": {
+      "message": "Choisissez d'abord un mode EMS."
+    },
+    "not_supported": {
+      "message": "Cet onduleur ne propose pas cette fonction."
+    },
+    "plan_every_day": {
+      "message": "Cet onduleur exécute le programme tous les jours ; les jours ne se choisissent pas."
+    },
+    "control_off": {
+      "message": "La commande est désactivée. Activez « Autoriser la commande » dans les options de l'intégration."
+    },
+    "power_not_confirmed": {
+      "message": "L'onduleur n'a pas confirmé la mise en marche ou l'arrêt. Vérifiez son état."
+    },
+    "plan_not_confirmed": {
+      "message": "Le programme n'a peut-être été enregistré qu'en partie. Vérifiez-le et enregistrez à nouveau."
+    },
+    "plan_time": {
+      "message": "Heure non valide. Une période ne peut pas passer minuit : divisez-la en deux."
+    },
+    "plan_overlap": {
+      "message": "Deux périodes se chevauchent."
+    },
+    "plan_weekdays": {
+      "message": "Choisissez au moins un jour."
+    },
+    "plan_too_many": {
+      "message": "Trop de périodes pour cet onduleur."
+    },
+    "select_device": {
+      "message": "Choisissez un onduleur EnergyLIB configuré et en ligne."
+    },
+    "not_confirmed": {
+      "message": "L'onduleur n'a pas confirmé la modification. Vérifiez le réglage avant de réessayer."
+    },
+    "value_not_allowed": {
+      "message": "Cette valeur n'est pas autorisée. Rien n'a été modifié."
+    },
+    "no_answer": {
+      "message": "L'onduleur ne répond pas. Vérifiez son alimentation et son réseau."
     }
   }
 }

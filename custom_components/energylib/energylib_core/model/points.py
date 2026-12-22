@@ -67,7 +67,15 @@ CHARGER_POINT_KEYS = frozenset(
     }
 )
 # Values of DeviceRuntime.schedule_status(): active period type, or why none applies.
-TOU_STATUSES = ("charge", "discharge", "outside_period", "expired", "inactive", "remote")
+TOU_STATUSES = (
+    "charge",
+    "discharge",
+    "outside_period",
+    "expired",
+    "inactive",
+    "remote",
+    "unreadable",
+)
 
 
 @dataclass(frozen=True)

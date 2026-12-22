@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "Add EnergyLIB device",
         "description": "**Serial:** {serial}\n\n**Address:** {host}:{port}\n\nAn EnergyLIB device on the local network. It is added for reading its power and battery level; if the device supports control, you can allow it later in the options. Power directions are not yet verified on this type of device."
+      },
+      "reconfigure": {
+        "title": "Change the inverter's address",
+        "description": "Enter the new address. It must be the same inverter; history and settings stay.",
+        "data": {
+          "host": "IP address or hostname",
+          "port": "Modbus TCP port",
+          "unit_id": "Modbus unit ID"
+        }
       }
     },
     "error": {
       "cannot_connect": "Cannot read the device. Check address, port and unit ID.",
       "unsupported_device": "The device does not match this profile.",
-      "identity_mismatch": "Device identity does not match discovery."
+      "identity_mismatch": "Device identity does not match discovery.",
+      "different_inverter": "A different inverter answers at this address."
     },
     "abort": {
       "already_configured": "Device already configured.",
       "already_in_progress": "Configuration is already in progress.",
       "identity_mismatch": "Device identity does not match discovery.",
-      "unsupported_discovery": "Unsupported transport, authentication or discovery contract."
+      "unsupported_discovery": "Unsupported transport, authentication or discovery contract.",
+      "reconfigure_successful": "The address was changed."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Outside periods",
           "expired": "Validity expired",
           "inactive": "Inactive",
-          "remote": "Remote control"
+          "remote": "Remote control",
+          "unreadable": "Cannot be shown"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "EV charger"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Stop the running charge / discharge task first."
+    },
+    "leave_tou_first": {
+      "message": "Leave the \"Scheduled\" mode first."
+    },
+    "remote_access_off": {
+      "message": "Turn on \"Allow remote charge / discharge\" first."
+    },
+    "remote_loading": {
+      "message": "Remote control is still starting. Try again in a few seconds."
+    },
+    "remote_rejected": {
+      "message": "The inverter did not accept the task. Nothing was started."
+    },
+    "power_required": {
+      "message": "Enter a power above 0 and within the inverter's limit."
+    },
+    "soc_order": {
+      "message": "The order must be: discharge cut-off ≤ backup SOC ≤ highest SOC."
+    },
+    "choose_mode_first": {
+      "message": "Choose an EMS mode first."
+    },
+    "not_supported": {
+      "message": "This inverter does not offer this function."
+    },
+    "plan_every_day": {
+      "message": "This inverter runs its schedule every day; days cannot be chosen."
+    },
+    "control_off": {
+      "message": "Control is off. Turn on \"Allow control\" in the integration's options."
+    },
+    "power_not_confirmed": {
+      "message": "The inverter did not confirm switching on or off. Check its state."
+    },
+    "plan_not_confirmed": {
+      "message": "The schedule may be only partly saved. Check it and save again."
+    },
+    "plan_time": {
+      "message": "Invalid time. A period cannot cross midnight: split it into two."
+    },
+    "plan_overlap": {
+      "message": "Two periods overlap."
+    },
+    "plan_weekdays": {
+      "message": "Choose at least one day."
+    },
+    "plan_too_many": {
+      "message": "Too many periods for this inverter."
+    },
+    "select_device": {
+      "message": "Choose one EnergyLIB inverter that is set up and online."
+    },
+    "not_confirmed": {
+      "message": "The inverter did not confirm the change. Check the setting before trying again."
+    },
+    "value_not_allowed": {
+      "message": "This value is not allowed. Nothing was changed."
+    },
+    "no_answer": {
+      "message": "The inverter does not answer. Check its power and network."
     }
   }
 }

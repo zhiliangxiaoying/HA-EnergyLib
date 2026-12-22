@@ -49,6 +49,10 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.version != 2 or entry.data.get("profile_version") != 1:
         raise ConfigEntryError("Unsupported profile revision")
+    # Before the inverter is read: after a restart with the inverter offline the page is
+    # still there (it says so), and an action explains why it cannot run.
+    async_register_services(hass)
+    await async_register_panel(hass)
     try:
         if entry.data.get(CONF_SOURCE) == SOURCE_AECC_LOCAL:
             # An AECC device over its local JSON interface: read-only measurements.
@@ -127,11 +131,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, core_config_changed))
-    async_register_services(hass)
     auto_add.async_update_control_issue(hass, entry)
     # Added (as a replacement or a new inverter): nothing left to ask.
     ir.async_delete_issue(hass, DOMAIN, replace.issue_id(entry.data["serial"]))
-    await async_register_panel(hass)
     return True
 
 

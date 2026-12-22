@@ -234,7 +234,10 @@
     "detailEnableAll": "Bật tất cả",
     "detailEnabling": "Đang bật…",
     "detailEnabledWait": "Đã bật; chỉ số sẽ sớm hiển thị.",
-    "detailOff": "Đã tắt"
+    "detailOff": "Đã tắt",
+    "outageNoData": "Chưa có dữ liệu nên không biết có mất điện hay không.",
+    "outageNonePart": "Không mất điện trong thời gian có dữ liệu; một phần thời gian biến tần ngoại tuyến.",
+    "touUnreadable": "Không thể hiển thị lịch trong biến tần tại đây. Lưu lịch mới sẽ thay thế lịch cũ."
   },
   "sankey": {
     "title": "Phân bổ công suất trực tiếp",
@@ -342,5 +345,50 @@
     "controlsOff": "Quyền điều khiển đang tắt. Bật Cho phép điều khiển trong tùy chọn tích hợp; sạc/xả từ xa còn cần cho phép riêng.",
     "hold": "Giữ mức (0 kW)",
     "startHold": "Bắt đầu giữ"
+  },
+  "happening": {
+    "title": "Điều đang diễn ra",
+    "cta": "Giải thích",
+    "note": "Tạo theo quy tắc cố định từ số liệu hiện tại, chỉ để tham khảo.",
+    "sunStrong": "Hiện có đủ nắng.",
+    "sunWeak": "Điện mặt trời đáp ứng một phần nhu cầu.",
+    "sunNone": "Hiện không có điện mặt trời.",
+    "flowCharge": "Điện mặt trời {solar}: nhà dùng {load}, {battery} sạc vào pin.",
+    "flowExport": "Điện mặt trời {solar}: nhà dùng {load}, {grid} bán lên lưới.",
+    "flowBattery": "Pin cấp {battery} cho nhà, nhà đang dùng {load}.",
+    "flowFault": "Lỗi \"{alarm}\" đã làm biến tần dừng. Nhà dùng {load}, lưới {grid}.",
+    "flowOther": "Hiện tại: {kind}. Nhà dùng {load}, lưới {grid}.",
+    "endFault": "Xem giải thích về lỗi bên dưới.",
+    "endOff": "Biến tần đang tắt. Bật lại trong \"Điều khiển\" khi cần.",
+    "endLimit": "Điện bán lên lưới bị giới hạn ở {limit} kW.",
+    "endReason": "Lý do: {reason}.",
+    "endIdle": "Biến tần tự chạy khi có nắng hoặc nhà dùng điện.",
+    "endBalanced": "Biến tần tự cân bằng công suất.",
+    "alertGrid": "Sự cố phía lưới: {alarm}",
+    "alertDevice": "Cảnh báo hiện tại: {alarm}",
+    "guideGridFault": "Sự cố ở phía lưới. Biến tần thường tự kết nối lại. Nếu xảy ra thường xuyên, hãy liên hệ công ty điện lực.",
+    "guideGridWarning": "Cảnh báo từ phía lưới; bản thân biến tần thường vẫn ổn. Nếu không hết, hãy liên hệ công ty điện lực hoặc thợ điện.",
+    "guideFault": "Biến tần báo lỗi. Nếu không hết, hãy liên hệ đơn vị lắp đặt.",
+    "guideWarning": "Biến tần báo cảnh báo. Xem chi tiết trong thẻ cảnh báo.",
+    "now": "Bây giờ",
+    "noHistory": "Không có dữ liệu cho hai giờ này.",
+    "earlier": "Trước đó",
+    "later": "Sau đó",
+    "limitLine": "Giới hạn bán điện {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Kiểm tra ngay",
+    "running": "Đang đọc biến tần…",
+    "done": "Đã kiểm tra lúc {time}",
+    "count": "Đã kiểm tra {total} mục · {note} mục cần chú ý",
+    "normal": "Bình thường",
+    "note": "Cần chú ý",
+    "conclusion": "Kết quả",
+    "close": "Đóng",
+    "endOk": "Mọi thứ đều ổn. Không cần làm gì.",
+    "endOffline": "Biến tần không phản hồi. Hãy kiểm tra nguồn và mạng của bộ ghi dữ liệu.",
+    "endFault": "Biến tần báo lỗi. Hãy liên hệ đơn vị lắp đặt.",
+    "endGrid": "Biến tần vẫn ổn; sự cố ở phía lưới. Nếu xảy ra thường xuyên, hãy liên hệ công ty điện lực.",
+    "endNote": "Đọc ghi chú bên dưới và theo dõi thêm."
   }
 }

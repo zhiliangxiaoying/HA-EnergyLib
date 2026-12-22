@@ -234,7 +234,10 @@
     "detailEnableAll": "Włącz wszystko",
     "detailEnabling": "Włączanie…",
     "detailEnabledWait": "Włączono; odczyty pojawią się wkrótce.",
-    "detailOff": "Wyłączony"
+    "detailOff": "Wyłączony",
+    "outageNoData": "Brak zapisów, więc nie wiadomo, czy były przerwy w zasilaniu.",
+    "outageNonePart": "Brak przerw w zapisanym czasie; przez część tego czasu falownik był offline.",
+    "touUnreadable": "Harmonogramu z falownika nie da się tu pokazać. Zapisanie nowego go zastąpi."
   },
   "sankey": {
     "title": "Rozkład mocy na żywo",
@@ -342,5 +345,50 @@
     "controlsOff": "Dostęp do sterowania jest wyłączony. Włącz Zezwól na sterowanie w opcjach integracji; zdalne ładowanie/rozładowanie wymaga osobnej zgody.",
     "hold": "Wstrzymaj (0 kW)",
     "startHold": "Rozpocznij wstrzymanie"
+  },
+  "happening": {
+    "title": "Co się teraz dzieje",
+    "cta": "Wyjaśnij",
+    "note": "Utworzone według stałych reguł z bieżących odczytów, tylko orientacyjnie.",
+    "sunStrong": "Teraz słońca jest pod dostatkiem.",
+    "sunWeak": "Słońce pokrywa część zużycia.",
+    "sunNone": "Teraz nie ma energii ze słońca.",
+    "flowCharge": "Panele dają {solar}: dom zużywa {load}, a {battery} ładuje baterię.",
+    "flowExport": "Panele dają {solar}: dom zużywa {load}, a {grid} trafia do sieci.",
+    "flowBattery": "Bateria oddaje {battery} do domu, który zużywa {load}.",
+    "flowFault": "Awaria „{alarm}” zatrzymała falownik. Dom zużywa {load}, sieć {grid}.",
+    "flowOther": "Teraz: {kind}. Dom zużywa {load}, sieć {grid}.",
+    "endFault": "Zobacz uwagę o awarii poniżej.",
+    "endOff": "Falownik jest wyłączony. Włącz go w „Sterowanie”, gdy będzie potrzebny.",
+    "endLimit": "Oddawanie do sieci jest ograniczone do {limit} kW.",
+    "endReason": "Powód: {reason}.",
+    "endIdle": "Uruchomi się sam, gdy pojawi się słońce lub dom zacznie zużywać prąd.",
+    "endBalanced": "Falownik sam równoważy moc.",
+    "alertGrid": "Problem w sieci: {alarm}",
+    "alertDevice": "Bieżący alarm: {alarm}",
+    "guideGridFault": "Problem jest po stronie sieci. Falownik zwykle sam łączy się ponownie. Jeśli zdarza się to często, skontaktuj się z operatorem sieci.",
+    "guideGridWarning": "Ostrzeżenie po stronie sieci; sam falownik jest zwykle sprawny. Jeśli nie znika, skontaktuj się z operatorem sieci lub elektrykiem.",
+    "guideFault": "Falownik zgłasza awarię. Jeśli nie zniknie, skontaktuj się z instalatorem.",
+    "guideWarning": "Falownik zgłasza ostrzeżenie. Szczegóły są na karcie alarmów.",
+    "now": "Teraz",
+    "noHistory": "Brak zapisów z tych dwóch godzin.",
+    "earlier": "Wcześniej",
+    "later": "Później",
+    "limitLine": "Limit oddawania {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Sprawdź teraz",
+    "running": "Odczytywanie falownika…",
+    "done": "Sprawdzono o {time}",
+    "count": "Sprawdzono: {total} · do uwagi: {note}",
+    "normal": "W porządku",
+    "note": "Do uwagi",
+    "conclusion": "Wynik",
+    "close": "Zamknij",
+    "endOk": "Wszystko w porządku. Nie trzeba nic robić.",
+    "endOffline": "Falownik nie odpowiada. Sprawdź jego zasilanie i sieć rejestratora.",
+    "endFault": "Falownik zgłasza awarię. Skontaktuj się z instalatorem.",
+    "endGrid": "Falownik jest sprawny; problem jest po stronie sieci. Jeśli zdarza się to często, skontaktuj się z operatorem sieci.",
+    "endNote": "Przeczytaj uwagi poniżej i obserwuj sytuację."
   }
 }

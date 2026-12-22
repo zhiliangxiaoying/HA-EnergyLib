@@ -174,6 +174,26 @@ class StrategyOutputTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(result.stdout)["result"], "passed")
 
+    def test_offline_time_errors_and_touches(self):
+        result = subprocess.run(
+            [NODE, str(ROOT / "tests/js/run_honest_display.mjs"), str(STRATEGY)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_words_are_in_the_translation_files(self):
+        """No sentence chosen by "is it Chinese" in the code: 13 languages fell back to English."""
+        source = STRATEGY.read_text(encoding="utf-8")
+        code = re.sub(r"//.*|/\*(?s:.*?)\*/", "", source)
+        self.assertEqual(re.findall(r'"[^"]*[\u4e00-\u9fff][^"]*"', code), [])
+        # Only the alarm names, which the inverter reports in Chinese and English.
+        for line in code.splitlines():
+            if "zh ?" in line:
+                self.assertRegex(line, r"name_en|gridSide\.map\(label\)|alertDevice")
+
     def test_dispatch_card_events_and_feedback(self):
         result = subprocess.run(
             [NODE, str(ROOT / "tests/js/run_dispatch.mjs"), str(STRATEGY)],
@@ -948,6 +968,14 @@ class StrategyServingTests(unittest.TestCase):
                 self.assertEqual(keys(data), english)
                 # Placeholders survive translation.
                 self.assertIn("{value}", data["dashboard"]["negativeLoad"])
+
+    def test_the_page_does_not_wait_for_the_inverter(self):
+        """A restart with the inverter offline used to take the page off the sidebar."""
+        init = (COMPONENT / "__init__.py").read_text(encoding="utf-8")
+        setup = init[init.index("async def async_setup_entry") : init.index("def _update_entity")]
+        for call in ("await async_register_panel(hass)", "async_register_services(hass)"):
+            self.assertEqual(setup.count(call), 1)
+            self.assertLess(setup.index(call), setup.index("device.initialize("))
 
     def test_content_hash_covers_the_translation_files(self):
         dashboard = (COMPONENT / "dashboard.py").read_text(encoding="utf-8")

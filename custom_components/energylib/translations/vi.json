@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "Thêm thiết bị EnergyLIB",
         "description": "**Số sê-ri:** {serial}\n\n**Địa chỉ:** {host}:{port}\n\nMột thiết bị EnergyLIB trong mạng nội bộ. Thiết bị được thêm để đọc công suất và mức pin; nếu thiết bị hỗ trợ điều khiển, bạn có thể cho phép sau trong phần tùy chọn. Chiều công suất chưa được kiểm tra trên loại thiết bị này."
+      },
+      "reconfigure": {
+        "title": "Đổi địa chỉ biến tần",
+        "description": "Nhập địa chỉ mới. Phải là cùng một biến tần; lịch sử và cài đặt được giữ lại.",
+        "data": {
+          "host": "Địa chỉ IP hoặc tên máy chủ",
+          "port": "Cổng Modbus TCP",
+          "unit_id": "ID đơn vị Modbus"
+        }
       }
     },
     "error": {
       "cannot_connect": "Không đọc được thiết bị. Kiểm tra địa chỉ, cổng và ID đơn vị.",
       "unsupported_device": "Thiết bị không khớp với cấu hình này.",
-      "identity_mismatch": "Danh tính thiết bị không khớp với thông tin phát hiện."
+      "identity_mismatch": "Danh tính thiết bị không khớp với thông tin phát hiện.",
+      "different_inverter": "Một biến tần khác phản hồi ở địa chỉ này."
     },
     "abort": {
       "already_configured": "Thiết bị đã được cấu hình.",
       "already_in_progress": "Đang cấu hình rồi.",
       "identity_mismatch": "Danh tính thiết bị không khớp với thông tin phát hiện.",
-      "unsupported_discovery": "Không hỗ trợ kiểu truyền, xác thực hoặc phát hiện này."
+      "unsupported_discovery": "Không hỗ trợ kiểu truyền, xác thực hoặc phát hiện này.",
+      "reconfigure_successful": "Đã đổi địa chỉ."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Ngoài khung giờ",
           "expired": "Đã hết hiệu lực",
           "inactive": "Không hoạt động",
-          "remote": "Điều khiển từ xa"
+          "remote": "Điều khiển từ xa",
+          "unreadable": "Không thể hiển thị"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Bộ sạc xe điện"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Hãy dừng tác vụ sạc / xả đang chạy trước."
+    },
+    "leave_tou_first": {
+      "message": "Hãy thoát chế độ \"Theo lịch\" trước."
+    },
+    "remote_access_off": {
+      "message": "Hãy bật \"Cho phép sạc / xả từ xa\" trước."
+    },
+    "remote_loading": {
+      "message": "Điều khiển từ xa vẫn đang khởi động. Hãy thử lại sau vài giây."
+    },
+    "remote_rejected": {
+      "message": "Biến tần không nhận tác vụ. Chưa có gì bắt đầu."
+    },
+    "power_required": {
+      "message": "Nhập công suất lớn hơn 0 và trong giới hạn của biến tần."
+    },
+    "soc_order": {
+      "message": "Thứ tự phải là: ngưỡng ngắt xả ≤ SOC dự phòng ≤ SOC cao nhất."
+    },
+    "choose_mode_first": {
+      "message": "Hãy chọn một chế độ EMS trước."
+    },
+    "not_supported": {
+      "message": "Biến tần này không có chức năng này."
+    },
+    "plan_every_day": {
+      "message": "Biến tần này chạy lịch mỗi ngày; không thể chọn ngày."
+    },
+    "control_off": {
+      "message": "Điều khiển đang tắt. Bật \"Cho phép điều khiển\" trong tùy chọn của tích hợp."
+    },
+    "power_not_confirmed": {
+      "message": "Biến tần không xác nhận việc bật hoặc tắt. Hãy kiểm tra trạng thái."
+    },
+    "plan_not_confirmed": {
+      "message": "Lịch có thể chỉ được lưu một phần. Hãy kiểm tra và lưu lại."
+    },
+    "plan_time": {
+      "message": "Thời gian không hợp lệ. Khung giờ không thể qua nửa đêm: hãy chia làm hai."
+    },
+    "plan_overlap": {
+      "message": "Có hai khung giờ chồng nhau."
+    },
+    "plan_weekdays": {
+      "message": "Chọn ít nhất một ngày."
+    },
+    "plan_too_many": {
+      "message": "Quá nhiều khung giờ cho biến tần này."
+    },
+    "select_device": {
+      "message": "Chọn một biến tần EnergyLIB đã cài đặt và đang trực tuyến."
+    },
+    "not_confirmed": {
+      "message": "Biến tần không xác nhận thay đổi. Hãy kiểm tra cài đặt trước khi thử lại."
+    },
+    "value_not_allowed": {
+      "message": "Giá trị này không được phép. Chưa có gì thay đổi."
+    },
+    "no_answer": {
+      "message": "Biến tần không phản hồi. Hãy kiểm tra nguồn và mạng."
     }
   }
 }

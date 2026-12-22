@@ -2,10 +2,10 @@
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN
+from .errors import translated
 
 
 def async_register_services(hass):
@@ -31,10 +31,10 @@ def async_register_services(hass):
             and getattr(e, "runtime_data", None)
         ]
         if len(entries) != 1:
-            raise HomeAssistantError("Select one loaded EnergyLIB device")
+            raise translated("Select one loaded EnergyLIB device")
         c = entries[0].runtime_data
         if (DOMAIN, c.device.unique_id) not in device.identifiers:
-            raise HomeAssistantError("Device identity does not match runtime")
+            raise translated("Device identity does not match runtime")
         return c
 
     async def power(call):
@@ -69,7 +69,7 @@ def async_register_services(hass):
         c = coordinator(call.data["device_id"])
         definition = next(d for d in CONTROLS if d.key == "work_mode")
         if call.data["mode"] not in c.device.control_options(definition):
-            raise HomeAssistantError(f"EMS mode {call.data['mode']} is not offered by this device")
+            raise translated("Unsupported mode")
         await c.async_command("work_mode", call.data["mode"])
 
     hass.services.async_register(

@@ -11,7 +11,7 @@ from .legacy import IdentityMismatch, decode_float, decode_u32
 from .model.alarms import ALARM_KEYS, AlarmTracker
 from .model.points import CONTROLS, MEASUREMENTS
 from .model.remote import REMOTE_KEYS, RemoteDraft
-from .model.tou import TouSchedule
+from .model.tou import OUTSIDE_MODES, WEEKDAYS, TouSchedule
 from .profiles import get_profile
 from .transport.modbus_tcp import DeviceException, EnergyLibError
 
@@ -265,9 +265,7 @@ class DeviceRuntime:
                 self._poll_read_checkpoint()
                 for key in due:
                     if key == "tou_schedule":
-                        self.schedule = await self.profile.read_schedule(self.client)
-                        self.values[key] = "configured" if self.schedule.periods else "empty"
-                        self.attributes[key] = self.schedule.as_dict()
+                        await self._read_schedule()
                     else:
                         self._decode(key, raw)
                         if (
@@ -294,7 +292,7 @@ class DeviceRuntime:
                     )
                 ):
                     self._poll_read_checkpoint()
-                    self.controls = await self.profile.read_controls(self.client)
+                    self.controls = await self.profile.read_controls(self.client, strict=False)
                     self._timestamps["controls"] = now
                     if (
                         self._poll_uncertain
@@ -333,6 +331,25 @@ class DeviceRuntime:
                 raise
             finally:
                 self._poll_task = None
+
+    async def _read_schedule(self):
+        """The plan sensor; a plan that cannot be shown never stops the other readings."""
+        key = "tou_schedule"
+        try:
+            self.schedule = await self.profile.read_schedule(self.client)
+        except ValueError:
+            # E.g. an unknown code written by the app. Saving a new plan replaces it.
+            self.schedule = None
+            self.values[key] = "unreadable"
+            self.attributes[key] = {"readable": False}
+        except DeviceException as err:
+            if err.code not in (1, 2, 3):
+                raise
+            self.schedule = self.values[key] = None
+            self.attributes.pop(key, None)
+        else:
+            self.values[key] = "configured" if self.schedule.periods else "empty"
+            self.attributes[key] = self.schedule.as_dict()
 
     def _publish_alarms(self):
         values, attributes = self.alarms.snapshot(self.profile.mappings.get("active_alarms", ()))
@@ -550,7 +567,7 @@ class DeviceRuntime:
                 if not self.controls:
                     # Bootstrap still needs a full snapshot. Normal edits reuse
                     # the exact raw read-back already obtained for each write.
-                    confirmed = await self.profile.read_controls(self.client)
+                    confirmed = await self.profile.read_controls(self.client, strict=False)
                     await self._verify_connection()
                     self._timestamps["controls"] = self._clock()
                 self.controls.update(confirmed)
@@ -576,13 +593,13 @@ class DeviceRuntime:
     async def _update_controls_best_effort(self):
         try:
             await self._identity()
-            self.controls = await self.profile.read_controls(self.client)
+            self.controls = await self.profile.read_controls(self.client, strict=False)
             await self._verify_connection()
             now = self._clock()
             self._timestamps["controls"] = now
             # This read-back also confirms the mode sensor; do not leave the
             # read-only mode stale until its 60-second polling tier is due.
-            self.values["work_mode"] = self.controls["work_mode"]
+            self.values["work_mode"] = self.controls.get("work_mode")
             self._timestamps["work_mode"] = now
             self._publish_remote()
         except EnergyLibError:
@@ -598,20 +615,31 @@ class DeviceRuntime:
             if "ctrl_tou" not in self.profile.capabilities or self.profile.tou_limits is None:
                 raise ControlError("Device does not expose the TOU registers")
             schedule = TouSchedule.parse(data, self.profile.tou_limits)
-            actual = await self.profile.read_controls(self.client)
+            actual = await self.profile.read_controls(self.client, {"work_mode", "remote_control"})
             if actual["remote_control"]:
                 raise ControlError("Stop remote control before editing TOU")
             previous = actual["work_mode"]
             mode = next(c for c in CONTROLS if c.key == "work_mode")
             if previous not in self.control_options(mode, restoring=True):
                 raise ControlError("Cannot safely restore current mode")
-            current = await self.profile.read_schedule(self.client)
+            today = datetime.now().date()
+            try:
+                current = await self.profile.read_schedule(self.client)
+            except ValueError:
+                # The plan on the device cannot be read: this one replaces it whole.
+                current = TouSchedule((), WEEKDAYS, OUTSIDE_MODES[0])
+                current = replace(
+                    current,
+                    **dict(zip(("valid_from", "valid_until"), self.profile.fresh_validity(today))),
+                )
             # Validity is not editable through this API or the native forms.
             # Retain the device's current bounds, even for a stale draft, unless
             # they have already expired: a saved plan would then never run.
             valid_from, valid_until = current.valid_from, current.valid_until
-            today = datetime.now().date()
-            if valid_until is not None and valid_until < _calendar_day(today):
+            if valid_until is not None and (
+                valid_until < _calendar_day(today)
+                or (valid_from is not None and valid_from > valid_until)
+            ):
                 valid_from, valid_until = self.profile.fresh_validity(today)
             schedule = replace(
                 schedule,
@@ -657,7 +685,7 @@ class DeviceRuntime:
             self._gate()
             if not self.profile.max_power_kw or abs(power_kw) > self.profile.max_power_kw:
                 raise ControlError("Power or duration outside device limits")
-            actual = await self.profile.read_controls(self.client)
+            actual = await self.profile.read_controls(self.client, {"work_mode", "remote_control"})
             if actual["work_mode"] == "time_of_use":
                 raise ControlError("Leave TOU before starting remote control")
             if actual["remote_control"] and self.remote_deadline is None:
@@ -823,7 +851,7 @@ class DeviceRuntime:
 
     def schedule_status(self, now: datetime):
         if self.schedule is None:
-            return None
+            return "unreadable" if self.values.get("tou_schedule") == "unreadable" else None
         if self.controls.get("remote_control"):
             return "remote"
         if self.controls.get("work_mode") != "time_of_use":

@@ -234,7 +234,10 @@
     "detailEnableAll": "一键开启",
     "detailEnabling": "开启中…",
     "detailEnabledWait": "已发送开启请求，稍后自动刷新读数。",
-    "detailOff": "未启用"
+    "detailOff": "未启用",
+    "outageNoData": "还没有记录，无法判断有没有停过电。",
+    "outageNonePart": "有记录的时间里没有停电；其中一段时间逆变器离线。",
+    "touUnreadable": "逆变器里的计划这里显示不了。保存新计划会把它替换掉。"
   },
   "sankey": {
     "title": "实时功率分配 · 桑基图",
@@ -342,5 +345,50 @@
     "controlsOff": "尚未开启控制权限。请在集成配置 → 控制权限中开启“允许控制”；充放电权限仍需单独开启。",
     "hold": "保持 (0 kW)",
     "startHold": "开始保持"
+  },
+  "happening": {
+    "title": "现在发生了什么",
+    "cta": "解读",
+    "note": "按实时读数用固定规则生成，仅供参考。",
+    "sunStrong": "现在光伏充足。",
+    "sunWeak": "现在光伏只够一部分用电。",
+    "sunNone": "现在没有光伏发电。",
+    "flowCharge": "光伏发电 {solar}，家里用 {load}，另有 {battery} 充进电池。",
+    "flowExport": "光伏发电 {solar}，家里用 {load}，余下 {grid} 卖给电网。",
+    "flowBattery": "电池放电 {battery} 供家里使用，家里用电 {load}。",
+    "flowFault": "故障“{alarm}”让逆变器停止了工作。家里用电 {load}，电网 {grid}。",
+    "flowOther": "现在是{kind}：家里用电 {load}，电网 {grid}。",
+    "endFault": "请看下方的故障说明。",
+    "endOff": "逆变器已关机，需要时在“控制”里开机。",
+    "endLimit": "卖电已达到 {limit} kW 的上限。",
+    "endReason": "原因：{reason}。",
+    "endIdle": "有阳光或家里用电时会自动开始工作。",
+    "endBalanced": "逆变器正在自动平衡各路功率。",
+    "alertGrid": "电网侧问题：{alarm}",
+    "alertDevice": "当前告警：{alarm}",
+    "guideGridFault": "问题在电网侧，电网恢复后逆变器一般会自动并网。经常发生请联系供电公司。",
+    "guideGridWarning": "这是电网侧的警告，逆变器本身通常正常。一直不消失请联系供电公司或电工。",
+    "guideFault": "逆变器报告故障，一直不恢复请联系安装商。",
+    "guideWarning": "逆变器有警告，详情见告警卡片。",
+    "now": "现在",
+    "noHistory": "这两小时没有记录。",
+    "earlier": "更早",
+    "later": "更晚",
+    "limitLine": "卖电上限 {limit} kW"
+  },
+  "diagnosis": {
+    "button": "一键体检",
+    "running": "正在重新读取逆变器…",
+    "done": "{time} 已检查",
+    "count": "共检查 {total} 项 · {note} 项需要留意",
+    "normal": "正常",
+    "note": "需要留意",
+    "conclusion": "结论",
+    "close": "收起",
+    "endOk": "全部正常，不需要处理。",
+    "endOffline": "逆变器没有响应。请检查它的电源，以及采集棒的网络。",
+    "endFault": "逆变器报告故障，请联系安装商。",
+    "endGrid": "逆变器正常，问题在电网侧。经常发生请联系供电公司。",
+    "endNote": "请看下方说明，并留意后续变化。"
   }
 }

@@ -676,6 +676,21 @@ class ShenggeruiControlTests(unittest.IsolatedAsyncioTestCase):
         )  # F05 and F34 are warnings
         self.assertTrue(self.runtime.attributes["alarm_status"]["battery_disconnected"])
 
+    async def test_offline_is_not_shown_as_no_alarm(self):
+        await self.runtime.refresh(set())
+        self.assertNotEqual(self.runtime.values["alarm_status"], "offline")
+        with (
+            patch.object(
+                self.runtime.client, "read_registers", side_effect=AeccLocalError("offline")
+            ),
+            self.assertRaises(AeccLocalError),
+        ):
+            await self.runtime.refresh(set())
+        self.assertEqual(self.runtime.values["alarm_status"], "offline")
+        self.assertFalse(self.runtime.attributes["alarm_status"]["complete"])
+        await self.runtime.refresh(set())
+        self.assertNotEqual(self.runtime.values["alarm_status"], "offline")
+
     async def test_read_only_without_permission(self):
         self.runtime.allow_control = False
         self.assertNotIn("tou_schedule", {p.key for p in self.runtime.points()})

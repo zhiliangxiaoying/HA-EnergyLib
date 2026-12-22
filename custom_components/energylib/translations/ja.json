@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "EnergyLIB デバイスを追加",
         "description": "**シリアル番号：** {serial}\n\n**アドレス：** {host}:{port}\n\nローカルネットワーク上の EnergyLIB デバイスです。電力とバッテリー残量の読み取り用に追加されます。制御に対応している場合は、後からオプションで許可できます。電力の向きはこの種類の実機でまだ確認していません。"
+      },
+      "reconfigure": {
+        "title": "インバーターのアドレスを変更",
+        "description": "新しいアドレスを入力してください。同じインバーターである必要があります。履歴と設定は残ります。",
+        "data": {
+          "host": "IP アドレスまたはホスト名",
+          "port": "Modbus TCP ポート",
+          "unit_id": "Modbus ユニット ID"
+        }
       }
     },
     "error": {
       "cannot_connect": "機器を読み取れません。アドレス、ポート、ユニット ID を確認してください。",
       "unsupported_device": "機器がこのプロファイルと一致しません。",
-      "identity_mismatch": "機器の識別情報が検出結果と一致しません。"
+      "identity_mismatch": "機器の識別情報が検出結果と一致しません。",
+      "different_inverter": "このアドレスでは別のインバーターが応答しています。"
     },
     "abort": {
       "already_configured": "機器はすでに設定されています。",
       "already_in_progress": "設定はすでに進行中です。",
       "identity_mismatch": "機器の識別情報が検出結果と一致しません。",
-      "unsupported_discovery": "対応していない通信方式、認証、または検出仕様です。"
+      "unsupported_discovery": "対応していない通信方式、認証、または検出仕様です。",
+      "reconfigure_successful": "アドレスを変更しました。"
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "時間帯外",
           "expired": "有効期限切れ",
           "inactive": "無効",
-          "remote": "リモート制御"
+          "remote": "リモート制御",
+          "unreadable": "表示できません"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "EV充電器"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "先に実行中の充放電を停止してください。"
+    },
+    "leave_tou_first": {
+      "message": "先に「スケジュール」モードを終了してください。"
+    },
+    "remote_access_off": {
+      "message": "先に「遠隔での充放電を許可」をオンにしてください。"
+    },
+    "remote_loading": {
+      "message": "遠隔操作はまだ起動中です。数秒後にもう一度お試しください。"
+    },
+    "remote_rejected": {
+      "message": "インバーターが操作を受け付けませんでした。何も開始していません。"
+    },
+    "power_required": {
+      "message": "0より大きく、インバーターの上限以内の電力を入力してください。"
+    },
+    "soc_order": {
+      "message": "順序は「放電下限 ≤ バックアップSOC ≤ 最大SOC」にしてください。"
+    },
+    "choose_mode_first": {
+      "message": "先にEMSモードを選んでください。"
+    },
+    "not_supported": {
+      "message": "このインバーターはこの機能に対応していません。"
+    },
+    "plan_every_day": {
+      "message": "このインバーターは計画を毎日実行します。曜日は選べません。"
+    },
+    "control_off": {
+      "message": "制御がオフです。統合のオプションで「制御を許可」をオンにしてください。"
+    },
+    "power_not_confirmed": {
+      "message": "インバーターが電源の入/切を確認できませんでした。状態を確認してください。"
+    },
+    "plan_not_confirmed": {
+      "message": "計画が一部しか保存されていない可能性があります。確認してもう一度保存してください。"
+    },
+    "plan_time": {
+      "message": "時刻が正しくありません。0時をまたぐ時間帯は2つに分けてください。"
+    },
+    "plan_overlap": {
+      "message": "2つの時間帯が重なっています。"
+    },
+    "plan_weekdays": {
+      "message": "1日以上選んでください。"
+    },
+    "plan_too_many": {
+      "message": "このインバーターで設定できる時間帯の数を超えています。"
+    },
+    "select_device": {
+      "message": "設定済みでオンラインのEnergyLIBインバーターを1台選んでください。"
+    },
+    "not_confirmed": {
+      "message": "インバーターが変更を確認できませんでした。設定を確認してからやり直してください。"
+    },
+    "value_not_allowed": {
+      "message": "この値は使えません。何も変更していません。"
+    },
+    "no_answer": {
+      "message": "インバーターが応答しません。電源とネットワークを確認してください。"
     }
   }
 }

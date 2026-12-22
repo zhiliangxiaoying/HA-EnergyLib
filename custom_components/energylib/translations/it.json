@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "Aggiungi dispositivo EnergyLIB",
         "description": "**Numero di serie:** {serial}\n\n**Indirizzo:** {host}:{port}\n\nUn dispositivo EnergyLIB nella rete locale. Viene aggiunto per leggere la potenza e il livello della batteria; se il dispositivo supporta il controllo, potrai consentirlo in seguito nelle opzioni. I versi della potenza non sono ancora verificati su questo tipo di dispositivo."
+      },
+      "reconfigure": {
+        "title": "Cambia l'indirizzo dell'inverter",
+        "description": "Inserisci il nuovo indirizzo. Deve essere lo stesso inverter; storico e impostazioni restano.",
+        "data": {
+          "host": "Indirizzo IP o nome host",
+          "port": "Porta Modbus TCP",
+          "unit_id": "ID unità Modbus"
+        }
       }
     },
     "error": {
       "cannot_connect": "Impossibile leggere il dispositivo. Controlla indirizzo, porta e ID unità.",
       "unsupported_device": "Il dispositivo non corrisponde a questo profilo.",
-      "identity_mismatch": "L’identità del dispositivo non corrisponde al rilevamento."
+      "identity_mismatch": "L’identità del dispositivo non corrisponde al rilevamento.",
+      "different_inverter": "A questo indirizzo risponde un altro inverter."
     },
     "abort": {
       "already_configured": "Dispositivo già configurato.",
       "already_in_progress": "La configurazione è già in corso.",
       "identity_mismatch": "L’identità del dispositivo non corrisponde al rilevamento.",
-      "unsupported_discovery": "Trasporto, autenticazione o rilevamento non supportati."
+      "unsupported_discovery": "Trasporto, autenticazione o rilevamento non supportati.",
+      "reconfigure_successful": "L'indirizzo è stato cambiato."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Fuori fascia",
           "expired": "Validità scaduta",
           "inactive": "Inattivo",
-          "remote": "Controllo remoto"
+          "remote": "Controllo remoto",
+          "unreadable": "Non visualizzabile"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Wallbox"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Ferma prima la carica / scarica in corso."
+    },
+    "leave_tou_first": {
+      "message": "Esci prima dalla modalità \"Programmato\"."
+    },
+    "remote_access_off": {
+      "message": "Attiva prima \"Consenti carica / scarica remota\"."
+    },
+    "remote_loading": {
+      "message": "Il controllo remoto è ancora in avvio. Riprova tra qualche secondo."
+    },
+    "remote_rejected": {
+      "message": "L'inverter non ha accettato l'operazione. Non è partito nulla."
+    },
+    "power_required": {
+      "message": "Inserisci una potenza maggiore di 0 ed entro il limite dell'inverter."
+    },
+    "soc_order": {
+      "message": "L'ordine deve essere: soglia di scarica ≤ SOC di riserva ≤ SOC massimo."
+    },
+    "choose_mode_first": {
+      "message": "Scegli prima una modalità EMS."
+    },
+    "not_supported": {
+      "message": "Questo inverter non offre questa funzione."
+    },
+    "plan_every_day": {
+      "message": "Questo inverter esegue il programma ogni giorno; i giorni non si possono scegliere."
+    },
+    "control_off": {
+      "message": "Il controllo è disattivato. Attiva \"Consenti il controllo\" nelle opzioni dell'integrazione."
+    },
+    "power_not_confirmed": {
+      "message": "L'inverter non ha confermato l'accensione o lo spegnimento. Controlla il suo stato."
+    },
+    "plan_not_confirmed": {
+      "message": "Il programma potrebbe essere stato salvato solo in parte. Controllalo e salvalo di nuovo."
+    },
+    "plan_time": {
+      "message": "Orario non valido. Una fascia non può superare la mezzanotte: dividila in due."
+    },
+    "plan_overlap": {
+      "message": "Due fasce si sovrappongono."
+    },
+    "plan_weekdays": {
+      "message": "Scegli almeno un giorno."
+    },
+    "plan_too_many": {
+      "message": "Troppe fasce per questo inverter."
+    },
+    "select_device": {
+      "message": "Scegli un inverter EnergyLIB configurato e online."
+    },
+    "not_confirmed": {
+      "message": "L'inverter non ha confermato la modifica. Controlla l'impostazione prima di riprovare."
+    },
+    "value_not_allowed": {
+      "message": "Questo valore non è consentito. Non è stato modificato nulla."
+    },
+    "no_answer": {
+      "message": "L'inverter non risponde. Controlla alimentazione e rete."
     }
   }
 }

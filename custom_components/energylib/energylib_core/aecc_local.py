@@ -650,6 +650,9 @@ class AeccLocalRuntime:
                 blocks, frames, error = await self._read_blocks(TS_LIVE_BLOCKS)
             except AeccLocalError as err:
                 self.register_error = str(err)
+                # Offline: the alarms are unknown, not the last "normal".
+                self.alarms.observe(ALARM_MAPPING, None)
+                self.values.update(self._alarm_values())
                 raise
             self._startup = _register(blocks, 0x7594)
             alarm_words = blocks.get(0x75A5)

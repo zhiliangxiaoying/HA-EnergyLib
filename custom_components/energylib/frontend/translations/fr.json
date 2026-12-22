@@ -234,7 +234,10 @@
     "detailEnableAll": "Tout activer",
     "detailEnabling": "Activation…",
     "detailEnabledWait": "Activé ; les valeurs apparaîtront bientôt.",
-    "detailOff": "Désactivé"
+    "detailOff": "Désactivé",
+    "outageNoData": "Pas encore d'enregistrements : impossible de savoir s'il y a eu des coupures.",
+    "outageNonePart": "Aucune coupure pendant la période enregistrée ; l'onduleur a été hors ligne une partie du temps.",
+    "touUnreadable": "Le programme de l'onduleur ne peut pas être affiché ici. Un nouveau programme enregistré le remplace."
   },
   "sankey": {
     "title": "Répartition de la puissance en direct",
@@ -342,5 +345,50 @@
     "controlsOff": "L’accès aux commandes est désactivé. Activez Autoriser la commande dans les options de l’intégration ; la charge/décharge à distance demande en plus sa propre autorisation.",
     "hold": "Maintien (0 kW)",
     "startHold": "Démarrer le maintien"
+  },
+  "happening": {
+    "title": "Ce qui se passe",
+    "cta": "Expliquer",
+    "note": "Établi par des règles fixes à partir des valeurs en direct, à titre indicatif.",
+    "sunStrong": "Il y a assez de soleil en ce moment.",
+    "sunWeak": "Le solaire couvre une partie de la consommation.",
+    "sunNone": "Pas de production solaire en ce moment.",
+    "flowCharge": "Le solaire produit {solar} : la maison utilise {load} et {battery} chargent la batterie.",
+    "flowExport": "Le solaire produit {solar} : la maison utilise {load} et {grid} partent vers le réseau.",
+    "flowBattery": "La batterie fournit {battery} à la maison, qui utilise {load}.",
+    "flowFault": "Le défaut « {alarm} » a arrêté l'onduleur. La maison utilise {load}, réseau {grid}.",
+    "flowOther": "En ce moment : {kind}. La maison utilise {load}, réseau {grid}.",
+    "endFault": "Voir la note sur le défaut ci-dessous.",
+    "endOff": "L'onduleur est éteint. Allumez-le sous « Commande » quand vous en avez besoin.",
+    "endLimit": "L'injection est limitée à {limit} kW.",
+    "endReason": "Raison : {reason}.",
+    "endIdle": "Il démarre tout seul dès qu'il y a du soleil ou que la maison consomme.",
+    "endBalanced": "L'onduleur équilibre lui-même les puissances.",
+    "alertGrid": "Problème sur le réseau : {alarm}",
+    "alertDevice": "Alarme en cours : {alarm}",
+    "guideGridFault": "Le problème vient du réseau. L'onduleur se reconnecte en général tout seul. Si cela arrive souvent, contactez le gestionnaire du réseau.",
+    "guideGridWarning": "Un avertissement côté réseau ; l'onduleur lui-même va en général bien. S'il persiste, contactez le gestionnaire du réseau ou un électricien.",
+    "guideFault": "L'onduleur signale un défaut. S'il persiste, contactez votre installateur.",
+    "guideWarning": "L'onduleur signale un avertissement. Voir la carte des alarmes.",
+    "now": "Maintenant",
+    "noHistory": "Aucun enregistrement pour ces deux heures.",
+    "earlier": "Plus tôt",
+    "later": "Plus tard",
+    "limitLine": "Limite d'injection {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Vérifier",
+    "running": "Lecture de l'onduleur…",
+    "done": "Vérifié à {time}",
+    "count": "{total} vérifiés · {note} à surveiller",
+    "normal": "Normal",
+    "note": "À surveiller",
+    "conclusion": "Résultat",
+    "close": "Fermer",
+    "endOk": "Tout va bien. Rien à faire.",
+    "endOffline": "L'onduleur ne répond pas. Vérifiez son alimentation et le réseau de l'enregistreur.",
+    "endFault": "L'onduleur signale un défaut. Contactez votre installateur.",
+    "endGrid": "L'onduleur va bien ; le problème vient du réseau. Si cela arrive souvent, contactez le gestionnaire du réseau.",
+    "endNote": "Lisez les notes ci-dessous et gardez un œil dessus."
   }
 }

@@ -216,6 +216,61 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         offline = self.module.replace.offline_entries(hass)
         self.assertEqual([e.entry_id for e in offline], ["inverter"])
 
+    def reconfigure(self, state="loaded", **data):
+        entry = SimpleNamespace(
+            entry_id="e1",
+            state=state,
+            data={
+                **{"host": "192.0.2.2", "port": 502, "unit_id": 1, "serial": "TEST-001"},
+                **{"profile_id": "sinexcel_v2", "logger": {"sn": "LOGGER-001"}, **data},
+            },
+        )
+        self.flow._get_reconfigure_entry = lambda: entry
+        self.reload = self.flow.hass.config_entries.async_schedule_reload = Mock()
+        return entry
+
+    async def test_a_new_address_keeps_the_entry(self):
+        entry = self.reconfigure()
+        form = await self.flow.async_step_reconfigure()
+        self.assertEqual((form["type"], form["step_id"]), ("form", "reconfigure"))
+        new = {"host": " 192.0.2.9 ", "port": 1502, "unit_id": 2}
+        result = await self.flow.async_step_reconfigure(new)
+        self.assertEqual(result, {"type": "abort", "reason": "reconfigure_successful"})
+        self.assertEqual(entry.data["host"], "192.0.2.9")
+        self.assertEqual((entry.data["port"], entry.data["unit_id"]), (1502, 2))
+        self.assertEqual(entry.data["serial"], "TEST-001")
+        self.assertIsNone(entry.data["logger"])  # not verified at the new address
+        self.reload.assert_not_called()  # a loaded entry reloads by its own listener
+
+    async def test_an_offline_inverter_is_set_up_again_at_the_new_address(self):
+        self.reconfigure(state="setup_retry")
+        await self.flow.async_step_reconfigure({"host": "192.0.2.9", "port": 502, "unit_id": 1})
+        self.reload.assert_called_once_with("e1")
+
+    async def test_the_new_address_must_be_the_same_inverter(self):
+        entry = self.reconfigure(serial="TEST-002")
+        new = {"host": "192.0.2.9", "port": 502, "unit_id": 1}
+        result = await self.flow.async_step_reconfigure(new)
+        self.assertEqual(result["errors"], {"base": "different_inverter"})
+        self.probe.side_effect = CannotConnect("offline")
+        result = await self.flow.async_step_reconfigure(new)
+        self.assertEqual(result["errors"], {"base": "cannot_connect"})
+        result = await self.flow.async_step_reconfigure({**new, "host": "  "})
+        self.assertEqual(result["errors"], {"base": "cannot_connect"})
+        self.assertEqual(entry.data["host"], "192.0.2.2")
+
+    async def test_a_local_interface_device_has_no_unit_id_to_change(self):
+        entry = self.reconfigure(source="aecc_local", port=8080)
+        form = await self.flow.async_step_reconfigure()
+        self.assertEqual({str(k) for k in form["data_schema"].schema}, {"host", "port"})
+        self.flow._aecc_answers = AsyncMock(return_value=False)
+        new = {"host": "192.0.2.9", "port": 8080}
+        result = await self.flow.async_step_reconfigure(new)
+        self.assertEqual(result["errors"], {"base": "unsupported_device"})
+        self.flow._aecc_answers.return_value = True
+        await self.flow.async_step_reconfigure(new)
+        self.assertEqual(entry.data["host"], "192.0.2.9")
+
     async def test_discovery_asks_when_automatic_adding_does_not_apply(self):
         self.auto_allowed.return_value = True
         cases = {

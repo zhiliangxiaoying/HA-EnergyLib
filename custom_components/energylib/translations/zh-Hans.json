@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "添加 EnergyLIB 设备",
         "description": "**序列号：** {serial}\n\n**地址：** {host}:{port}\n\n在局域网中发现 EnergyLIB 设备。添加后只读取功率和电池电量；设备支持控制时，可以之后在选项中开启。这类设备的功率方向尚未在实机上核对。"
+      },
+      "reconfigure": {
+        "title": "修改逆变器地址",
+        "description": "填写新的地址。必须是同一台逆变器，历史和设置都会保留。",
+        "data": {
+          "host": "IP 地址或主机名",
+          "port": "Modbus TCP 端口",
+          "unit_id": "Modbus 设备地址"
+        }
       }
     },
     "error": {
       "cannot_connect": "无法读取设备，请检查地址、端口和设备地址。",
       "unsupported_device": "设备不符合所选适配方案。",
-      "identity_mismatch": "设备身份与发现信息不一致。"
+      "identity_mismatch": "设备身份与发现信息不一致。",
+      "different_inverter": "这个地址上是另一台逆变器。"
     },
     "abort": {
       "already_configured": "设备已配置。",
       "already_in_progress": "设备正在配置中。",
       "identity_mismatch": "设备身份与发现信息不一致。",
-      "unsupported_discovery": "不支持的通信、认证或发现信息。"
+      "unsupported_discovery": "不支持的通信、认证或发现信息。",
+      "reconfigure_successful": "地址已修改。"
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "不在时段内",
           "expired": "有效期已过",
           "inactive": "未启用",
-          "remote": "远程调度中"
+          "remote": "远程调度中",
+          "unreadable": "无法显示"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "充电桩"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "请先停止正在进行的充放电任务。"
+    },
+    "leave_tou_first": {
+      "message": "请先退出“定时充放电”模式。"
+    },
+    "remote_access_off": {
+      "message": "请先打开“允许远程充放电”。"
+    },
+    "remote_loading": {
+      "message": "远程控制还在启动，请过几秒再试。"
+    },
+    "remote_rejected": {
+      "message": "逆变器没有接受这个任务，没有开始执行。"
+    },
+    "power_required": {
+      "message": "请输入大于 0、且不超过逆变器上限的功率。"
+    },
+    "soc_order": {
+      "message": "顺序必须是：放电截止 ≤ 备电 SOC ≤ 充电上限。"
+    },
+    "choose_mode_first": {
+      "message": "请先选择一个 EMS 模式。"
+    },
+    "not_supported": {
+      "message": "这台逆变器不支持这个功能。"
+    },
+    "plan_every_day": {
+      "message": "这台逆变器每天都执行计划，不能选星期。"
+    },
+    "control_off": {
+      "message": "控制没有打开。请在集成选项里打开“允许控制”。"
+    },
+    "power_not_confirmed": {
+      "message": "逆变器没有确认开关机，请查看它的实际状态。"
+    },
+    "plan_not_confirmed": {
+      "message": "计划可能只保存了一部分，请检查后重新保存。"
+    },
+    "plan_time": {
+      "message": "时间不对。时段不能跨零点，请拆成两段。"
+    },
+    "plan_overlap": {
+      "message": "有两个时段重叠了。"
+    },
+    "plan_weekdays": {
+      "message": "至少选一天。"
+    },
+    "plan_too_many": {
+      "message": "时段太多，超过了这台逆变器的上限。"
+    },
+    "select_device": {
+      "message": "请选择一台已接入并在线的 EnergyLIB 逆变器。"
+    },
+    "not_confirmed": {
+      "message": "逆变器没有确认这次修改，请先查看实际设置再重试。"
+    },
+    "value_not_allowed": {
+      "message": "这个数值不允许，没有修改任何设置。"
+    },
+    "no_answer": {
+      "message": "逆变器没有响应，请检查电源和网络。"
     }
   }
 }

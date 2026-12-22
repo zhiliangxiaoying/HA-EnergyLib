@@ -5,7 +5,6 @@ import logging
 import time
 from datetime import timedelta
 
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
@@ -16,6 +15,7 @@ from .energylib_core.model.points import BINARY_KINDS, FLOW_INTERVAL
 from .energylib_core.model.remote import RemoteDraft
 from .energylib_core.runtime import ControlError, PartialWrite
 from .energylib_core.transport.modbus_tcp import EnergyLibError
+from .errors import service_error, translated
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -136,9 +136,7 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                         or self.device.remote_status == "unconfirmed"
                     )
                 ):
-                    raise HomeAssistantError(
-                        "Stop the active task before restoring native entities"
-                    )
+                    raise translated("Stop the active task before restoring native entities")
                 if not enabled and (
                     self.device.remote_deadline is not None
                     or self.device.controls.get("remote_control")
@@ -149,11 +147,9 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                         self.device.remote_status != "stopped"
                         or self.device.controls.get("remote_control") != 0
                     ):
-                        raise HomeAssistantError(
-                            "Remote exit is unconfirmed; access remains enabled"
-                        )
+                        raise translated("Remote exit is unconfirmed; access remains enabled")
             except (EnergyLibError, ValueError) as err:
-                raise HomeAssistantError(str(err)) from err
+                raise service_error(err) from err
             previous = self.remote_enabled
             self.remote_enabled = bool(enabled)
             try:
@@ -173,7 +169,7 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                 candidate.restore(self.device.draft.export())
                 candidate.set(key, value, self.device.profile.max_power_kw)
             except (EnergyLibError, ValueError) as err:
-                raise HomeAssistantError(str(err)) from err
+                raise service_error(err) from err
             await self._async_commit_draft(candidate)
 
     async def async_set_remote_parameters(self, power_kw, duration_minutes):
@@ -185,7 +181,7 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                 candidate.set("remote_target_power", power_kw, self.device.profile.max_power_kw)
                 candidate.set("remote_duration", duration_minutes, self.device.profile.max_power_kw)
             except (EnergyLibError, ValueError) as err:
-                raise HomeAssistantError(str(err)) from err
+                raise service_error(err) from err
             await self._async_commit_draft(candidate)
 
     async def _async_commit_draft(self, candidate):
@@ -247,7 +243,8 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                 # Yielding to a command is not proof that an offline device
                 # recovered; keep previous unavailable states until a real read.
                 raise UpdateFailed("Waiting for control before communication recovery")
-            if self.device.capabilities_changed:
+            # Reloading ends a running charge/discharge task, so it waits for the task.
+            if self.device.capabilities_changed and self.device.remote_deadline is None:
                 # E.g. a battery/BMS connected later: rebuild entities via a reload.
                 self.device.capabilities_changed = False
                 _LOGGER.info("EnergyLIB device capabilities changed; reloading entities")
@@ -285,9 +282,9 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
             "remote_control",
         ):
             if not self.remote_enabled:
-                raise HomeAssistantError("Enable remote charge/discharge before starting a task")
+                raise translated("Enable remote charge/discharge before starting a task")
             if not self.remote_entities_ready:
-                raise HomeAssistantError(
+                raise translated(
                     "Remote entities are loading; wait for Home Assistant to finish enabling them"
                 )
         await self._async_command(command, value, **kwargs)
@@ -318,7 +315,7 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
             rejected = isinstance(err, ControlError) and not isinstance(err, PartialWrite)
             if rejected:
                 self.device.last_command = "rejected"
-            raise HomeAssistantError(str(err)) from err
+            raise service_error(err) from err
         finally:
             basic = command in self.device.profile.control_keys and command not in (
                 "remote_power",

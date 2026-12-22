@@ -24,18 +24,29 @@
       "aecc_confirm": {
         "title": "EnergyLIB-Gerät hinzufügen",
         "description": "**Seriennummer:** {serial}\n\n**Adresse:** {host}:{port}\n\nEin EnergyLIB-Gerät im lokalen Netz. Es wird zum Lesen von Leistung und Batterieladung hinzugefügt; unterstützt das Gerät die Steuerung, lässt sie sich später in den Optionen erlauben. Die Leistungsrichtungen sind bei diesem Gerätetyp noch nicht geprüft."
+      },
+      "reconfigure": {
+        "title": "Adresse des Wechselrichters ändern",
+        "description": "Geben Sie die neue Adresse ein. Es muss derselbe Wechselrichter sein; Verlauf und Einstellungen bleiben erhalten.",
+        "data": {
+          "host": "IP-Adresse oder Hostname",
+          "port": "Modbus-TCP-Port",
+          "unit_id": "Modbus-Geräte-ID"
+        }
       }
     },
     "error": {
       "cannot_connect": "Gerät kann nicht gelesen werden. Prüfen Sie Adresse, Port und Geräte-ID.",
       "unsupported_device": "Das Gerät entspricht nicht diesem Profil.",
-      "identity_mismatch": "Geräteidentität stimmt nicht mit der Erkennung überein."
+      "identity_mismatch": "Geräteidentität stimmt nicht mit der Erkennung überein.",
+      "different_inverter": "Unter dieser Adresse antwortet ein anderer Wechselrichter."
     },
     "abort": {
       "already_configured": "Gerät ist bereits konfiguriert.",
       "already_in_progress": "Konfiguration läuft bereits.",
       "identity_mismatch": "Geräteidentität stimmt nicht mit der Erkennung überein.",
-      "unsupported_discovery": "Nicht unterstütztes Übertragungs-, Authentifizierungs- oder Erkennungsprotokoll."
+      "unsupported_discovery": "Nicht unterstütztes Übertragungs-, Authentifizierungs- oder Erkennungsprotokoll.",
+      "reconfigure_successful": "Die Adresse wurde geändert."
     }
   },
   "options": {
@@ -277,7 +288,8 @@
           "outside_period": "Außerhalb der Zeitfenster",
           "expired": "Gültigkeit abgelaufen",
           "inactive": "Inaktiv",
-          "remote": "Fernsteuerung"
+          "remote": "Fernsteuerung",
+          "unreadable": "Nicht darstellbar"
         }
       },
       "fault_count": {
@@ -701,6 +713,71 @@
     },
     "charger_unnamed": {
       "name": "Wallbox"
+    }
+  },
+  "exceptions": {
+    "stop_remote_first": {
+      "message": "Beenden Sie zuerst den laufenden Lade-/Entladevorgang."
+    },
+    "leave_tou_first": {
+      "message": "Verlassen Sie zuerst den Modus „Zeitplan“."
+    },
+    "remote_access_off": {
+      "message": "Schalten Sie zuerst „Fernladen / -entladen erlauben“ ein."
+    },
+    "remote_loading": {
+      "message": "Die Fernsteuerung startet noch. Versuchen Sie es in einigen Sekunden erneut."
+    },
+    "remote_rejected": {
+      "message": "Der Wechselrichter hat den Auftrag nicht angenommen. Es wurde nichts gestartet."
+    },
+    "power_required": {
+      "message": "Geben Sie eine Leistung über 0 und innerhalb der Grenze des Wechselrichters ein."
+    },
+    "soc_order": {
+      "message": "Die Reihenfolge muss sein: Entladegrenze ≤ Backup-SOC ≤ höchster SOC."
+    },
+    "choose_mode_first": {
+      "message": "Wählen Sie zuerst einen EMS-Modus."
+    },
+    "not_supported": {
+      "message": "Dieser Wechselrichter bietet diese Funktion nicht."
+    },
+    "plan_every_day": {
+      "message": "Dieser Wechselrichter führt den Plan täglich aus; Tage sind nicht wählbar."
+    },
+    "control_off": {
+      "message": "Die Steuerung ist aus. Schalten Sie in den Optionen der Integration „Steuerung erlauben“ ein."
+    },
+    "power_not_confirmed": {
+      "message": "Der Wechselrichter hat das Ein- oder Ausschalten nicht bestätigt. Prüfen Sie seinen Zustand."
+    },
+    "plan_not_confirmed": {
+      "message": "Der Plan wurde vielleicht nur teilweise gespeichert. Prüfen Sie ihn und speichern Sie erneut."
+    },
+    "plan_time": {
+      "message": "Ungültige Zeit. Ein Zeitraum darf nicht über Mitternacht gehen: Teilen Sie ihn in zwei."
+    },
+    "plan_overlap": {
+      "message": "Zwei Zeiträume überschneiden sich."
+    },
+    "plan_weekdays": {
+      "message": "Wählen Sie mindestens einen Tag."
+    },
+    "plan_too_many": {
+      "message": "Zu viele Zeiträume für diesen Wechselrichter."
+    },
+    "select_device": {
+      "message": "Wählen Sie einen eingerichteten EnergyLIB-Wechselrichter, der online ist."
+    },
+    "not_confirmed": {
+      "message": "Der Wechselrichter hat die Änderung nicht bestätigt. Prüfen Sie die Einstellung, bevor Sie es erneut versuchen."
+    },
+    "value_not_allowed": {
+      "message": "Dieser Wert ist nicht erlaubt. Es wurde nichts geändert."
+    },
+    "no_answer": {
+      "message": "Der Wechselrichter antwortet nicht. Prüfen Sie Stromversorgung und Netzwerk."
     }
   }
 }

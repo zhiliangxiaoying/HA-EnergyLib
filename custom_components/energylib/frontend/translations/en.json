@@ -234,7 +234,10 @@
     "detailEnableAll": "Enable all",
     "detailEnabling": "Enabling…",
     "detailEnabledWait": "Enabled; values will appear shortly.",
-    "detailOff": "Disabled"
+    "detailOff": "Disabled",
+    "outageNoData": "No records yet, so it is not known whether there were power cuts.",
+    "outageNonePart": "No power cuts in the recorded time; the inverter was offline for part of it.",
+    "touUnreadable": "The schedule on the inverter cannot be shown here. Saving a new one replaces it."
   },
   "sankey": {
     "title": "Live power distribution",
@@ -342,5 +345,50 @@
     "controlsOff": "Control access is off. Enable Allow control in the integration options; remote charge/discharge still requires its separate opt-in.",
     "hold": "Hold (0 kW)",
     "startHold": "Start holding"
+  },
+  "happening": {
+    "title": "What's happening",
+    "cta": "Explain",
+    "note": "Written by fixed rules from the live readings, for reference only.",
+    "sunStrong": "Plenty of sun right now.",
+    "sunWeak": "Solar covers part of the home's use.",
+    "sunNone": "No solar power right now.",
+    "flowCharge": "Solar makes {solar}: the home uses {load} and {battery} charges the battery.",
+    "flowExport": "Solar makes {solar}: the home uses {load} and {grid} goes to the grid.",
+    "flowBattery": "The battery gives {battery} to the home, which uses {load}.",
+    "flowFault": "The fault \"{alarm}\" has stopped the inverter. The home uses {load}, the grid gives {grid}.",
+    "flowOther": "Now: {kind}. The home uses {load}, grid {grid}.",
+    "endFault": "See the note on the fault below.",
+    "endOff": "The inverter is switched off. Switch it on under \"Control\" when you need it.",
+    "endLimit": "Export is held at the limit of {limit} kW.",
+    "endReason": "Why: {reason}.",
+    "endIdle": "It starts by itself when there is sun or the home uses power.",
+    "endBalanced": "The inverter balances the power by itself.",
+    "alertGrid": "Problem on the grid: {alarm}",
+    "alertDevice": "Current alarm: {alarm}",
+    "guideGridFault": "The problem is on the grid side. The inverter normally reconnects once the grid is back. If it happens often, contact the grid operator.",
+    "guideGridWarning": "A warning from the grid side; the inverter itself is usually fine. If it stays, contact the grid operator or an electrician.",
+    "guideFault": "The inverter reports a fault. Contact your installer if it does not clear.",
+    "guideWarning": "The inverter reports a warning. See the alarm card for details.",
+    "now": "Now",
+    "noHistory": "No records for these two hours.",
+    "earlier": "Earlier",
+    "later": "Later",
+    "limitLine": "Export limit {limit} kW"
+  },
+  "diagnosis": {
+    "button": "Check now",
+    "running": "Reading the inverter…",
+    "done": "Checked at {time}",
+    "count": "{total} checked · {note} to look at",
+    "normal": "Fine",
+    "note": "To look at",
+    "conclusion": "Result",
+    "close": "Close",
+    "endOk": "Everything is fine. Nothing to do.",
+    "endOffline": "The inverter does not answer. Check its power and the network of the data logger.",
+    "endFault": "The inverter reports a fault. Contact your installer.",
+    "endGrid": "The inverter is fine; the problem is on the grid side. Contact the grid operator if it happens often.",
+    "endNote": "See the notes below and keep an eye on it."
   }
 }

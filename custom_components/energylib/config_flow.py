@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntryState, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
@@ -31,7 +31,7 @@ from .protocol.device import (
     UnsupportedDevice,
 )
 from .protocol.discovery import Discovery, parse_discovery
-from .protocol.modbus import EnergyLibError, ModbusTcpClient
+from .protocol.modbus import CannotConnect, EnergyLibError, ModbusTcpClient
 
 # AECC devices announce their local interface as `sxd-mdns-if…` over `_http._tcp`.
 AECC_SERVICE = "_http._tcp.local."
@@ -184,6 +184,66 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._async_configure("user", user_input)
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the address of an inverter already added; it must be the same inverter."""
+        entry = self._get_reconfigure_entry()
+        aecc = entry.data.get(CONF_SOURCE) == SOURCE_AECC_LOCAL
+        errors = {}
+        if user_input is not None:
+            data = {**entry.data, **user_input, CONF_HOST: user_input[CONF_HOST].strip()}
+            try:
+                if not data[CONF_HOST]:
+                    raise CannotConnect("No address")
+                if aecc:
+                    # This interface does not report the serial: a system summary is all
+                    # there is to check.
+                    if not await self._aecc_answers(data):
+                        raise UnsupportedDevice("No system summary")
+                elif (await async_probe(data)).serial != entry.data["serial"]:
+                    raise IdentityMismatch("A different inverter answers there")
+            except IdentityMismatch:
+                errors["base"] = "different_inverter"
+            except UnsupportedDevice:
+                errors["base"] = "unsupported_device"
+            except EnergyLibError:
+                errors["base"] = "cannot_connect"
+            else:
+                if data[CONF_HOST] != entry.data[CONF_HOST] and "logger" in data:
+                    # A corrected address has no verified logger binding.
+                    data["logger"] = None
+                self.hass.config_entries.async_update_entry(entry, data=data)
+                if entry.state is not ConfigEntryState.LOADED:
+                    # A loaded entry reloads through its update listener.
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_abort(reason="reconfigure_successful")
+        schema = self._schema(user_input or entry.data)
+        if aecc:
+            schema = vol.Schema(
+                {
+                    key: check
+                    for key, check in schema.schema.items()
+                    if key in (CONF_HOST, CONF_PORT)
+                }
+            )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or entry.data),
+            errors=errors,
+        )
+
+    async def _aecc_answers(self, data: dict[str, Any]) -> bool:
+        """Whether a local-interface device at this address returns a system summary."""
+        from .energylib_core.aecc_local import summary
+        from .energylib_core.transport.aecc_local import AeccLocalClient
+
+        client = AeccLocalClient(data[CONF_HOST], data[CONF_PORT])
+        try:
+            return summary(await client.energy_parameters()) is not None
+        finally:
+            await client.close()
+
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
         if getattr(discovery_info, "type", None) == AECC_SERVICE:
             return await self._async_aecc_discovery(discovery_info)
@@ -284,17 +344,11 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         errors = {}
         if user_input is not None:
-            from .energylib_core.aecc_local import summary
-            from .energylib_core.transport.aecc_local import AeccLocalClient
-
-            client = AeccLocalClient(self._data[CONF_HOST], self._data[CONF_PORT])
             try:
-                if summary(await client.energy_parameters()) is None:
+                if not await self._aecc_answers(self._data):
                     errors["base"] = "unsupported_device"
             except EnergyLibError:
                 errors["base"] = "cannot_connect"
-            finally:
-                await client.close()
             if not errors:
                 # Added without control; a Shenggerui inverter behind the EMS can be
                 # controlled once the user switches "allow control" on in the options.

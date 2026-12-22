@@ -13,7 +13,7 @@ from energylib_under_test.energylib_core.model.points import CONTROLS, CORE
 from energylib_under_test.energylib_core.model.tou import TouLimits, TouSchedule
 from energylib_under_test.energylib_core.planner import plan_reads
 from energylib_under_test.energylib_core.profiles.sinexcel_alarms import describe_alarm
-from energylib_under_test.energylib_core.profiles.sinexcel_v2 import Mapping
+from energylib_under_test.energylib_core.profiles.sinexcel_v2 import SCHEDULE_BLOCKS, Mapping
 from energylib_under_test.energylib_core.runtime import ControlError, DeviceRuntime, PartialWrite
 from energylib_under_test.energylib_core.transport.modbus_tcp import (
     DeviceException,
@@ -421,6 +421,79 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.server.close()
         await self.server.wait_closed()
         await self.peer.close()
+
+    async def test_a_plan_from_the_app_never_stops_the_other_readings(self):
+        """The app may store a plan HA would not write; everything else goes on."""
+        self.runtime.allow_control = True
+        keys = {"solar_power", "battery_total_soc", "tou_schedule"}
+        good = {a: list(self.model.registers[a + i] for i in range(n)) for a, n in SCHEDULE_BLOCKS}
+
+        async def read(**floats):
+            for address, words in good.items():
+                self.model.registers.update({address + i: w for i, w in enumerate(words)})
+            self.model.set_float(0x314E, 0.0)
+            for address, value in floats.items():
+                self.model.set_float(int(address[1:], 16), value)
+            return await self.runtime.refresh(keys, force=True)
+
+        async def shown(**floats):
+            data = await read(**floats)
+            self.assertIsNotNone(data["solar_power"])
+            self.assertIsNotNone(data["battery_total_soc"])
+            return self.runtime.attributes["tou_schedule"]
+
+        # Shown as it is: across midnight, until 24:00, above the rating.
+        plan = await shown(xC014=2300.0, xC016=700.0, xC0BA=2.0)
+        self.assertEqual(plan["periods"], [period(start="23:00", end="07:00")])
+        plan = await shown(xC014=2200.0, xC016=2400.0, xC0BA=2.0)
+        self.assertEqual(plan["periods"], [period(start="22:00", end="00:00")])
+        plan = await shown(xC014=100.0, xC016=600.0, xC0BA=20.0)
+        self.assertEqual(plan["periods"][0]["power"], 20)
+        # No weekday chosen.
+        for address, words in good.items():
+            self.model.registers.update({address + i: w for i, w in enumerate(words)})
+        self.model.set_u32(0xC0B4, 0)
+        data = await self.runtime.refresh(keys, force=True)
+        self.assertIsNotNone(data["solar_power"])
+        self.assertEqual(self.runtime.attributes["tou_schedule"]["weekdays"], [])
+        # Cannot be shown: only the plan says so.
+        for floats in (
+            {"x314E": 4.0},
+            {"xC014": 0.0, "xC016": 2400.0, "xC0BA": 2.0},
+            {"xC014": 2570.0, "xC016": 700.0},
+        ):
+            with self.subTest(floats=floats):
+                self.assertEqual(await shown(**floats), {"readable": False})
+                self.assertEqual(self.runtime.schedule_status(datetime.now()), "unreadable")
+        # A new plan replaces it.
+        await read(x314E=4.0)
+        await self.runtime.set_schedule({"periods": [period()]})
+        await self.runtime.refresh(keys, force=True)
+        plan = self.runtime.attributes["tou_schedule"]
+        self.assertEqual(plan["periods"], [period()])
+        self.assertEqual(plan["outside_mode"], "self_consumption")
+
+    async def test_one_odd_control_value_only_affects_that_control(self):
+        self.runtime.allow_control = True
+        keys = {"solar_power", "battery_total_soc"}
+        for address, value, key in (
+            (0x322A, 2.0, "grid_charge"),
+            (0x314A, math.nan, "backup_soc"),
+            (0x3004, math.inf, "export_limit"),
+        ):
+            with self.subTest(key=key):
+                before = self.model.get_float(address)
+                self.model.set_float(address, value)
+                data = await self.runtime.refresh(keys, force=True)
+                self.assertIsNotNone(data["solar_power"])
+                self.assertNotIn(key, self.runtime.controls)
+                self.assertEqual(self.runtime.controls["work_mode"], "self_consumption")
+                # Other controls still work.
+                await self.runtime.set_control("min_soc", 12)
+                self.assertEqual(self.runtime.controls["min_soc"], 12)
+                self.model.set_float(address, before)
+        await self.runtime.refresh(keys, force=True)
+        self.assertIn("grid_charge", self.runtime.controls)
 
     async def test_bms_cabinet_points_decode_only_with_a_bms(self):
         keys = {
