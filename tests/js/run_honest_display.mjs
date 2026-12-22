@@ -64,6 +64,18 @@ assert.deepEqual(daySegments({ solar: flat, load: ended, battery: flat, grid: en
 const level = (v) => curvePoints([row(0, v), row(20, v)], 0, "kW");
 assert.deepEqual(daySegments({ solar: level(1), load: level(0), battery: level(0), grid: level(-1) }, 20 * H).map((s) => s.kind), ["pv_sell"]);
 assert.deepEqual(daySegments({ solar: level(1), load: level(0.5), battery: level(0), grid: level(-0.5) }, 20 * H).map((s) => s.kind), ["pv_export"]);
+// The first reading at 13:57, the sun gone at 15:44 and nothing recorded since (0 W does not
+// change): only the covered time counts, and standby starts when the power stopped (12-22).
+const at = (h, m, s) => ({ s: String(s), lu: h * 3600 + m * 60 });
+const sun = (sign) => curvePoints([at(13, 57, sign), at(15, 0, sign * 0.5), at(15, 44, 0)], 0, "kW");
+const still = curvePoints([at(13, 57, 0)], 0, "kW");
+const afternoon = daySegments({ solar: sun(1), load: still, battery: still, grid: sun(-1) }, 16.75 * H);
+assert.deepEqual(afternoon.map((s) => [s.kind, s.start / 60e3, s.end / 60e3]), [["pv_sell", 13 * 60 + 55, 15 * 60 + 45], ["idle", 15 * 60 + 45, 16 * 60 + 45]]);
+assert.ok(Math.abs(afternoon[0].exported - (63 + 22) / 60) < 0.001, String(afternoon[0].exported));
+assert.equal(afternoon[1].exported, 0);
+// A forecast has points only, each for its whole quarter of an hour.
+const plan = (v) => Array.from({ length: 96 }, (_, i) => ({ t: (i + 0.5) * H / 4, v }));
+assert.equal(daySegments({ solar: plan(1), load: plan(0), battery: plan(0), grid: plan(-1) })[0].exported, 24);
 for (const [language, words] of Object.entries(TRANSLATIONS)) {
   assert.ok(words.dashboard.segKind.pv_sell && words.dashboard.segLine.pv_sell.includes("{exported}"), language);
 }

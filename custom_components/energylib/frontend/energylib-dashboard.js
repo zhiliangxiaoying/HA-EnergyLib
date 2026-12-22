@@ -2397,7 +2397,8 @@ function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
   // A reading fills its time until the next one, so a missing bucket is time offline.
   const pts = keys.map((key, i) => {
     const b = buckets.get(key);
-    return { t: key * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: b.w > 0 ? b.wsum / b.w : 0,
+    // w: how much of the 5 minutes there were readings for (ms).
+    return { t: key * CURVE_BUCKET_MS + CURVE_BUCKET_MS / 2, v: b.w > 0 ? b.wsum / b.w : 0, w: b.w,
       ...(i && key - keys[i - 1] > 1 ? { gap: true } : {}) };
   });
   const last = samples[samples.length - 1];
@@ -2462,36 +2463,62 @@ function segKind({ solar, battery, grid }, th = SEG_TH) {
   return grid > th ? "grid" : "idle";
 }
 
+// Each reading per 15 minutes: {v: mean, ms: time it covers, from, to (ms since midnight)},
+// or null while the inverter was offline or before the first reading. Readings from the
+// history count only the time they cover (12-22: a first reading at 13:57 counted from
+// 13:45), and a power that stopped changing holds its last value, not the last average
+// (0 W since 15:44 went on as the 0.17 kW before it). A forecast has plain points.
+function slotMeans(points, slots, until) {
+  const out = new Array(slots).fill(null);
+  let i = 0, held = null;
+  if (points.lastV === undefined) {
+    for (let slot = 0; slot < slots; slot++) {
+      const from = slot * SEG_SLOT_MS, to = from + SEG_SLOT_MS;
+      let sum = 0, n = 0;
+      while (i < points.length && points[i].t < to) { sum += points[i].v; n++; i++; }
+      if (n) held = sum / n;
+      else if (i < points.length ? points[i].gap : points.offline) held = null;
+      if (held !== null) out[slot] = { v: held, ms: SEG_SLOT_MS, from, to };
+    }
+    return out;
+  }
+  for (let from = 0; from < Math.min(until, slots * SEG_SLOT_MS); from += CURVE_BUCKET_MS) {
+    const to = Math.min(from + CURVE_BUCKET_MS, until);
+    let v = null, ms = to - from;
+    if (i < points.length && points[i].t < from + CURVE_BUCKET_MS) {
+      v = held = points[i].v;
+      ms = Math.min(ms, points[i].w ?? ms);
+      i++;
+    } else if (i < points.length) v = points[i].gap ? null : held;
+    else if (!points.offline && held !== null) v = points.lastV;
+    if (v === null || ms <= 0) continue;
+    const slot = Math.floor(from / SEG_SLOT_MS), m = out[slot];
+    if (m) { m.v = (m.v * m.ms + v * ms) / (m.ms + ms); m.ms += ms; m.to = to; }
+    else out[slot] = { v, ms, from, to };
+  }
+  return out;
+}
+
 // series: {solar, load, battery, grid, soc?} -> 5-minute points ({t, v}) of one day;
 // until: ms since midnight to stop at (now for today). Returns
 // [{kind, start, end (ms since midnight), pv, load, charge, discharge, imported, exported (kWh), sun, socEnd}].
 function daySegments(series, until = 24 * 3600 * 1000) {
   const slots = Math.max(0, Math.min(96, Math.ceil(until / SEG_SLOT_MS)));
   const names = ["solar", "load", "battery", "grid"];
-  // Each reading per 15 minutes: the mean of its points there, else the last value held;
-  // nothing while the inverter was offline.
   const means = {};
-  for (const name of [...names, ...(series.soc ? ["soc"] : [])]) {
-    const points = series[name] || [];
-    const out = new Array(slots).fill(null);
-    let held = null, i = 0;
-    for (let slot = 0; slot < slots; slot++) {
-      let sum = 0, n = 0;
-      while (i < points.length && points[i].t < (slot + 1) * SEG_SLOT_MS) { sum += points[i].v; n++; i++; }
-      if (n) held = sum / n;
-      else if (i < points.length ? points[i].gap : points.offline) held = null;
-      out[slot] = held;
-    }
-    means[name] = out;
-  }
+  for (const name of [...names, ...(series.soc ? ["soc"] : [])]) means[name] = slotMeans(series[name] || [], slots, until);
   // A device without a battery reading has none.
-  if (!series.battery) means.battery = means.solar.map((v) => (v === null ? null : 0));
+  if (!series.battery) means.battery = means.solar.map((m) => m && { ...m, v: 0 });
   const kinds = [];
   for (let slot = 0; slot < slots; slot++) {
-    const v = Object.fromEntries(names.map((n) => [n, means[n][slot]]));
-    if (names.some((n) => v[n] === null)) { kinds.push(null); continue; }
+    const all = names.map((n) => means[n][slot]);
+    if (all.some((m) => !m)) { kinds.push(null); continue; }
+    const v = Object.fromEntries(names.map((n, i) => [n, all[i].v]));
     v.solar = Math.max(v.solar, 0);
-    if (means.soc) v.soc = means.soc[slot];
+    v.h = Math.min(...all.map((m) => m.ms)) / 3600000;
+    v.from = Math.max(...all.map((m) => m.from));
+    v.to = Math.min(...all.map((m) => m.to));
+    if (means.soc) v.soc = means.soc[slot]?.v ?? null;
     kinds.push({ kind: segKind(v), ...v });
   }
   let runs = [];
@@ -2516,7 +2543,7 @@ function daySegments(series, until = 24 * 3600 * 1000) {
       : list[i + 1]?.startSlot === r.endSlot ? list[i + 1] : null;
     if (!into) return false;
     into.startSlot = Math.min(into.startSlot, r.startSlot); into.endSlot = Math.max(into.endSlot, r.endSlot);
-    into.slots.push(...r.slots);
+    into.slots = into.endSlot === r.endSlot ? [...into.slots, ...r.slots] : [...r.slots, ...into.slots]; // in time order
     list.splice(i, 1);
     return true;
   };
@@ -2532,19 +2559,18 @@ function daySegments(series, until = 24 * 3600 * 1000) {
     if (!absorb(runs, shortest)) break;
     runs = merge(runs);
   }
-  const h = SEG_SLOT_MS / 3600000;
-  const total = (list, f) => list.reduce((sum, v) => sum + Math.max(f(v), 0) * h, 0);
+  const total = (list, f) => list.reduce((sum, v) => sum + Math.max(f(v), 0) * v.h, 0);
   return runs.map((r) => {
     const pv = total(r.slots, (v) => v.solar), load = total(r.slots, (v) => v.load);
-    const n = r.slots.length;
+    const hours = r.slots.reduce((sum, v) => sum + v.h, 0);
     return {
-      kind: r.kind, start: r.startSlot * SEG_SLOT_MS, end: Math.min(r.endSlot * SEG_SLOT_MS, until),
+      kind: r.kind, start: r.slots[0].from, end: Math.min(r.slots[r.slots.length - 1].to, until),
       pv, load,
       charge: total(r.slots, (v) => -v.battery), discharge: total(r.slots, (v) => v.battery),
       imported: total(r.slots, (v) => v.grid), exported: total(r.slots, (v) => -v.grid),
       socEnd: r.slots[r.slots.length - 1]?.soc ?? null,
       // The sun in this period: none, less than the home used, or enough.
-      sun: pv / n / h < SEG_TH ? "night" : pv >= load ? "strong" : "weak",
+      sun: pv / hours < SEG_TH ? "night" : pv >= load ? "strong" : "weak",
     };
   });
 }
