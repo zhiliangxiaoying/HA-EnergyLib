@@ -389,7 +389,6 @@ class DeviceRuntime:
         self.values["remote_end_time"] = self.remote_end_time
         self.attributes["remote_status"] = {
             "target_power_kw": self.remote_target,
-            "actual_power_kw": self.values.get("battery_power"),
             "end_time": self.remote_end_time.isoformat() if self.remote_end_time else None,
             "last_command": self.last_command,
         }

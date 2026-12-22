@@ -18,6 +18,7 @@ globalThis.setTimeout = () => 1; globalThis.clearTimeout = () => {};
 globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};
 globalThis.fetch = undefined;
 await import(pathToFileURL(process.argv[2]).href); await Promise.resolve();
+await Promise.all(window.energyLibDashboard.LANGUAGES.map(window.energyLibDashboard.loadLanguage));
 const Card = classes.get("energylib-mode");
 
 const NAMES = { self_consumption: "自发自用", time_of_use: "定时充放电", backup: "电池备电", pv_charge_priority: "光伏优先", feed_in_priority: "卖电优先", peak_shaving: "削峰填谷", remote: "手动控制" };

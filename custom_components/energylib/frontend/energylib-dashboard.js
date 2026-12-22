@@ -14,22 +14,48 @@ const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
 // shows English. Traditional Chinese (zh-Hant, zh-HK, zh-TW) has its own file;
 // other Chinese uses Simplified. The 15 languages of the gateway (11-17).
 const LANGUAGES = ["en", "zh-Hans", "zh-Hant", "de", "nl", "pl", "ja", "th", "fr", "es", "it", "ru", "vi", "ar", "ur"];
-const TRANSLATIONS = Object.fromEntries(await Promise.all(LANGUAGES.map(async (lang) => {
-  const url = new URL(`./translations/${lang}.json?v=${encodeURIComponent(VERSION)}`, import.meta.url);
-  return [lang, (await import(url.href, { with: { type: "json" } })).default];
-})));
+// Only English and the user's language are downloaded. A file that cannot be read leaves
+// the page in English instead of stopping it; it is asked for again a minute later.
+const TRANSLATIONS = {};
+const RETRY_MS = 60000;
+const loading = {}, failedAt = {};
+
+function loadLanguage(lang) {
+  if (TRANSLATIONS[lang] || Date.now() - failedAt[lang] < RETRY_MS) return Promise.resolve();
+  // Browsers may remember a failed import, so a later try needs its own address.
+  const retry = failedAt[lang] ? `&retry=${Date.now()}` : "";
+  const url = new URL(`./translations/${lang}.json?v=${encodeURIComponent(VERSION)}${retry}`, import.meta.url);
+  loading[lang] ??= import(url.href, { with: { type: "json" } })
+    .then((file) => { TRANSLATIONS[lang] = file.default; })
+    .catch((error) => { failedAt[lang] = Date.now(); console.warn(`EnergyLIB: ${lang} text not loaded`, error); })
+    .finally(() => { delete loading[lang]; });
+  return loading[lang];
+}
 
 function language(hass) {
   const lang = hass?.locale?.language || hass?.language || "en";
-  if (TRANSLATIONS[lang]) return lang;
+  if (LANGUAGES.includes(lang)) return lang;
   if (lang.startsWith("zh")) return /hant|-tw|-hk|-mo/i.test(lang) ? "zh-Hant" : "zh-Hans";
   const base = lang.split("-")[0];
-  return TRANSLATIONS[base] ? base : "en";
+  return LANGUAGES.includes(base) ? base : "en";
 }
 
+// English until the user's language has arrived; the next state change draws it.
 function translate(hass, section) {
-  return { ...TRANSLATIONS.en[section], ...TRANSLATIONS[language(hass)][section] };
+  const lang = language(hass);
+  if (!TRANSLATIONS[lang]) loadLanguage(lang);
+  return { ...TRANSLATIONS.en?.[section], ...TRANSLATIONS[lang]?.[section] };
 }
+
+// This file runs before the first card has a hass: the language Home Assistant shows, as
+// far as it is known here. The dashboard strategy waits for the right one in any case.
+function likelyLanguage() {
+  let chosen = null;
+  try { chosen = JSON.parse(localStorage.getItem("selectedLanguage")); } catch (e) { /* no storage */ }
+  const shown = globalThis.document?.querySelector?.("home-assistant")?.hass;
+  return language(shown?.language ? shown : { language: chosen || globalThis.navigator?.language });
+}
+await Promise.all([...new Set(["en", likelyLanguage()])].map(loadLanguage));
 
 // Why a command failed, in the user's language: the integration's errors carry a
 // translation key, whose words the backend has under "exceptions". Anything else keeps
@@ -85,6 +111,15 @@ function deviceOffline(hass, device) {
   const ent = deviceEntities(hass, device.id);
   const ids = ["solar_power", "load_power", "battery_power", "grid_power", "running_state"].map((k) => ent[`sensor.${k}`]).filter(Boolean);
   return Boolean(hass.states) && ids.length > 0 && ids.every((id) => (hass.states[id]?.state ?? "unavailable") === "unavailable");
+}
+
+// The battery's power now in kW (discharging positive), next to a forced charge or
+// discharge. It is the power sensor's reading: as an attribute of the task it made
+// Home Assistant record the task again with every change of power.
+function batteryPowerKw(hass, taskEntity) {
+  const device = hass.entities?.[taskEntity]?.device_id;
+  const watts = device ? stateWatts(hass, deviceEntities(hass, device)["sensor.battery_power"]) : null;
+  return watts === null ? null : watts / 1000;
 }
 
 // The first page is the one that opens: inverters online first, then by name.
@@ -623,6 +658,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
 
 class EnergyLibDashboardStrategy extends HTMLElement {
   static async generate(config, hass) {
+    await loadLanguage(language(hass));
     const t = translate(hass, "dashboard");
     const devices = energyLibDevices(hass);
     if (!devices.length) {
@@ -682,7 +718,7 @@ if (!window.customStrategies.some((s) => s.type === "energylib")) {
 
 // Exposed for in-browser checks; not part of the HA strategy API.
 window.energyLibDashboard = {
-  buildView, buildHouseDetails, houseDetails: buildHouseDetails, deviceEntities, energyLibDevices, TRANSLATIONS, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, sankeyEnergyModel, houseModel, todaySplit,
+  buildView, buildHouseDetails, houseDetails: buildHouseDetails, deviceEntities, energyLibDevices, TRANSLATIONS, LANGUAGES, loadLanguage, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, sankeyEnergyModel, houseModel, todaySplit,
   houseKind, skyPhase, socFace, segKind, homeWeather, curvePoints, pointRuns, daySegments, outagePeriods, errorText, happeningText,
 };
 
@@ -864,6 +900,7 @@ class EnergyLibSankeyCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
     this.period = "live";
+    this._drawn = null;
     this._energyCache = {};
     this._loading = false;
     if (this.shadowRoot) { this._syncTabs(); return; }
@@ -963,11 +1000,19 @@ class EnergyLibSankeyCard extends HTMLElement {
   set hass(hass) {
     if (!this.config) return;
     this._hass = hass;
-    this._syncTabs();
     if (this.period !== "live") {
       const cached = this._energyCache[this.period];
       if (!this._loading && (!cached || Date.now() - cached.at >= 5 * 60 * 1000)) this._fetchEnergy(this.period);
     }
+    // Home Assistant hands over every change in the house, several a second: draw only
+    // when a reading this card shows, or the language, is another one.
+    const c = this.config, lang = language(hass);
+    const shown = [c.solar_entity, c.load_entity, c.battery_entity, c.grid_entity, c.running_entity, c.alarm_entity]
+      .map((id) => hass.states[id]);
+    shown.push(lang, TRANSLATIONS[lang], typeof hass.callWS);
+    if (this._drawn && shown.every((value, i) => value === this._drawn[i])) return;
+    this._drawn = shown;
+    this._syncTabs();
     this._render();
   }
 
@@ -4366,7 +4411,7 @@ class EnergyLibRemoteTaskCard extends HTMLElement {
     add("strong", names[status] || status);
     const power = (value) => typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(2)} kW` : "—";
     add("div", `${names.target}: ${power(attrs.target_power_kw)}`);
-    add("div", `${names.actual}: ${power(attrs.actual_power_kw)}`);
+    add("div", `${names.actual}: ${power(batteryPowerKw(this._hass, this.config.entity))}`);
     if (attrs.end_time) {
       const end = Date.parse(attrs.end_time);
       if (Number.isFinite(end)) {
@@ -5330,8 +5375,9 @@ class EnergyLibDispatchCard extends HTMLElement {
     const formatPower = (value) => typeof value === "number" && Number.isFinite(value) ? `${Math.abs(value).toFixed(2)} kW` : "—";
     const targetKind = attrs.target_power_kw < 0 ? "charge" : attrs.target_power_kw > 0 ? "discharge" : "hold";
     text("target", attrs.target_power_kw == null ? "" : `${t.target}: ${t[targetKind]} ${formatPower(attrs.target_power_kw)}`);
-    const actualDirection = attrs.actual_power_kw < 0 ? t.charge : attrs.actual_power_kw > 0 ? t.discharge : "";
-    text("actual", `${t.actual}: ${actualDirection} ${formatPower(attrs.actual_power_kw)}`);
+    const actual = batteryPowerKw(this._hass, this.config.status_entity);
+    const actualDirection = actual < 0 ? t.charge : actual > 0 ? t.discharge : "";
+    text("actual", `${t.actual}: ${actualDirection} ${formatPower(actual)}`);
     const end = attrs.end_time ? Date.parse(attrs.end_time) : NaN;
     const remaining = Number.isFinite(end) ? Math.max(0, Math.ceil((end - Date.now()) / 1000)) : 0;
     text("remaining", running && Number.isFinite(end) ? remaining ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}` : t.pending : "");

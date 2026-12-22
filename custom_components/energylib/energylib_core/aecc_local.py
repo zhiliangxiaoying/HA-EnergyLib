@@ -182,6 +182,7 @@ TS_TOU_LIMITS = TouLimits(
     supports_cross_midnight=True,  # manufacturer: across midnight is supported
 )
 TS_CONTROL_INTERVAL = 30
+END_TOLERANCE = timedelta(seconds=5)  # of the forced task's end, see _update_remote
 POWER_CONFIRM_S = 20
 POWER_POLL_S = 2
 ALARM_MAPPING = RegisterMapping("active_alarms", 0, count=ALARM_BITS, function=3, unit=TS_SLAVE)
@@ -796,7 +797,11 @@ class AeccLocalRuntime:
             self.remote_status = (
                 "charging" if power < 0 else "discharging" if power > 0 else "holding"
             )
-            self.remote_end_time = datetime.now(timezone.utc) + timedelta(seconds=remaining)
+            end = datetime.now(timezone.utc) + timedelta(seconds=remaining)
+            # Whole seconds left, read at another moment each time: the end wobbles by a
+            # second or two. Only a real change is a new end (each one is recorded).
+            if self.remote_end_time is None or abs(end - self.remote_end_time) > END_TOLERANCE:
+                self.remote_end_time = end
             self.remote_deadline = time.monotonic() + remaining
         else:
             if self.remote_deadline is not None:
@@ -807,7 +812,6 @@ class AeccLocalRuntime:
     def _publish_remote(self):
         self.attributes["remote_status"] = {
             "target_power_kw": self.remote_target,
-            "actual_power_kw": self.values.get("battery_power"),
             "end_time": self.remote_end_time.isoformat() if self.remote_end_time else None,
             "last_command": self.last_command,
         }

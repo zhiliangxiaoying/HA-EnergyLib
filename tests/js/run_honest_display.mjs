@@ -31,6 +31,7 @@ const classes = new Map();
 globalThis.customElements = { get: (k) => classes.get(k), define: (k, v) => classes.set(k, v), whenDefined: () => Promise.resolve() };
 globalThis.requestAnimationFrame = () => 1;
 await import(pathToFileURL(process.argv[2]).href); await Promise.resolve();
+await Promise.all(window.energyLibDashboard.LANGUAGES.map(window.energyLibDashboard.loadLanguage));
 const { curvePoints, pointRuns, daySegments, errorText, happeningText, houseModel, TRANSLATIONS } = window.energyLibDashboard;
 
 // ---- Offline from 10:00 to 18:00: no points, two runs, no energy made up.

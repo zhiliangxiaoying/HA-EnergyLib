@@ -2,6 +2,10 @@
 
 ## 0.8.43.dev1
 
+- The EnergyLIB page downloads English and the user's language instead of all 15, and a language file that cannot be read leaves the page in English instead of stopping it.
+- The power split is drawn again only when one of its readings changes, not with every change in the house.
+- A running forced charge/discharge is no longer recorded again at every reading: the battery's power is no longer an attribute (`actual_power_kw`) of the task sensor (use the battery power sensor), and on local-interface devices the end time keeps still.
+- README and user guides: installation through the Marketplace (Home Assistant 2026.11), the 15 languages and the page as it is now.
 - Fix: an inverter that answers exception 3 for registers it does not have (seen on the first single-phase 6 kW inverter) could not be added at all. Those readings and controls are now simply left out. The battery level falls back to battery 1 when there is no total and battery 2, though enabled in the settings, shows no voltage. That model is read-only for now: it lacks the grid-charging and remote charge/discharge registers.
 - A model that can only be read says so on the overview, instead of asking to allow control and linking to a plan it does not have; Repairs no longer asks about its controls either.
 - Two inverters whose serial numbers end in the same 4 characters get longer, different names (also in the question whether an inverter was replaced).

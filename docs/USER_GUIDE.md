@@ -5,9 +5,17 @@ For version `0.8.43.dev1` and EnergyLIB inverters connected through a data logge
 
 The pages follow Home Assistant's language. Entity names use the system language
 (**Settings → System → General**); cards use each user's
-profile language. English and Simplified Chinese are included.
+profile language. 15 languages are included; any other shows English.
 
 ## 1. Install
+
+**Home Assistant 2026.11 or newer**
+
+1. Open **Settings → Marketplace** and select **Add from link**.
+2. Enter `https://github.com/zhiliangxiaoying/HA-EnergyLib` and add it. Connect your GitHub account when asked.
+3. Open **EnergyLIB** in the list and select **Install**.
+
+**Home Assistant 2026.8 to 2026.10**
 
 1. Open **HACS**, then **⋮ → Custom repositories**.
 
@@ -170,6 +178,7 @@ In **Settings → Dashboards → Energy**, pick these EnergyLIB totals:
 | Problem | What to do |
 |---|---|
 | Not discovered | Add it manually (section 2) |
+| Marketplace or HACS cannot be found | 2026.11 and newer: **Settings → Marketplace** (administrators only). Older: HACS must be installed first |
 | HACS shows "icon not available" | Some HACS versions still load icons from the old public brands repository; EnergyLIB ships its own icon, which HA uses after installation. See the [HACS issue](https://github.com/hacs/integration/issues/5402) |
 | Old look after an update | Hard-reload the browser (Ctrl+Shift+R) |
 | No Controls card | Check **Allow control** (section 7) |

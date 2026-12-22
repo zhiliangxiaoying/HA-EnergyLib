@@ -130,8 +130,5 @@ class EnergyLibSensor(EnergyLibEntity, SensorEntity):
                     "duration_minutes": self.coordinator.device.draft.duration,
                     "max_power_kw": self.coordinator.device.profile.max_power_kw,
                 },
-                "actual_power_kw": self.coordinator.data.get("battery_power")
-                if self.coordinator.last_update_success
-                else None,
             }
         return self.coordinator.device.attributes.get(self.key)

@@ -34,6 +34,7 @@ globalThis.customElements = {
   whenDefined: () => Promise.resolve(),
 };
 await import(pathToFileURL(process.argv[2]).href);
+await window.energyLibDashboard.loadLanguage("zh-Hans");
 await Promise.resolve();
 const { sankeyModel, buildView, translate } = window.energyLibDashboard;
 const config = {
@@ -98,6 +99,28 @@ assert.ok("hidden" in svg.attributes);
 card.hass = { ...hass(0, 1, 2, 3), language: "en" };
 assert.ok(!("hidden" in svg.attributes));
 assert.match(svg.attributes["aria-label"], /Discharging/);
+
+// Home Assistant hands over every change in the house: drawn again only for a reading
+// shown here, the language, or a new configuration.
+let draws = 0;
+const render = card._render;
+card._render = function () { draws += 1; render.call(this); };
+const next = (states, more) => { card.hass = { ...card._hass, ...more, states: { ...card._hass.states, ...states } }; };
+next({ "light.kitchen": state(1) });
+next({ "sensor.outside": state(21) });
+assert.equal(draws, 0);
+next({ "sensor.pv": state(1.5) });
+assert.equal(draws, 1);
+assert.match(svg.attributes["aria-label"], /1\.50 kW/);
+next({ "sensor.run": { state: "off_grid" } });
+next({ "sensor.alarm": { state: "normal", attributes: {} } });
+assert.equal(draws, 3);
+next({}, { language: "zh-Hans" });
+assert.equal(draws, 4);
+assert.match(svg.attributes["aria-label"], /光伏/);
+card.setConfig(config);
+next({});
+assert.equal(draws, 5);
 
 // Strategy uses this device's renamed entities. With power readings only (no
 // counters, no controls) the live cards are spread over the columns: the power

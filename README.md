@@ -15,7 +15,8 @@ time-of-use schedule), allowed by default for newly added devices.
 [中文说明](README.zh-Hans.md)
 
 [User guide](docs/USER_GUIDE.md): installation and everyday steps with screenshots.
-Pages and entity names follow Home Assistant's language (English and Simplified Chinese included).
+Pages and entity names follow Home Assistant's language, in 15 languages: English, Simplified and Traditional Chinese, German, Dutch, Polish, Japanese, Thai, French, Spanish, Italian, Russian, Vietnamese, Arabic and Urdu
+(machine-translated except English and Simplified Chinese). Any other language shows English.
 
 > **Development preview.** Verified on one physical inverter (EnergyLIB, three-phase
 > 12 kW, through an EnergyLIB logger) and with software simulators. On that device, readings,
@@ -50,7 +51,13 @@ Single inverter only; parallel systems are not supported.
 
 ## Installation
 
-**HACS (custom repository)** — until the integration is listed in the default store:
+**Home Assistant 2026.11 or newer — Marketplace** (it replaces HACS; until the integration is in the catalog):
+
+1. *Settings → Marketplace* → **Add from link** → enter `https://github.com/zhiliangxiaoying/HA-EnergyLib`.
+   Home Assistant asks you to connect a GitHub account for this.
+2. Open **EnergyLIB** in the list, select **Install** and continue with the setup that opens.
+
+**Home Assistant 2026.8 to 2026.10 — HACS (custom repository):**
 
 1. HACS → ⋮ → *Custom repositories* → add this repository URL, type **Integration**.
 2. Search for **EnergyLIB**, download it, and restart Home Assistant.
@@ -93,9 +100,10 @@ inverter display before relying on them.
 The **EnergyLIB** dashboard appears in the sidebar by itself once an inverter is added
 (unless you already added one from the strategy). To add it yourself:
 *Settings → Dashboards → Add dashboard → EnergyLIB* creates a ready-made page from your
-devices: energy flow, battery, today's and lifetime energy, a 7-day chart, status,
-time-of-use schedule and activity. Control tiles appear only after you enable
-**Allow control**. The page follows renamed entities and shows one tab per device.
+devices: energy flow, the day's curve (with earlier days) and its periods, today's and lifetime energy,
+24-hour power and battery level, time-of-use schedule, health check, alarms, power cuts and activity.
+Once the inverter is set up in Home Assistant's Energy dashboard, its charts are shown here too. Control tiles appear only after you enable
+**Allow control**. The page follows renamed entities and shows one tab per device, online ones first.
 The live energy-flow diagram is built in (no extra frontend card); a missing grid or
 battery is marked with a red cross.
 To use it in YAML: `strategy: {type: custom:energylib}`.

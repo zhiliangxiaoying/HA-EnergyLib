@@ -2,9 +2,17 @@
 
 适用版本 `0.8.43.dev1`，适用于 EnergyLIB 逆变器（经采集棒接入）。想了解更多细节，看 [进阶说明](USER_GUIDE_ADVANCED.zh-Hans.md)。[English user guide](USER_GUIDE.md)
 
-界面语言跟随 Home Assistant：实体名称跟随系统语言（**设置 → 系统 → 常规**），卡片跟随每个用户自己的语言设置。目前包含简体中文和英文。
+界面语言跟随 Home Assistant：实体名称跟随系统语言（**设置 → 系统 → 常规**），卡片跟随每个用户自己的语言设置。共 15 种语言，其他语言显示英文。
 
 ## 1. 安装
+
+**Home Assistant 2026.11 或更新版本**
+
+1. 打开 **设置 → Marketplace**，点 **从链接添加**。
+2. 填入 `https://github.com/zhiliangxiaoying/HA-EnergyLib` 并添加，按提示连接 GitHub 账号。
+3. 在列表里打开 **EnergyLIB**，点 **安装**。
+
+**Home Assistant 2026.8～2026.10**
 
 1. 打开 **HACS**，点右上角 **⋮ → Custom repositories（自定义存储库）**。
 
@@ -157,6 +165,8 @@ EMS 模式和逆变器开关机会同步到苹果家庭，可以对 Siri 说“�
 | 问题 | 怎么办 |
 |---|---|
 | 找不到自动发现 | 用第 2 节的手动添加 |
+| 找不到 Marketplace 或 HACS | 2026.11 及以后在 **设置 → Marketplace**（只有管理员能看到）；更早的版本要先装 HACS |
+| Marketplace 下载很慢或失败 | Marketplace 右上角 **⋮ → 下载源**，换成国内镜像 |
 | HACS 列表显示“图标不可用” | 部分 HACS 版本仍从旧公共品牌库取图；EnergyLIB 已包含本地图标，安装后 HA 可以使用。参见 [HACS 相关问题](https://github.com/hacs/integration/issues/5402) |
 | 升级后页面还是旧样式 | 强制刷新浏览器（Ctrl+Shift+R） |
 | 没有运行控制卡片 | 按第 7 节检查 **允许控制** 是否勾选 |

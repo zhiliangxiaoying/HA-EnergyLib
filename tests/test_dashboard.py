@@ -212,6 +212,16 @@ class StrategyOutputTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_only_the_language_in_use_is_downloaded(self):
+        result = subprocess.run(
+            [NODE, str(ROOT / "tests/js/run_language.mjs"), str(STRATEGY)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_a_running_inverter_is_not_red(self):
         source = STRATEGY.read_text(encoding="utf-8")
         self.assertEqual(source.count('"mdi:power", "green"'), 2)
@@ -994,7 +1004,9 @@ class StrategyServingTests(unittest.TestCase):
         self.assertIsNone(re.search(r"[a-z_]+\.energylib_\w+", source))
         # The only import is the versioned translation files next to the strategy.
         self.assertEqual(source.count("import("), 1)
-        self.assertIn("./translations/${lang}.json?v=${encodeURIComponent(VERSION)}", source)
+        self.assertIn(
+            "./translations/${lang}.json?v=${encodeURIComponent(VERSION)}${retry}", source
+        )
         self.assertEqual(
             sorted(p.name for p in STRATEGY.parent.iterdir()),
             [STRATEGY.name, "house", "translations"],

@@ -49,6 +49,7 @@ globalThis.customElements = { get: (key) => classes.get(key), define: (key, valu
 globalThis.setTimeout = () => 1; globalThis.clearTimeout = () => {};
 globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};
 await import(pathToFileURL(process.argv[2]).href); await Promise.resolve();
+await Promise.all(window.energyLibDashboard.LANGUAGES.map(window.energyLibDashboard.loadLanguage));
 const Card = classes.get("energylib-day-curve");
 
 const config = {

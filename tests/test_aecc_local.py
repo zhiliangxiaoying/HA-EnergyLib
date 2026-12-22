@@ -3,6 +3,7 @@
 import asyncio
 import json
 import unittest
+from datetime import timedelta
 from unittest.mock import patch
 
 from energylib_under_test.energylib_core import aecc_local
@@ -584,6 +585,20 @@ class ShenggeruiControlTests(unittest.IsolatedAsyncioTestCase):
         for power, seconds in ((40, 60), (1, 64801), (1, 0), (1, 1.5)):
             with self.subTest(power=power, seconds=seconds), self.assertRaises(ControlError):
                 await r.set_battery_power(power, seconds)
+
+    async def test_a_running_forced_task_is_the_same_state_at_every_read(self):
+        """Home Assistant records every change: neither the power nor the clock is one."""
+        r = self.runtime
+        await r.set_battery_power(-2, 600)
+        end, attributes = r.remote_end_time, dict(r.attributes["remote_status"])
+        self.assertNotIn("actual_power_kw", attributes)
+        for _ in range(3):
+            await r.refresh(self.keys, force=True)
+            self.assertEqual(r.remote_end_time, end)
+            self.assertEqual(r.attributes["remote_status"], attributes)
+        # A new duration, also one set outside Home Assistant, is a new end.
+        await r.set_battery_power(-2, 300)
+        self.assertLess(r.remote_end_time, end - timedelta(seconds=200))
 
     async def test_forced_task_that_ends_on_the_device_is_completed(self):
         r = self.runtime

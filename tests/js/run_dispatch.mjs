@@ -19,12 +19,21 @@ globalThis.customElements = { get: (key) => classes.get(key), define: (key, valu
 globalThis.setTimeout = () => 1; globalThis.clearTimeout = () => {};
 globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};
 await import(pathToFileURL(process.argv[2]).href); await Promise.resolve();
+await Promise.all(window.energyLibDashboard.LANGUAGES.map(window.energyLibDashboard.loadLanguage));
 const Card = classes.get("energylib-dispatch");
 const calls = [];
 const config = { device_id: "test-device", power_entity: "number.power", duration_entity: "number.minutes", status_entity: "sensor.task", work_mode_entity: "sensor.ems", ems_entity: "select.mode", control_status_entity: "sensor.mode" };
 const hass = {
   language: "zh-Hans",
+  entities: {
+    "sensor.task": { platform: "energylib", device_id: "test-device", entity_id: "sensor.task", translation_key: "remote_status" },
+    "sensor.bat": { platform: "energylib", device_id: "test-device", entity_id: "sensor.bat", translation_key: "battery_power" },
+    "sensor.other": { platform: "energylib", device_id: "another", entity_id: "sensor.other", translation_key: "battery_power" },
+  },
   states: {
+    // The battery's own reading, in the unit the user picked.
+    "sensor.bat": { state: "-1800", attributes: { unit_of_measurement: "W" } },
+    "sensor.other": { state: "3", attributes: { unit_of_measurement: "kW" } },
     "number.power": { state: "0", attributes: { max: 5 } },
     "number.minutes": { state: "5", attributes: {} },
     "sensor.task": { state: "idle", attributes: { remote_access_enabled: false } },
@@ -73,9 +82,12 @@ for (const [power, minutes] of [["0", "5"], ["-1", "5"], ["6", "5"], ["2", "1.5"
   await card.start(); assert.equal(calls.length, 0); assert.equal(card.el("error").hidden, false);
 }
 card.el("power").value = "2"; card.el("duration").value = "5";
-hass.states["sensor.task"] = { state: "charging", attributes: { remote_access_enabled: true, target_power_kw: -2, actual_power_kw: -1.8, end_time: new Date(Date.now() + 60000).toISOString() } };
+hass.states["sensor.task"] = { state: "charging", attributes: { remote_access_enabled: true, target_power_kw: -2, end_time: new Date(Date.now() + 60000).toISOString() } };
 card.hass = hass; assert.equal(card.el("stop").hidden, false);
-assert.match(card.el("actual").textContent, /1\.80 kW/);
+assert.match(card.el("actual").textContent, /充电 1\.80 kW/);
+hass.states["sensor.bat"].state = "unavailable"; card.hass = hass;
+assert.match(card.el("actual").textContent, /—/);
+hass.states["sensor.bat"].state = "-1800"; card.hass = hass;
 assert.match(card.el("remaining").textContent, /1:00|0:59/);
 assert.match(card.el("end").textContent, /^预计结束时间: /);
 assert.doesNotMatch(card.el("end").textContent, /暂无任务|待确认/);
@@ -153,7 +165,7 @@ assert.equal(card.el("power").value, "0");
 assert.equal(card.el("start").textContent, "开始保持");
 calls.length = 0; await card.start();
 assert.deepEqual(calls.at(-1), { domain: "energylib", action: "set_battery_power", data: { device_id: "test-device", power_kw: 0, duration: 1800 } });
-hass.states["sensor.task"] = { state: "holding", attributes: { remote_access_enabled: true, target_power_kw: 0, actual_power_kw: 0 } };
+hass.states["sensor.task"] = { state: "holding", attributes: { remote_access_enabled: true, target_power_kw: 0 } };
 card.hass = hass;
 assert.match(card.el("status").textContent, /保持任务运行中/);
 assert.match(card.el("target").textContent, /保持.*0\.00 kW/);
