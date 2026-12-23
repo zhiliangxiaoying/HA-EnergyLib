@@ -281,6 +281,12 @@ class DeviceRuntime:
                             except DeviceException as err:
                                 if err.code not in UNSUPPORTED_CODES:
                                     raise
+                        if (
+                            key in ("battery_total_soc", "battery_soc")
+                            and self.values[key] == 0
+                            and await self._bms_offline()
+                        ):
+                            self.values[key] = None
                     self._timestamps[key] = now
                 if (
                     self.allow_control
@@ -331,6 +337,21 @@ class DeviceRuntime:
                 raise
             finally:
                 self._poll_task = None
+
+    async def _bms_offline(self):
+        """Whether a charge of 0 % only means that the BMS does not answer.
+
+        A real 6 kW inverter went from 100 % to 0 % when its BMS dropped out, with the
+        battery still at 53.7 V. A battery without a BMS that really is at 0 % becomes
+        unknown too: the inverter does not tell the two apart.
+        """
+        try:
+            (mapping,) = self.profile.mappings["bms_online"]
+            return decode_float(await self._read(mapping), kind="capability") == 0
+        except DeviceException as err:
+            if err.code not in UNSUPPORTED_CODES:
+                raise
+            return False
 
     async def _read_schedule(self):
         """The plan sensor; a plan that cannot be shown never stops the other readings."""

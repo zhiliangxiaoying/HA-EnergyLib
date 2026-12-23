@@ -7,6 +7,7 @@
 - New readings, off by default: the grid current of each phase, and on local-interface devices with an inverter behind the EMS also the voltage of phases B and C (read only while one of them is enabled; not yet tested on such a device).
 - EV charger: lifetime and session energy are on by default; where the integration had disabled them, they are enabled on setup (a user's own choice stays).
 - A power of a few watts below zero no longer reads "-0.00" (PV inputs at night read 0), and a battery health of 0 % reads unknown.
+- The battery level reads unknown instead of 0 % while the battery's BMS does not answer (seen on a real 6 kW inverter: 100 % became 0 % at once, and automations on a low battery would have started).
 - The readings of battery 2 are left out while it is enabled in the settings but not connected (0 V); they used to read 0 %. They appear within 10 minutes of connecting one.
 - Four more languages, 19 in all: Swedish, Norwegian, Danish and Korean, for the settings, entity names and the EnergyLIB page (machine-translated, not yet proofread).
 - The EnergyLIB page downloads English and the user's language instead of all 15, and a language file that cannot be read leaves the page in English instead of stopping it.

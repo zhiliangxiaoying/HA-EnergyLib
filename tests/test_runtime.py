@@ -1565,6 +1565,38 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         values = await self.runtime.refresh({"battery_total_soc"}, force=True)
         self.assertEqual(values["battery_total_soc"], 40)
 
+    async def test_no_charge_is_shown_when_the_bms_dropped_out(self):
+        """A real 6 kW inverter: 100 % became 0 % at once, the battery still at 53.7 V."""
+        keys = {"battery_soc", "battery_total_soc"}
+
+        async def read():
+            self.now += 30
+            values = await self.runtime.refresh(keys)
+            return values["battery_soc"], values["battery_total_soc"]
+
+        def set_soc(value):
+            for address in (0x1212, 0xC644):
+                self.model.set_float(address, value)
+
+        set_soc(0)
+        self.assertEqual(await read(), (0, 0))  # the BMS says so: really empty
+        self.model.set_float(0xB000, 0)
+        self.assertEqual(await read(), (None, None))
+        set_soc(55)  # the inverter's own estimate for a battery without a BMS
+        self.assertEqual(await read(), (55, 55))
+        # The single-phase model has no total: battery 1 stands in for it.
+        self.runtime.profile.single_battery_confirmed = True
+        for i in range(2):
+            del self.model.registers[0xC644 + i]
+        self.model.set_float(0x1212, 0)
+        self.assertEqual(await read(), (None, None))
+        self.model.set_float(0xB000, 1)
+        self.assertEqual(await read(), (0, 0))
+        # Without the register there is no telling: the reading stays.
+        for i in range(2):
+            del self.model.registers[0xB000 + i]
+        self.assertEqual(await read(), (0, 0))
+
     async def test_single_phase_model_answers_exception_3_for_missing_registers(self):
         """The first single-phase 6 kW inverter: 3 (not 2) for what it does not have.
 

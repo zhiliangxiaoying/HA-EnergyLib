@@ -60,6 +60,7 @@ WORK_MODE_CODES = {
     8: "peak_shaving",
 }
 EXPORT_LIMIT_ENABLE = 0x3002
+BMS_ONLINE = 0xB000  # 0 offline, 1 online
 CONTROL_ADDRESSES = {
     "work_mode": 0x300C,
     "backup_soc": 0x314A,
@@ -381,7 +382,7 @@ class SinexcelProfile:
             ("battery_2_voltage", 0x1216),
             ("total_soc", 0xC644),
             ("port_use", 0xC264),
-            ("bms", 0xB000),
+            ("bms", BMS_ONLINE),
             ("meter", 0xA000),
         ):
             try:
@@ -469,6 +470,7 @@ class SinexcelProfile:
             "generator_power": 0x128C,
             "ac_couple_power": 0x12A4,
             "meter_online": 0xA000,  # 0 offline, 1 online
+            "bms_online": BMS_ONLINE,  # no entity; tells an unknown charge from 0 %
         }
         self.mappings = {
             k: (Mapping(k, a, unit=client.unit_id, scale=DEVICE_SIGN.get(k, 1.0)),)
