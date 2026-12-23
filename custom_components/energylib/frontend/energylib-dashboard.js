@@ -2418,8 +2418,9 @@ const CURVE_COLORS = { grid: ["#5299ff", "#38d39f"], solar: ["#f7b731", "#f7b731
 // sold green, discharging orange and charging green.
 const CURVE_WAYS = { grid: ["#5299ff", "#38d39f"], battery: ["#ff9f43", "#38d39f"] };
 const CURVE_W = 360;
-const CURVE_H = 150;
-const CURVE_PAD = { left: 30, right: 8, top: 10, bottom: 20 };
+// The unit has a line of its own above the top figure of the scale.
+const CURVE_H = 157;
+const CURVE_PAD = { left: 30, right: 8, top: 17, bottom: 20 };
 const CURVE_BUCKET_MS = 5 * 60 * 1000;
 // Days the date switch goes back (HA keeps ten days of history by default).
 const CURVE_DAYS = 10;
@@ -3383,7 +3384,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       svg.append(el("line", { x1: left, x2: CURVE_W - right, y1: y(value), y2: y(value), class: value === 0 ? "zero" : "gridline" }),
         el("text", { x: left - 4, y: y(value) + 3, class: "axis", "text-anchor": "end" }, String(value)));
     }
-    svg.append(el("text", { x: 2, y: top - 2, class: "axis" }, "kW"));
+    svg.append(el("text", { x: left - 4, y: 8, class: "axis", "text-anchor": "end" }, "kW"));
     if (expLimitKw !== null && -expLimitKw >= min && -expLimitKw <= max) {
       const ly = y(-expLimitKw);
       svg.append(
@@ -4473,14 +4474,15 @@ class EnergyLibAlarmCard extends HTMLElement {
     const complete = attrs.complete === true && !["unknown", "unavailable"].includes(state?.state);
     const card = document.createElement("ha-card");
     const body = document.createElement("div");
-    body.style.cssText = "padding:16px;line-height:1.6;overflow-wrap:anywhere";
+    // The sizes of the cards beside it (it had the browser's own, a step larger).
+    body.style.cssText = "padding:14px 16px;font-size:13px;line-height:1.6;overflow-wrap:anywhere";
     const add = (parent, tag, value) => {
       const node = document.createElement(tag); node.textContent = value; parent.append(node); return node;
     };
     const status = !state || !attrs.valid_sources || (state.state === "unavailable" && attrs.complete)
       ? labels.offline : !complete ? labels.partial : attrs.unknown_count ? labels.unrecognized
       : active.length ? labels.abnormal : labels.normal;
-    if (!this.config.embedded) add(body, "h3", labels.title).style.marginTop = "0";
+    if (!this.config.embedded) add(body, "h3", labels.title).style.cssText = "margin:0 0 6px;font-size:16px;font-weight:600;line-height:1.35";
     // Active alarms as counts ("Warning 1 · Notice 4") instead of a second heading.
     const count = (sev) => active.filter((a) => a.severity === sev).length;
     const counts = ["fault", "warning", "info", "unknown"].filter((sev) => count(sev)).map((sev) => `${labels[sev]} ${count(sev)}`);

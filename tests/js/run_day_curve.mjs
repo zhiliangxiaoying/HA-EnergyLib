@@ -322,6 +322,10 @@ inked.hass = { ...hass, themes: { darkMode: true } };
 assert.equal(inked.classList.contains("light"), false);
 {
   const source = readFileSync(new URL("../../custom_components/energylib/frontend/energylib-dashboard.js", import.meta.url), "utf8");
+  // The unit stands above the top figure of the scale, not on it (10 px letters).
+  const top = Number(source.match(/CURVE_PAD = \{[^}]*top: (\d+)/)[1]);
+  const unit = Number(source.match(/y: (\d+), class: "axis", "text-anchor": "end" \}, "kW"/)[1]);
+  assert.ok(top + 3 - unit >= 10, `unit at ${unit}, top figure at ${top + 3}`);
   // Charging and discharging beside the house, and the check-up's counts: 1.3 to 1.9 before (12-23).
   assert.match(source, /\.battery\.charging \.state\{color:\$\{ink\(/);
   assert.doesNotMatch(source, /\.(rep-kpi|diag-step)[^{}]*\{[^{}]*[;{]color:#/);
