@@ -200,7 +200,8 @@ class ModbusTcpClient:
         except asyncio.CancelledError:
             await self._disconnect()
             raise
-        except (TimeoutError, OSError, asyncio.IncompleteReadError) as err:
+        except (TimeoutError, OSError, UnicodeError, asyncio.IncompleteReadError) as err:
+            # UnicodeError: an address that cannot be a host name, e.g. "a..b".
             await self._disconnect()
             raise CannotConnect("Modbus connection failed") from err
         except DeviceException:

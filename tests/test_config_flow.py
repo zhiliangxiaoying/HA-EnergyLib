@@ -769,6 +769,54 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
             result = await self.typed()
         self.assertEqual(result["errors"], {"base": "cannot_connect"})
 
+    async def test_the_form_s_own_port_also_finds_a_data_logger(self):
+        async def look(host, port):
+            return port in open_ports
+
+        # (open ports, port typed, port used)
+        for open_ports, typed, used in (
+            ({8888}, 502, 8888),
+            ({502, 8888}, 502, 502),
+            (set(), 502, 502),
+            ({8888}, 1502, 1502),  # a port typed on purpose stays
+        ):
+            with (
+                self.subTest(open=open_ports, typed=typed),
+                patch.object(self.module.EnergyLibConfigFlow, "_port_open", staticmethod(look)),
+            ):
+                result = await self.typed(typed)
+                self.assertEqual(result["data"]["port"], used)
+
+    async def test_something_else_on_502_does_not_hide_the_data_logger(self):
+        good = self.probe.return_value
+
+        async def probe(data):
+            if data["port"] == 502:
+                raise self.module.CannotConnect("not an inverter")
+            return good
+
+        async def look(host, port):
+            return port in {502, 8888}
+
+        with patch.object(self.module.EnergyLibConfigFlow, "_port_open", staticmethod(look)):
+            self.probe.side_effect = probe
+            self.assertEqual((await self.typed(502))["data"]["port"], 8888)
+            # Neither answers: the form keeps the port that was typed.
+            self.probe.side_effect = self.module.CannotConnect("offline")
+            result = await self.typed(502)
+        self.assertEqual(result["errors"], {"base": "cannot_connect"})
+        self.assertEqual(result["data_schema"]({"host": "x"})["port"], 502)
+
+    async def test_an_impossible_address_reads_as_unreachable(self):
+        from energylib_under_test.energylib_core.transport.aecc_local import AeccLocalClient
+        from energylib_under_test.energylib_core.transport.modbus_tcp import ModbusTcpClient
+
+        self.assertFalse(await self.module.EnergyLibConfigFlow._port_open("abc..1", 502))
+        with self.assertRaises(self.module.EnergyLibError):
+            await AeccLocalClient("abc..1", 8080).energy_parameters()
+        with self.assertRaises(self.module.EnergyLibError):
+            await ModbusTcpClient("abc..1", 502, 1).read_holding_registers(0, 1)
+
     async def test_a_data_logger_with_a_web_page_on_that_port_is_still_added(self):
         async def web(reader, writer):
             await reader.read(64)

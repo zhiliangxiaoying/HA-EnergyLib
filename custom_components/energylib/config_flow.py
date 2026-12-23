@@ -37,7 +37,8 @@ from .protocol.modbus import CannotConnect, EnergyLibError, ModbusTcpClient
 AECC_SERVICE = "_http._tcp.local."
 AECC_NAME_PREFIX = "sxd-mdns-if"
 AECC_PORT = 8080  # its default; the announcement may name another
-LOGGER_PORTS = {DEFAULT_PORT, 8888}  # Modbus TCP: the form's default, the data logger's
+LOGGER_PORT = 8888  # the data logger's Modbus TCP port
+LOGGER_PORTS = {DEFAULT_PORT, LOGGER_PORT}  # DEFAULT_PORT: the form's default
 AECC_TS_TYPE = 131  # an EMS with a Shenggerui inverter behind it (aecc_local.TS_DEVICE_TYPE)
 
 
@@ -512,9 +513,10 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     async def _port_open(host: str, port: int) -> bool:
         try:
-            async with asyncio.timeout(3):
+            # 4 s: the third attempt of a lossy Wi-Fi link leaves after 3.
+            async with asyncio.timeout(4):
                 _, writer = await asyncio.open_connection(host, port)
-        except (OSError, TimeoutError):
+        except (OSError, TimeoutError, UnicodeError):  # UnicodeError: a name like "a..b"
             return False
         writer.close()
         return True
@@ -576,19 +578,31 @@ class EnergyLibConfigFlow(ConfigFlow, domain=DOMAIN):
             ):
                 if added := await self._async_aecc_manual(typed[0], AECC_PORT):
                     return added
-            try:
-                await self._validate(self._data)
-            except IdentityMismatch:
-                errors["base"] = "identity_mismatch"
-            except UnsupportedDevice:
-                errors["base"] = "unsupported_device"
-            except EnergyLibError:
-                errors["base"] = "cannot_connect"
-            else:
-                self._unreachable = ", ".join(replace.choices(self.hass).values())
-                if self._unreachable:
-                    return await self.async_step_replace_or_add()
-                return await self.async_step_add_new()
+            ports = [typed[1]]
+            if step == "user" and typed[1] == DEFAULT_PORT:
+                # The port was left as it is in the form, which is not the data logger's.
+                usual, logger = await asyncio.gather(
+                    self._port_open(typed[0], DEFAULT_PORT),
+                    self._port_open(typed[0], LOGGER_PORT),
+                )
+                if logger:
+                    ports = [DEFAULT_PORT, LOGGER_PORT] if usual else [LOGGER_PORT]
+            for port in ports:
+                self._data[CONF_PORT] = port
+                try:
+                    await self._validate(self._data)
+                except IdentityMismatch:
+                    errors["base"] = "identity_mismatch"
+                except UnsupportedDevice:
+                    errors["base"] = "unsupported_device"
+                except EnergyLibError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    self._unreachable = ", ".join(replace.choices(self.hass).values())
+                    if self._unreachable:
+                        return await self.async_step_replace_or_add()
+                    return await self.async_step_add_new()
+            self._data[CONF_PORT] = typed[1]
             if (
                 step == "user"
                 and errors["base"] != "identity_mismatch"

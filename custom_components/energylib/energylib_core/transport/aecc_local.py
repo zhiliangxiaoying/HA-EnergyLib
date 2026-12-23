@@ -112,7 +112,7 @@ class AeccLocalClient:
             self._reader, self._writer = await asyncio.wait_for(
                 asyncio.open_connection(self.host, self.port), self.timeout
             )
-        except (OSError, asyncio.TimeoutError) as err:
+        except (OSError, asyncio.TimeoutError, UnicodeError) as err:
             raise AeccLocalError(f"Cannot connect to {self.host}:{self.port}") from err
         self._buffer = b""
 
