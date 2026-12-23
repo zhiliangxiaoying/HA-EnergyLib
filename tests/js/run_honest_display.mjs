@@ -32,7 +32,7 @@ globalThis.customElements = { get: (k) => classes.get(k), define: (k, v) => clas
 globalThis.requestAnimationFrame = () => 1;
 await import(pathToFileURL(process.argv[2]).href); await Promise.resolve();
 await Promise.all(window.energyLibDashboard.LANGUAGES.map(window.energyLibDashboard.loadLanguage));
-const { curvePoints, pointRuns, daySegments, errorText, happeningText, houseModel, TRANSLATIONS } = window.energyLibDashboard;
+const { curvePoints, holdUntil, solarSelfUse, todaySplit, pointRuns, daySegments, errorText, happeningText, houseModel, TRANSLATIONS } = window.energyLibDashboard;
 
 // ---- Offline from 10:00 to 18:00: no points, two runs, no energy made up.
 const H = 3600e3;
@@ -152,3 +152,35 @@ const alarm = (grid_side) => ({ a: { state: "abnormal", attributes: { alarms: [{
 assert.deepEqual(story("de", ["0", "0", "0.2", "0.2"], alarm(true)).alert,
   { title: TRANSLATIONS.de.happening.alertGrid.replace("{alarm}", "Overvoltage"), guide: TRANSLATIONS.de.happening.guideGridFault, fault: true });
 assert.equal(story("en", ["0", "0", "0.2", "0.2"], alarm(false)).conclusion, en.endFault);
+
+// The last reading is held as a step, not as a slope over the hours without a change (12-23).
+{
+  const H = 3600e3, line = [{ t: 0, v: 1.2 }, { t: H, v: 1.2 }];
+  const held = holdUntil(line, 5 * H, 0);
+  assert.deepEqual(held.slice(0, 2), line);
+  assert.equal(held.length, 4);
+  assert.ok(held[2].t > H && held[2].t < H + 20 * 60e3 && held[2].v === 0);
+  assert.deepEqual(held[3], { t: 5 * H, v: 0 });
+  assert.deepEqual(holdUntil(line, 5 * H, 1.2), [...line, { t: 5 * H, v: 1.2 }]);
+  assert.equal(line.length, 2); // the card's own points stay as they are
+}
+
+// The sun kept at home is counted as Home Assistant's gauge counts it: with the test box's own
+// readings of 12-23 that gauge showed 9.85 %.
+{
+  const day = [
+    { solar: 0.1266, export: 0.1267 },
+    { solar: 0.0925, import: 0.009, export: 0.6062, charge: 0.0088, discharge: 0.5374 },
+    { solar: 0.0031, import: 0.057, export: 0.0287, charge: 0.0506, discharge: 0.0654 },
+    { solar: 0.1219, import: 0.0835, export: 0.0339, charge: 0.2153, discharge: 0.055 },
+    { import: 0.0025, charge: 0.0109, discharge: 0.0145 },
+    { import: 0.655, charge: 0.6364, discharge: 0.0046 },
+  ];
+  assert.equal(solarSelfUse(day), 10);
+  assert.equal(solarSelfUse([]), null);
+  assert.equal(solarSelfUse([{ solar: 4, export: 1 }]), 75);
+  assert.equal(solarSelfUse([{ solar: 5, charge: 4 }, { discharge: 4, export: 3 }]), 40);
+  assert.equal(solarSelfUse([{ solar: 5, charge: 4 }, { import: 3, charge: 3 }, { discharge: 3, export: 3 }]), 100);
+  assert.equal(todaySplit({ load: 1, solar: 4, export: 1, hours: day }).selfUse, 10);
+  assert.equal(todaySplit({ load: 3, solar: 4, export: 1 }).selfUse, 75);
+}

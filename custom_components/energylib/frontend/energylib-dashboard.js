@@ -729,7 +729,7 @@ if (!window.customStrategies.some((s) => s.type === "energylib")) {
 // Exposed for in-browser checks; not part of the HA strategy API.
 window.energyLibDashboard = {
   buildView, buildHouseDetails, houseDetails: buildHouseDetails, deviceEntities, energyLibDevices, TRANSLATIONS, LANGUAGES, loadLanguage, language, translate, flowModel, balanceWatts, flowSplit, sankeyModel, sankeyEnergyModel, houseModel, todaySplit,
-  houseKind, skyPhase, socFace, segKind, homeWeather, curvePoints, pointRuns, daySegments, outagePeriods, errorText, happeningText,
+  houseKind, skyPhase, socFace, segKind, homeWeather, curvePoints, holdUntil, pointRuns, solarSelfUse, daySegments, outagePeriods, errorText, happeningText,
 };
 
 // Built-in live energy flow (no third-party card), laid out like HA's energy card:
@@ -1195,6 +1195,7 @@ class EnergyLibFlowCard extends HTMLElement {
       .inner{width:100%;height:100%;border-radius:50%;background:var(--card-background-color,#1c1c1c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
       .inner ha-icon{--mdc-icon-size:24px;color:var(--c)}
       .value{font-size:12px;font-weight:400;line-height:1.2;white-space:nowrap;color:color-mix(in srgb,var(--c) 80%,var(--primary-text-color,#fff))}
+      :host(.light) .value{color:color-mix(in srgb,var(--c) 45%,var(--primary-text-color,#141414))}
       .batt{position:relative;width:38px;height:18px;margin:0 3px 3px 0;box-sizing:border-box;border:1.5px solid var(--c);border-radius:4px;display:flex;align-items:center;justify-content:center}
       .batt::after{content:"";position:absolute;right:-4.5px;top:4px;width:3px;height:7px;border-radius:0 2px 2px 0;background:var(--c)}
       .fill{position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:0;border-radius:2px;background:color-mix(in srgb,var(--c) 40%,transparent)}
@@ -1232,6 +1233,7 @@ class EnergyLibFlowCard extends HTMLElement {
   }
 
   set hass(hass) {
+    inkTheme(this, hass);
     const t = this.text;
     const m = flowModel(hass, this.config);
     this.$("title").textContent = this.config.title || "";
@@ -1554,7 +1556,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .status-reason{font-size:11px;font-weight:500;padding:2px 8px;border-radius:10px;color:var(--secondary-text-color);
         background:color-mix(in srgb,var(--secondary-text-color) 16%,transparent);white-space:nowrap}
       .status-cta{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:500;color:#7db4ff;opacity:.85;white-space:nowrap}
-      :host(.light) .status-cta{color:#0284c7}
+      :host(.light) .status-cta{color:#075985;opacity:1}
       /* Native EnergyLIB / Home Assistant adaptive "What's Happening" modal */
       .wh-backdrop{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;
         background:rgba(15,23,42,.34);backdrop-filter:blur(8px)}
@@ -1573,7 +1575,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
         font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center}
       .wh-close:hover{background:color-mix(in srgb,var(--secondary-text-color,#64748b) 18%,transparent);color:var(--primary-text-color,#0f172a)}
       .wh-story{font-size:15.5px;line-height:1.65;font-weight:500;color:var(--primary-text-color,#1e293b);margin:2px 0 0}
-      .wh-sun{color:var(--primary-color,#0284c7);font-weight:600}
+      .wh-sun{color:var(--ink-primary,var(--primary-color,#0284c7));font-weight:600}
       .wh-disclaimer{font-size:11.5px;color:var(--secondary-text-color,#64748b);opacity:.78;margin-top:-4px}
       .wh-alert{border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;
         border:1px solid color-mix(in srgb,#f59e0b 32%,transparent);
@@ -1675,7 +1677,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .battery{position:absolute;left:66%;top:79%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
         display:flex;flex-direction:column;gap:2px;text-shadow:0 1px 3px color-mix(in srgb,var(--card-background-color,#000) 80%,transparent)}
       .battery .state{font-size:13px;color:var(--secondary-text-color)}
-      .battery.charging .state{color:#38d39f} .battery.discharging .state{color:#ff9f43}
+      .battery.charging .state{color:${ink("#38d39f")}} .battery.discharging .state{color:${ink("#ff9f43")}}
       .battery .line{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
       .battery .soc{font-size:clamp(16px,5cqw,24px);font-weight:600;color:var(--primary-text-color)}
       .battery .pw{font-size:clamp(14px,4.4cqw,20px);font-weight:600;color:var(--primary-text-color)}
@@ -2085,9 +2087,8 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     const series = Object.entries(wanted).map(([key, id]) => {
       const points = curvePoints(rows?.[id], start, hass.states[id]?.attributes?.unit_of_measurement || "kW", false, WH_SPAN_MS);
       const last = points[points.length - 1];
-      // The last reading held until the end of the window.
-      if (last && !points.offline && last.t < WH_SPAN_MS - CURVE_BUCKET_MS) points.push({ t: WH_SPAN_MS, v: points.lastV });
-      return { key, points };
+      const held = last && !points.offline && last.t < WH_SPAN_MS - CURVE_BUCKET_MS;
+      return { key, points: held ? holdUntil(points, WH_SPAN_MS, points.lastV) : points };
     }).filter((line) => line.points.length);
     if (!series.length) { box.innerHTML = `<div class="wh-none"></div>`; box.firstChild.textContent = h.noHistory; return; }
     const { min, max, step } = curveScale(series.flatMap((line) => line.points));
@@ -2184,6 +2185,55 @@ class EnergyLibOfflineBanner extends HTMLElement {
 const TODAY_KEYS = ["load", "solar", "import", "export", "charge", "discharge"];
 const TODAY_COLORS = { solar: "#f7b731", battery: "#b28aff", grid: "#5299ff" };
 
+// How much of the sun the home kept, in %, counted as Home Assistant's "self-consumed solar" gauge
+// does. `hours`: [{solar, import, export, charge, discharge}] in kWh. Hour by hour the sun charges
+// the battery first and is sold next; what leaves the battery is sun or bought power, whichever
+// went in last; what is still in it counts for neither. null without any sun. Sun minus everything
+// sold took battery power that was sold for sold sun (12-23).
+function solarSelfUse(hours) {
+  let kept = 0, sold = 0;
+  const battery = []; // what is in it and where that came from; taken out last in, first out
+  const sunIn = (kwh) => {
+    let sun = 0;
+    while (kwh > 0 && battery.length) {
+      const top = battery[battery.length - 1], part = Math.min(kwh, top.kwh);
+      if (top.sun) sun += part;
+      kwh -= part;
+      top.kwh -= part;
+      if (top.kwh <= 0) battery.pop();
+    }
+    return sun;
+  };
+  for (const hour of hours || []) {
+    const of = (key) => Math.max(Number(hour?.[key]) || 0, 0);
+    const solar = of("solar"), bought = of("import"), exported = of("export"), charge = of("charge"), out = of("discharge");
+    const used = Math.max(solar + bought + out - exported - charge, 0);
+    const extra = Math.max(Math.min(charge, bought - used), 0); // bought beyond the use: into the battery
+    const sunStored = Math.min(solar, charge - extra);
+    const sunSold = Math.min(solar - sunStored, exported);
+    const batterySold = Math.min(out, exported - sunSold);
+    const gridStored = extra + Math.min(bought - extra, charge - extra - sunStored);
+    const sunUsed = Math.min(used, solar - sunStored - sunSold);
+    if (gridStored > 0) battery.push({ sun: false, kwh: gridStored });
+    if (sunStored > 0) battery.push({ sun: true, kwh: sunStored });
+    kept += sunUsed + sunIn(Math.min(out - batterySold, used - sunUsed));
+    sold += sunSold + sunIn(batterySold);
+  }
+  return kept + sold > 0 ? Math.round((kept / (kept + sold)) * 100) : null;
+}
+
+// The day's hours for solarSelfUse, as far as HA has counted them; `entities`: {solar, import, ...}.
+async function energyHours(hass, entities, start, end) {
+  const ids = Object.entries(entities).filter(([, id]) => id);
+  const r = await hass.callWS({ type: "recorder/statistics_during_period", start_time: start.toISOString(), end_time: end.toISOString(),
+    statistic_ids: ids.map(([, id]) => id), period: "hour", types: ["change"], units: { energy: "kWh" } });
+  const hours = new Map();
+  for (const [key, id] of ids) {
+    for (const row of r?.[id] || []) hours.set(row.start, { ...hours.get(row.start), [key]: row.change || 0 });
+  }
+  return [...hours.values()];
+}
+
 function todaySplit(v) {
   // Meters cannot say which source fed the home: grid import counts first,
   // then battery discharge, and solar covers the rest.
@@ -2191,9 +2241,8 @@ function todaySplit(v) {
   const grid = Math.min(Math.max(v.import || 0, 0), load);
   const battery = Math.min(Math.max(v.discharge || 0, 0), load - grid);
   const solar = Math.max(Math.round((load - grid - battery) * 1000) / 1000, 0); // no 1e-16 leftovers
-  const made = Math.max(v.solar || 0, 0);
-  const selfUse = made > 0 ? Math.round(Math.min(Math.max((made - Math.max(v.export || 0, 0)) / made, 0), 1) * 100) : null;
-  return { load, solar, battery, grid, selfUse };
+  // Before the first full hour with sun the day so far counts as one hour.
+  return { load, solar, battery, grid, selfUse: solarSelfUse(v.hours) ?? solarSelfUse([v]) };
 }
 
 class EnergyLibTodayCard extends HTMLElement {
@@ -2308,7 +2357,12 @@ class EnergyLibTodayCard extends HTMLElement {
           const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, calendar: { period: "day" }, types: ["change"] });
           if (Number.isFinite(r?.change)) values[key] = r.change;
         } catch (e) { /* no statistics yet */ }
-      }));
+      }).concat((async () => {
+        const start = midnight(), end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        const entities = Object.fromEntries(TODAY_KEYS.map((key) => [key, this.config[`${key}_entity`]]));
+        try { values.hours = await energyHours(hass, entities, start, end); } catch (e) { /* the day's totals do */ }
+      })()));
       this.render(values);
     } finally {
       this.loading = false;
@@ -2352,7 +2406,7 @@ class EnergyLibTodayCard extends HTMLElement {
 // contrast 1.6 to 2.4), so there the same hue is darker. Lines, icons and dots keep theirs.
 const INK = { "#f7b731": "solar", "#5299ff": "grid", "#38d39f": "green", "#ff9f43": "orange", "#b28aff": "battery", "#26a69a": "soc" };
 const ink = (color) => (INK[color] ? `var(--ink-${INK[color]},${color})` : color);
-const INK_CSS = ":host(.light){--ink-solar:#8a5a00;--ink-grid:#1c62c4;--ink-green:#0a7650;--ink-orange:#b34a00;--ink-battery:#7446c8;--ink-soc:#0b6b60;"
+const INK_CSS = ":host(.light){--ink-solar:#8a5a00;--ink-grid:#1c62c4;--ink-green:#0a7650;--ink-orange:#b34a00;--ink-red:#b91c1c;--ink-battery:#7446c8;--ink-soc:#0b6b60;"
   + "--ink-primary:color-mix(in srgb,var(--primary-color,#009ac7) 72%,#000)}";
 const inkTheme = (card, hass) => card.classList?.toggle?.("light", hass?.themes?.darkMode === false);
 
@@ -2429,6 +2483,17 @@ function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
   pts.lastV = last ? last.v : null;
   pts.offline = Boolean(last && last.v === null);
   return pts;
+}
+
+// The points with the last reading `v` held until `end`. The last average may lie well
+// above it (1.2 kW until 15:35, then 0): the line steps there right after that average,
+// it does not slope down over the hours without a change.
+function holdUntil(points, end, v) {
+  const last = points[points.length - 1];
+  const stepT = Math.min(end, last.t + CURVE_BUCKET_MS);
+  return Math.abs(v - last.v) > 0.002 && stepT < end
+    ? [...points, { t: stepT, v }, { t: end, v }]
+    : [...points, { t: end, v }];
 }
 
 // The points in unbroken runs: a line stops where the inverter was offline.
@@ -2620,6 +2685,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
     this.tileSignature = null; // the tiles are rebuilt below: fill them again
     this.history = {};
     this.energy = {};
+    this.hours = {};
     this.forecast = null;
     this.forecastAt = 0;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
@@ -2810,6 +2876,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const today = midnight().getTime();
       for (const id of Object.keys(this.history)) if (this.history[id].day === today) delete this.history[id];
       for (const id of Object.keys(this.energy)) if (id.endsWith(`@${today}`)) delete this.energy[id];
+      delete this.hours[today];
       this.refresh();
     }, 5 * 60 * 1000);
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -3022,6 +3089,12 @@ class EnergyLibDayCurveCard extends HTMLElement {
           .then((r) => { this.energy[key] = Number.isFinite(r?.change) ? r.change : null; })
           .catch(() => { delete this.energy[key]; this.stale = true; this.retryAt = Date.now() + 15000; }));
       }
+      const counters = this.counters();
+      if (counters.solar && counters.export && !this.hours[day]) {
+        localJobs.push(energyHours(hass, counters, start, end)
+          .then((hours) => { this.hours[day] = hours; })
+          .catch(() => { this.hours[day] = []; })); // the day's totals do
+      }
     }
     if (!localJobs.length) { this.syncBattery(); this.mark(); this.tiles(); this.draw(); return; }
     this.loading = true;
@@ -3032,6 +3105,15 @@ class EnergyLibDayCurveCard extends HTMLElement {
     this.draw();
     // Another reading or day was picked meanwhile.
     if (this.again) { this.again = false; this.refresh(); }
+  }
+
+  // The day's energy counters by name, for solarSelfUse.
+  counters() {
+    const tab = (key) => (this.config.tabs || []).find((item) => item.key === key);
+    const [bought, sold] = tab("grid")?.energy || [], [out, into] = tab("battery")?.energy || [];
+    const solar = tab("solar");
+    return { solar: solar?.energy[0]?.entity, import: bought?.entity, export: solar?.exportEnergy || sold?.entity,
+      charge: into?.entity, discharge: out?.entity };
   }
 
   // The live readings extend today's curves between history fetches.
@@ -3175,6 +3257,8 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const v0 = kwh(e[0]?.entity, tab.key, 0);
       const v1 = kwh(e[1]?.entity, tab.key, 1);
       const expVal = tomorrow ? fDay?.totals?.grid_export : kwh(tab.exportEnergy);
+      const dayTotals = () => (tomorrow ? { solar: v0, export: expVal, import: fDay?.totals?.grid_import, charge: fDay?.totals?.bat_charge, discharge: fDay?.totals?.bat_discharge }
+        : Object.fromEntries(Object.entries(this.counters()).map(([key, id]) => [key, kwh(id)])));
       let extraHtml = "";
       if (!tomorrow && fDay) {
         if (tab.key === "solar" && fDay.remaining?.solar >= 0.1 && Number.isFinite(fDay.totals?.solar)) {
@@ -3192,9 +3276,9 @@ class EnergyLibDayCurveCard extends HTMLElement {
           + `<span class="op">=</span>` + item(Number.isFinite(v0) && Number.isFinite(v1)
             ? v0 - v1 : NaN, t.dayNet || "Net", "var(--primary-text-color)") + extraHtml
         : e.map((x, i) => item(i ? v1 : v0, x.label, i ? down : up)).join("")
-          // PV: how much of it the home used itself (generated minus sold), from the today card (11-23).
+          // PV: how much of it stayed at home, from the today card (11-23).
           + (tab.exportEnergy && Number.isFinite(v0) && v0 > 0 && Number.isFinite(expVal)
-            ? `<div class="item"><b>${Math.round(Math.min(Math.max((v0 - Math.max(expVal, 0)) / v0, 0), 1) * 100)}<small>%</small></b>`
+            ? `<div class="item"><b>${(tomorrow ? null : solarSelfUse(this.hours[day])) ?? solarSelfUse([dayTotals()])}<small>%</small></b>`
               + `<span>${(t.selfUse || "").replace(/\s*\{value\}\s*%?\s*/, " ").trim()}</span></div>` : "")
           + extraHtml;
     }
@@ -3225,16 +3309,9 @@ class EnergyLibDayCurveCard extends HTMLElement {
         const holdV = liveW !== null ? liveW / 1000 : (Number.isFinite(points.lastV) ? points.lastV : points[points.length - 1].v);
         const lastPt = points[points.length - 1];
         if (this.offset < 0 && lastPt.t < dayMs - CURVE_BUCKET_MS) {
-          const endT = dayMs - CURVE_BUCKET_MS / 2;
-          const stepT = Math.min(endT, lastPt.t + CURVE_BUCKET_MS);
-          points = Math.abs(holdV - lastPt.v) > 0.002 && stepT < endT
-            ? [...points, { t: stepT, v: holdV }, { t: endT, v: holdV }]
-            : [...points, { t: endT, v: holdV }];
+          points = holdUntil(points, dayMs - CURVE_BUCKET_MS / 2, holdV);
         } else if (this.offset === 0 && lastPt.t < nowMs - CURVE_BUCKET_MS) {
-          const stepT = Math.min(nowMs, lastPt.t + CURVE_BUCKET_MS);
-          points = Math.abs(holdV - lastPt.v) > 0.002 && stepT < nowMs
-            ? [...points, { t: stepT, v: holdV }, { t: nowMs, v: holdV }]
-            : [...points, { t: nowMs, v: holdV }];
+          points = holdUntil(points, nowMs, holdV);
         }
       }
       let fPoints = [];
@@ -3945,14 +4022,14 @@ class EnergyLibHealthCard extends HTMLElement {
       .diag-step.done,.diag-step.checking{opacity:1}
       .diag-chk{width:17px;height:17px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;
         background:color-mix(in srgb,var(--secondary-text-color) 18%,transparent);color:var(--primary-text-color)}
-      .diag-step.done.lvl-ok .diag-chk{background:rgba(16,185,129,.18);color:#34d399}
-      .diag-step.done.lvl-warn .diag-chk{background:rgba(245,158,11,.20);color:#fbbf24}
-      .diag-step.done.lvl-bad .diag-chk{background:rgba(239,68,68,.20);color:#f87171}
+      .diag-step.done.lvl-ok .diag-chk{background:rgba(16,185,129,.18);color:var(--ink-green,#34d399)}
+      .diag-step.done.lvl-warn .diag-chk{background:rgba(245,158,11,.20);color:var(--ink-orange,#fbbf24)}
+      .diag-step.done.lvl-bad .diag-chk{background:rgba(239,68,68,.20);color:var(--ink-red,#f87171)}
       .diag-step.checking .diag-chk{border:1.8px solid color-mix(in srgb,#60a5fa 30%,transparent);border-top-color:#60a5fa;background:transparent;animation:dspin .7s linear infinite}
       .rep-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
       .rep-kpi{border-radius:12px;padding:10px;text-align:center;background:color-mix(in srgb,var(--secondary-text-color) 11%,transparent)}
       .rep-kpi strong{display:block;font-size:22px;font-weight:700} .rep-kpi span{font-size:11.5px;color:var(--secondary-text-color)}
-      .rep-kpi.ok strong{color:#10b981} .rep-kpi.warn strong{color:#f59e0b} .rep-kpi.bad strong{color:#ef4444}
+      .rep-kpi.ok strong{color:var(--ink-green,#10b981)} .rep-kpi.warn strong{color:var(--ink-orange,#f59e0b)} .rep-kpi.bad strong{color:var(--ink-red,#ef4444)}
       .rep-concl{padding-top:8px;border-top:1px solid color-mix(in srgb,var(--divider-color) 55%,transparent);font-size:12.5px;line-height:1.55;color:var(--secondary-text-color)}
       .rep-concl b{display:inline-flex;align-items:center;gap:5px;color:var(--primary-text-color);margin-bottom:4px}
       .rep-concl svg{color:#3b82f6}

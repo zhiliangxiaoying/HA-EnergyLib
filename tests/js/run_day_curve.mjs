@@ -1,6 +1,7 @@
 // Today's curve with several readings at once (12-04): a tap adds or removes a reading,
 // one always stays, the choice is kept, and each reading gets its own line.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 class Node {
@@ -319,6 +320,21 @@ inked.hass = { ...hass, themes: { darkMode: false } };
 assert.equal(inked.classList.contains("light"), true);
 inked.hass = { ...hass, themes: { darkMode: true } };
 assert.equal(inked.classList.contains("light"), false);
+{
+  const source = readFileSync(new URL("../../custom_components/energylib/frontend/energylib-dashboard.js", import.meta.url), "utf8");
+  // Charging and discharging beside the house, and the check-up's counts: 1.3 to 1.9 before (12-23).
+  assert.match(source, /\.battery\.charging \.state\{color:\$\{ink\(/);
+  assert.doesNotMatch(source, /\.(rep-kpi|diag-step)[^{}]*\{[^{}]*[;{]color:#/);
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const inks = [...source.matchAll(/--ink-([a-z]+):(#[0-9a-f]{6})/g)];
+  assert.ok(inks.length >= 7);
+  for (const [, name, hex] of inks) {
+    const ratio = 1.05 / (lum(hex) + 0.05);
+    assert.ok(ratio >= 4.5, `${name} ${hex}: ${ratio.toFixed(2)}`);
+  }
+}
 
 // The bottom tabs: each page using this card remembers its own (12-22).
 const Tabs = classes.get("energylib-tabs");
