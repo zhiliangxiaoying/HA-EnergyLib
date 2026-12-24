@@ -407,7 +407,9 @@ def _accessory_control(item):
     third_party = _number(item.get("lsThirdParty"))
     return {
         "dev_addr": int(addr),
-        "is_third_party": int(third_party) if third_party is not None and third_party.is_integer() else 0,
+        "is_third_party": int(third_party)
+        if third_party is not None and third_party.is_integer()
+        else 0,
     }
 
 

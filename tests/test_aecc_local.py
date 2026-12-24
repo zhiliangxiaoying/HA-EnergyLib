@@ -595,7 +595,12 @@ class ShenggeruiControlTests(unittest.IsolatedAsyncioTestCase):
             (30, 15, 90),
         )
         self.assertEqual(
-            (r.controls["backup_soc"], r.controls["min_soc"], r.controls["max_soc"], r.last_command),
+            (
+                r.controls["backup_soc"],
+                r.controls["min_soc"],
+                r.controls["max_soc"],
+                r.last_command,
+            ),
             (30, 15, 90, "confirmed"),
         )
         with self.assertRaisesRegex(ControlError, "Minimum SOC"):
