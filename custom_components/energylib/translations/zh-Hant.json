@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "最高溫度"
+      },
+      "solar_energy_today": {
+        "name": "今日太陽能發電量"
+      },
+      "grid_import_energy_today": {
+        "name": "今日購電量"
+      },
+      "grid_export_energy_today": {
+        "name": "今日上網電量"
+      },
+      "battery_charge_energy_today": {
+        "name": "今日電池充電量"
+      },
+      "battery_discharge_energy_today": {
+        "name": "今日電池放電量"
+      },
+      "load_energy_today": {
+        "name": "今日負載用電量"
+      },
+      "pv1_voltage": {
+        "name": "PV 1 電壓"
+      },
+      "pv1_current": {
+        "name": "PV 1 電流"
+      },
+      "pv2_voltage": {
+        "name": "PV 2 電壓"
+      },
+      "pv2_current": {
+        "name": "PV 2 電流"
+      },
+      "pv3_voltage": {
+        "name": "PV 3 電壓"
+      },
+      "pv3_current": {
+        "name": "PV 3 電流"
+      },
+      "pv4_voltage": {
+        "name": "PV 4 電壓"
+      },
+      "pv4_current": {
+        "name": "PV 4 電流"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "電池充電啟用"
+      },
+      "plug_switch": {
+        "name": "開關"
+      },
+      "heater_switch": {
+        "name": "開關"
       }
     },
     "button": {

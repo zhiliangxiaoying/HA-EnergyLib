@@ -101,6 +101,7 @@ TS_LIVE_BLOCKS = (
     (0x75A5, 8),  # alarm bits
 )
 TS_ENERGY_BLOCKS = (
+    (0xCB4F, 1),  # today's PV generation (0.1 kWh, U16)
     (0xCB52, 8),  # lifetime battery charge/discharge, PV, AC OUT consumption
     (0xCB70, 4),  # lifetime grid export/import (with CT or meter)
 )
@@ -126,6 +127,7 @@ TS_KEYS = (
     "battery_total_soc",
     "backup_load_power",
     "solar_energy",
+    "solar_energy_today",
     "battery_charge_energy",
     "battery_discharge_energy",
     "load_energy",
@@ -137,6 +139,12 @@ TS_KEYS = (
     "pv1_power",
     "pv2_power",
     "pv3_power",
+    "pv1_voltage",
+    "pv1_current",
+    "pv2_voltage",
+    "pv2_current",
+    "pv3_voltage",
+    "pv3_current",
     "grid_voltage_a",
     *PHASE_KEYS,
     "grid_frequency",
@@ -165,6 +173,7 @@ TS_CONTROL_KEYS = frozenset(
         "work_mode",
         "backup_soc",
         "min_soc",
+        "max_soc",
         "grid_charge",
         "grid_import_limit",
         "export_limit",
@@ -210,6 +219,7 @@ ACCESSORY_LISTS = {
     "plug": ("PlugInfoList", "PlugSN"),
     "heater": ("HotInfoList", "HotSN"),
 }
+ACCESSORY_SWITCH_KEYS = {"plug": "plug_on", "heater": "heater_on"}
 CONNECTOR_STATES = {0: "off", 1: "preparing", 2: "charging", 3: "finished"}
 
 
@@ -390,6 +400,17 @@ def decode_charger(item):
     }
 
 
+def _accessory_control(item):
+    addr = _number(item.get("DevAddr"))
+    if addr is None or not addr.is_integer():
+        return {}
+    third_party = _number(item.get("lsThirdParty"))
+    return {
+        "dev_addr": int(addr),
+        "is_third_party": int(third_party) if third_party is not None and third_party.is_integer() else 0,
+    }
+
+
 def decode_accessories(response):
     """{(kind, serial): {"values": {...}, "attributes": {...}}} per charger, plug, heater."""
     result = {}
@@ -416,6 +437,7 @@ def decode_accessories(response):
                 "third_party": item.get("lsThirdParty"),
                 "model": item.get("FansDevType"),
             },
+            "control": _accessory_control(item),
         }
     for item in _items(response, ACCESSORY_LISTS["heater"][0]):
         serial = item.get("HotSN")
@@ -433,6 +455,7 @@ def decode_accessories(response):
                 "third_party": item.get("lsThirdParty"),
                 "model": item.get("FansDevType"),
             },
+            "control": _accessory_control(item),
         }
     return result
 
@@ -513,6 +536,7 @@ def decode_ts(blocks):
         "battery_total_soc": soc if soc is None or soc <= 100 else None,
         "backup_load_power": kw(backup),
         "solar_energy": r(0xCB56, 2, scale=0.1),
+        "solar_energy_today": r(0xCB4F, scale=0.1),
         "battery_charge_energy": r(0xCB52, 2, scale=0.1),
         "battery_discharge_energy": r(0xCB54, 2, scale=0.1),
         "load_energy": r(0xCB58, 2, scale=0.1),  # AC OUT consumption
@@ -524,6 +548,12 @@ def decode_ts(blocks):
         "pv1_power": kw(pv[0]),
         "pv2_power": kw(pv[1]),
         "pv3_power": kw(pv[2]),
+        "pv1_voltage": r(0x753B, scale=0.1),
+        "pv1_current": r(0x753C, scale=0.1),
+        "pv2_voltage": r(0x753E, scale=0.1),
+        "pv2_current": r(0x753F, scale=0.1),
+        "pv3_voltage": r(0x7541, scale=0.1),
+        "pv3_current": r(0x7542, scale=0.1),
         "grid_voltage_a": grid_volts,
         **_phases(r, grid_volts),
         "grid_frequency": r(0x756C, scale=0.01),
@@ -673,6 +703,16 @@ class AeccLocalRuntime:
         """(kind, serial) of every charger, plug and water heater, in a stable order."""
         return sorted(self._accessory_keys)
 
+    def accessory_switches(self):
+        """(kind, serial) of every smart plug and water heater that can be switched."""
+        return [
+            (kind, serial)
+            for kind, serial in self.accessory_list()
+            if kind in ACCESSORY_SWITCH_KEYS
+            and (self.accessories.get((kind, serial)) or {}).get("control", {}).get("dev_addr")
+            is not None
+        ]
+
     async def initialize(self, expected_serial=None):
         """The EMS answers with a system summary (the serial is from discovery).
 
@@ -713,7 +753,11 @@ class AeccLocalRuntime:
     def _accessories_unknown(self):
         """A failed summary read: every accessory reading is unknown, never stale."""
         self.accessories = {
-            key: {"values": {}, "attributes": item["attributes"]}
+            key: {
+                "values": {},
+                "attributes": item["attributes"],
+                **({"control": item["control"]} if "control" in item else {}),
+            }
             for key, item in self.accessories.items()
         }
 
@@ -862,6 +906,7 @@ class AeccLocalRuntime:
         mode = self._mode()
         self.controls = {
             "min_soc": words[0],
+            "max_soc": words[1],
             "backup_soc": words[2],
             "inverter_power": self._power_state(self._startup),
             "work_mode": mode,
@@ -960,7 +1005,7 @@ class AeccLocalRuntime:
                 await self._write_mode(value)
             return
         async with self._lock:
-            if key in ("min_soc", "backup_soc"):
+            if key in ("min_soc", "backup_soc", "max_soc"):
                 if (
                     isinstance(value, bool)
                     or not isinstance(value, (int, float))
@@ -968,15 +1013,39 @@ class AeccLocalRuntime:
                 ):
                     raise ControlError("SOC must be a whole percentage")
                 value = int(value)
-                if not 0 <= value <= 100:
-                    raise ControlError("SOC outside 0-100")
-                low = value if key == "min_soc" else self.controls.get("min_soc")
-                high = value if key == "backup_soc" else self.controls.get("backup_soc")
-                if low is not None and high is not None and low > high:
+                low_limit, high_limit = definition.limits(self.profile.max_power_kw)
+                if not low_limit <= value <= high_limit:
+                    raise ControlError("SOC outside limits")
+                soc = {
+                    k: value if k == key else self.controls.get(k)
+                    for k in ("min_soc", "backup_soc", "max_soc")
+                }
+                if (
+                    soc["min_soc"] is not None
+                    and soc["backup_soc"] is not None
+                    and soc["min_soc"] > soc["backup_soc"]
+                ):
                     raise ControlError("Minimum SOC must not exceed backup SOC")
-                await self._write(0xA09C if key == "min_soc" else 0xA09E, [value])
+                if (
+                    soc["backup_soc"] is not None
+                    and soc["max_soc"] is not None
+                    and soc["backup_soc"] > soc["max_soc"]
+                ):
+                    raise ControlError("Backup SOC must not exceed maximum SOC")
+                if (
+                    soc["min_soc"] is not None
+                    and soc["max_soc"] is not None
+                    and soc["min_soc"] > soc["max_soc"]
+                ):
+                    raise ControlError("Minimum SOC must not exceed maximum SOC")
+                address, index = {
+                    "min_soc": (0xA09C, 0),
+                    "max_soc": (0xA09D, 1),
+                    "backup_soc": (0xA09E, 2),
+                }[key]
+                await self._write(address, [value])
                 words, _dispatch = await self._read_controls()
-                if (words[0] if key == "min_soc" else words[2]) != value:
+                if words[index] != value:
                     raise self._mismatch()
             elif key == "grid_charge":
                 expected = 1 if value else 0
@@ -1118,6 +1187,36 @@ class AeccLocalRuntime:
                 raise self._mismatch()
             self.last_command = "confirmed"
             self._publish_remote()
+
+    async def set_accessory_switch(self, kind, serial, on):
+        """Switch an EMS-managed smart plug or water heater on or off."""
+        if not self.allow_control:
+            raise ControlError("This device is read-only")
+        value_key = ACCESSORY_SWITCH_KEYS.get(kind)
+        if value_key is None:
+            raise ControlError("Unsupported accessory switch")
+        target = bool(on)
+        async with self._lock:
+            control = (self.accessories.get((kind, serial)) or {}).get("control") or {}
+            dev_addr = control.get("dev_addr")
+            if dev_addr is None:
+                raise ControlError("Accessory cannot be controlled")
+            try:
+                await self.client.set_sub_device_switch(
+                    dev_addr, target, is_third_party=control.get("is_third_party", 0)
+                )
+            except AeccLocalError as err:
+                self.last_command = "uncertain"
+                raise PartialWrite("Accessory switch command not confirmed") from err
+            try:
+                self._take_accessories(await self.client.energy_parameters())
+            except AeccLocalError as err:
+                self.last_command = "uncertain"
+                raise PartialWrite("Accessory switch read-back failed") from err
+            actual = (self.accessories.get((kind, serial)) or {}).get("values", {}).get(value_key)
+            if actual != target:
+                raise self._mismatch()
+            self.last_command = "confirmed"
 
     async def stop_remote(self):
         self._gate()

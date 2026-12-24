@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "Maximale temperatuur"
+      },
+      "solar_energy_today": {
+        "name": "Zonne-energie vandaag"
+      },
+      "grid_import_energy_today": {
+        "name": "Netafname vandaag"
+      },
+      "grid_export_energy_today": {
+        "name": "Teruglevering vandaag"
+      },
+      "battery_charge_energy_today": {
+        "name": "Batterijlading vandaag"
+      },
+      "battery_discharge_energy_today": {
+        "name": "Batterijontlading vandaag"
+      },
+      "load_energy_today": {
+        "name": "Verbruik vandaag"
+      },
+      "pv1_voltage": {
+        "name": "PV1-spanning"
+      },
+      "pv1_current": {
+        "name": "PV1-stroom"
+      },
+      "pv2_voltage": {
+        "name": "PV2-spanning"
+      },
+      "pv2_current": {
+        "name": "PV2-stroom"
+      },
+      "pv3_voltage": {
+        "name": "PV3-spanning"
+      },
+      "pv3_current": {
+        "name": "PV3-stroom"
+      },
+      "pv4_voltage": {
+        "name": "PV4-spanning"
+      },
+      "pv4_current": {
+        "name": "PV4-stroom"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "Batterijladen"
+      },
+      "plug_switch": {
+        "name": "Schakelaar"
+      },
+      "heater_switch": {
+        "name": "Schakelaar"
       }
     },
     "button": {

@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "อุณหภูมิสูงสุด"
+      },
+      "solar_energy_today": {
+        "name": "พลังงานแสงอาทิตย์วันนี้"
+      },
+      "grid_import_energy_today": {
+        "name": "พลังงานซื้อจากการไฟฟ้าวันนี้"
+      },
+      "grid_export_energy_today": {
+        "name": "พลังงานขายคืนการไฟฟ้าวันนี้"
+      },
+      "battery_charge_energy_today": {
+        "name": "พลังงานชาร์จแบตเตอรี่วันนี้"
+      },
+      "battery_discharge_energy_today": {
+        "name": "พลังงานคายประจุแบตเตอรี่วันนี้"
+      },
+      "load_energy_today": {
+        "name": "พลังงานใช้ไฟฟ้าวันนี้"
+      },
+      "pv1_voltage": {
+        "name": "แรงดัน PV1"
+      },
+      "pv1_current": {
+        "name": "กระแส PV1"
+      },
+      "pv2_voltage": {
+        "name": "แรงดัน PV2"
+      },
+      "pv2_current": {
+        "name": "กระแส PV2"
+      },
+      "pv3_voltage": {
+        "name": "แรงดัน PV3"
+      },
+      "pv3_current": {
+        "name": "กระแส PV3"
+      },
+      "pv4_voltage": {
+        "name": "แรงดัน PV4"
+      },
+      "pv4_current": {
+        "name": "กระแส PV4"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "การชาร์จแบตเตอรี่"
+      },
+      "plug_switch": {
+        "name": "สวิตช์"
+      },
+      "heater_switch": {
+        "name": "สวิตช์"
       }
     },
     "button": {

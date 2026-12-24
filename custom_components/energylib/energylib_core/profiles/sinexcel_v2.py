@@ -60,6 +60,7 @@ WORK_MODE_CODES = {
     8: "peak_shaving",
 }
 EXPORT_LIMIT_ENABLE = 0x3002
+IMPORT_LIMIT_ENABLE = 0x31CA  # 0 disable, 1 enable (PDF p82)
 BMS_ONLINE = 0xB000  # 0 offline, 1 online
 CONTROL_ADDRESSES = {
     "work_mode": 0x300C,
@@ -71,11 +72,12 @@ CONTROL_ADDRESSES = {
     "remote_control": 0xC646,
     "remote_power": 0xC648,
 }
-# Advanced battery limits (PDF p68/p72/p81): offered per key only when readable.
+# Advanced limits (PDF p68/p72/p81-82): offered per key only when readable.
 ADVANCED_CONTROL_ADDRESSES = {
     "max_soc": 0x31B6,  # [50, 101] %
     "max_charge_current": 0x3040,  # [0, 300] A
     "max_discharge_current": 0x3042,  # [0, 300] A
+    "grid_import_limit": 0x31CC,  # [0, 0xFFFFFF] kW; enabled by 0x31CA
 }
 # Battery 2 copies, written together with battery 1 when battery 2 is enabled.
 BATTERY_2_ADDRESSES = {
@@ -151,7 +153,7 @@ RETRY_SAFE_ADDRESSES = frozenset(
     {v for k, v in CONTROL_ADDRESSES.items() if k != "remote_control"}
     | set(ADVANCED_CONTROL_ADDRESSES.values())
     | set(BATTERY_2_ADDRESSES.values())
-    | {EXPORT_LIMIT_ENABLE, HEARTBEAT_TIMEOUT, ESCAPE_MODE}
+    | {EXPORT_LIMIT_ENABLE, IMPORT_LIMIT_ENABLE, HEARTBEAT_TIMEOUT, ESCAPE_MODE}
 )
 
 
@@ -434,6 +436,12 @@ class SinexcelProfile:
             "battery_charge_energy": 0x125E,
             "battery_discharge_energy": 0x1260,
             "load_energy": 0x1262,
+            "solar_energy_today": 0x1264,
+            "grid_import_energy_today": 0x1266,
+            "grid_export_energy_today": 0x1268,
+            "battery_charge_energy_today": 0x126A,
+            "battery_discharge_energy_today": 0x126C,
+            "load_energy_today": 0x126E,
             "solar_power": 0x1270,
             "battery_power": 0x1272,
             "load_power": 0x1274,
@@ -462,9 +470,17 @@ class SinexcelProfile:
             "battery_2_power": 0x121A,
             "battery_2_voltage": 0x1216,  # PDF p99: battery 2 voltage (V)
             "battery_2_current": 0x1218,  # PDF p99: battery 2 current (A)
+            "pv1_voltage": 0x1200,
+            "pv1_current": 0x1202,
             "pv1_power": 0x1204,
+            "pv2_voltage": 0x1206,
+            "pv2_current": 0x1208,
             "pv2_power": 0x120A,
+            "pv3_voltage": 0x127C,
+            "pv3_current": 0x127E,
             "pv3_power": 0x1280,
+            "pv4_voltage": 0x1282,
+            "pv4_current": 0x1284,
             "pv4_power": 0x1286,
             "backup_load_power": 0x1278,
             "generator_power": 0x128C,
@@ -587,7 +603,9 @@ class SinexcelProfile:
             self.controls_supported = True
             for key, address in ADVANCED_CONTROL_ADDRESSES.items():
                 blocks = [(address, 2)]
-                if "battery_2" in self.capabilities:
+                if key == "grid_import_limit":
+                    blocks.append((IMPORT_LIMIT_ENABLE, 2))
+                if key in BATTERY_2_ADDRESSES and "battery_2" in self.capabilities:
                     blocks.append((BATTERY_2_ADDRESSES[key], 2))
                 if await self._readable(client, blocks):
                     self.control_addresses[key] = address
@@ -714,6 +732,21 @@ class SinexcelProfile:
         result = {k: v for k, v in result.items() if v is not None}
         if "export_limit_enable" in result:
             result["export_limit_enable"] = float(result["export_limit_enable"] != 0)
+        if "grid_import_limit" in result:
+            try:
+                en_words = await client.read_holding_registers(IMPORT_LIMIT_ENABLE, 2)
+            except DeviceException as err:
+                if strict or err.code not in UNSUPPORTED_CODES:
+                    raise
+                del result["grid_import_limit"]
+            else:
+                enabled = decode_float(en_words, kind="control")
+                if enabled == 0:
+                    result["grid_import_limit"] = 0.0
+                elif enabled != 1:
+                    if strict:
+                        raise InvalidResponse("Invalid switch state")
+                    del result["grid_import_limit"]
         for key in ("grid_charge", "remote_control"):
             if key in result and result[key] not in (0, 1):
                 if strict:
@@ -816,6 +849,10 @@ class SinexcelProfile:
                 raise InvalidResponse("Unowned remote session prevents parameter retry")
         if address == EXPORT_LIMIT_ENABLE and value not in (0, 1):
             raise InvalidResponse("Invalid export-enable retry value")
+        if address == IMPORT_LIMIT_ENABLE and (
+            "grid_import_limit" not in self.control_keys or value not in (0, 1)
+        ):
+            raise InvalidResponse("Invalid import-enable retry value")
         if address in (HEARTBEAT_TIMEOUT, ESCAPE_MODE):
             expected = REMOTE_TIMEOUT_S if address == HEARTBEAT_TIMEOUT else REMOTE_ESCAPE
             if value != expected:
@@ -843,6 +880,14 @@ class SinexcelProfile:
     async def apply_control(self, client, key, value):
         if key == "inverter_power":
             return {key: await self.switch_power(client, bool(value))}
+        if key == "grid_import_limit":
+            limit = self.control_values(key, value)
+            if limit > 0:
+                confirmed_limit = await self.write_float(client, self.control_addresses[key], limit)
+                await self.write_float(client, IMPORT_LIMIT_ENABLE, 1.0)
+                return {key: confirmed_limit}
+            await self.write_float(client, IMPORT_LIMIT_ENABLE, 0.0)
+            return {key: 0.0}
         if key in self.charger_controls:
             # Charger settings are single-send (not retry-safe) with exact read-back.
             address, encoding = self.charger_controls[key]

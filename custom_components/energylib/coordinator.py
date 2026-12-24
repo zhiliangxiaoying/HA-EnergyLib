@@ -306,6 +306,10 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                 await self.device.set_battery_power(power, seconds)
             elif command == "stop_remote":
                 await self.device.stop_remote()
+            elif command == "accessory_switch":
+                await self.device.set_accessory_switch(
+                    kwargs["kind"], kwargs["serial"], bool(value)
+                )
             else:
                 await self.device.set_control(command, value)
             completed = True
@@ -322,6 +326,13 @@ class EnergyLibCoordinator(DataUpdateCoordinator):
                 "remote_control",
             )
             if (
+                (completed or rejected)
+                and command == "accessory_switch"
+                and self.last_update_success
+                and self.data is not None
+            ):
+                self.async_update_listeners()
+            elif (
                 (completed or rejected)
                 and basic
                 and self.last_update_success

@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "최고 온도"
+      },
+      "solar_energy_today": {
+        "name": "오늘 태양광 발전량"
+      },
+      "grid_import_energy_today": {
+        "name": "오늘 수전량"
+      },
+      "grid_export_energy_today": {
+        "name": "오늘 송전량"
+      },
+      "battery_charge_energy_today": {
+        "name": "오늘 배터리 충전량"
+      },
+      "battery_discharge_energy_today": {
+        "name": "오늘 배터리 방전량"
+      },
+      "load_energy_today": {
+        "name": "오늘 부하 소비량"
+      },
+      "pv1_voltage": {
+        "name": "PV1 전압"
+      },
+      "pv1_current": {
+        "name": "PV1 전류"
+      },
+      "pv2_voltage": {
+        "name": "PV2 전압"
+      },
+      "pv2_current": {
+        "name": "PV2 전류"
+      },
+      "pv3_voltage": {
+        "name": "PV3 전압"
+      },
+      "pv3_current": {
+        "name": "PV3 전류"
+      },
+      "pv4_voltage": {
+        "name": "PV4 전압"
+      },
+      "pv4_current": {
+        "name": "PV4 전류"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "배터리 충전"
+      },
+      "plug_switch": {
+        "name": "스위치"
+      },
+      "heater_switch": {
+        "name": "스위치"
       }
     },
     "button": {

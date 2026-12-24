@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "Nhiệt độ tối đa"
+      },
+      "solar_energy_today": {
+        "name": "Sản lượng mặt trời hôm nay"
+      },
+      "grid_import_energy_today": {
+        "name": "Điện mua từ lưới hôm nay"
+      },
+      "grid_export_energy_today": {
+        "name": "Điện phát lên lưới hôm nay"
+      },
+      "battery_charge_energy_today": {
+        "name": "Điện sạc pin hôm nay"
+      },
+      "battery_discharge_energy_today": {
+        "name": "Điện xả pin hôm nay"
+      },
+      "load_energy_today": {
+        "name": "Điện tiêu thụ hôm nay"
+      },
+      "pv1_voltage": {
+        "name": "Điện áp PV1"
+      },
+      "pv1_current": {
+        "name": "Dòng điện PV1"
+      },
+      "pv2_voltage": {
+        "name": "Điện áp PV2"
+      },
+      "pv2_current": {
+        "name": "Dòng điện PV2"
+      },
+      "pv3_voltage": {
+        "name": "Điện áp PV3"
+      },
+      "pv3_current": {
+        "name": "Dòng điện PV3"
+      },
+      "pv4_voltage": {
+        "name": "Điện áp PV4"
+      },
+      "pv4_current": {
+        "name": "Dòng điện PV4"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "Sạc pin"
+      },
+      "plug_switch": {
+        "name": "Công tắc"
+      },
+      "heater_switch": {
+        "name": "Công tắc"
       }
     },
     "button": {

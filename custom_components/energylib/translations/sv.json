@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "Högsta temperatur"
+      },
+      "solar_energy_today": {
+        "name": "Solenergi idag"
+      },
+      "grid_import_energy_today": {
+        "name": "Köpt energi idag"
+      },
+      "grid_export_energy_today": {
+        "name": "Såld energi idag"
+      },
+      "battery_charge_energy_today": {
+        "name": "Batteriladdning idag"
+      },
+      "battery_discharge_energy_today": {
+        "name": "Batteriurladdning idag"
+      },
+      "load_energy_today": {
+        "name": "Förbrukning idag"
+      },
+      "pv1_voltage": {
+        "name": "PV1-spänning"
+      },
+      "pv1_current": {
+        "name": "PV1-ström"
+      },
+      "pv2_voltage": {
+        "name": "PV2-spänning"
+      },
+      "pv2_current": {
+        "name": "PV2-ström"
+      },
+      "pv3_voltage": {
+        "name": "PV3-spänning"
+      },
+      "pv3_current": {
+        "name": "PV3-ström"
+      },
+      "pv4_voltage": {
+        "name": "PV4-spänning"
+      },
+      "pv4_current": {
+        "name": "PV4-ström"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "Batteriladdning"
+      },
+      "plug_switch": {
+        "name": "Strömbrytare"
+      },
+      "heater_switch": {
+        "name": "Strömbrytare"
       }
     },
     "button": {

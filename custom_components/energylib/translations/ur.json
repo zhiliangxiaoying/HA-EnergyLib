@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "زیادہ سے زیادہ درجہ حرارت"
+      },
+      "solar_energy_today": {
+        "name": "آج کی شمسی توانائی"
+      },
+      "grid_import_energy_today": {
+        "name": "آج گرڈ سے درآمد شدہ توانائی"
+      },
+      "grid_export_energy_today": {
+        "name": "آج گرڈ کو برآمد شدہ توانائی"
+      },
+      "battery_charge_energy_today": {
+        "name": "آج بیٹری چارج توانائی"
+      },
+      "battery_discharge_energy_today": {
+        "name": "آج بیٹری ڈسچارج توانائی"
+      },
+      "load_energy_today": {
+        "name": "آج لوڈ توانائی"
+      },
+      "pv1_voltage": {
+        "name": "PV1 وولٹیج"
+      },
+      "pv1_current": {
+        "name": "PV1 کرنٹ"
+      },
+      "pv2_voltage": {
+        "name": "PV2 وولٹیج"
+      },
+      "pv2_current": {
+        "name": "PV2 کرنٹ"
+      },
+      "pv3_voltage": {
+        "name": "PV3 وولٹیج"
+      },
+      "pv3_current": {
+        "name": "PV3 کرنٹ"
+      },
+      "pv4_voltage": {
+        "name": "PV4 وولٹیج"
+      },
+      "pv4_current": {
+        "name": "PV4 کرنٹ"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "بیٹری چارجنگ"
+      },
+      "plug_switch": {
+        "name": "سوئچ"
+      },
+      "heater_switch": {
+        "name": "سوئچ"
       }
     },
     "button": {

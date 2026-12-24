@@ -38,6 +38,7 @@ _tou = importlib.import_module("energylib_bench.energylib_core.model.tou")
 CONTROL_ADDRESSES = _sx.CONTROL_ADDRESSES
 ADVANCED_CONTROL_ADDRESSES = _sx.ADVANCED_CONTROL_ADDRESSES
 BATTERY_2_ADDRESSES = _sx.BATTERY_2_ADDRESSES
+IMPORT_LIMIT_ENABLE = _sx.IMPORT_LIMIT_ENABLE
 SCHEDULE_BLOCKS = _sx.SCHEDULE_BLOCKS
 HEARTBEAT, HEARTBEAT_TIMEOUT, ESCAPE_MODE = _sx.HEARTBEAT, _sx.HEARTBEAT_TIMEOUT, _sx.ESCAPE_MODE
 POWER_ON, POWER_OFF, POWER_STATE = _sx.POWER_ON, _sx.POWER_OFF, _sx.DCAC_STATE
@@ -46,6 +47,7 @@ PARAMETER_BLOCKS = {
     **{a: 2 for a in ADVANCED_CONTROL_ADDRESSES.values()},
     **{a: 2 for a in BATTERY_2_ADDRESSES.values()},
     0x3002: 2,
+    IMPORT_LIMIT_ENABLE: 2,
     0x314C: 2,
     0x30B8: 2,
     0x314E: 2,
@@ -131,6 +133,8 @@ class BenchModel:
             (0x3042, 25),
             (0x30B2, 25),
             (0x30B4, 25),
+            (IMPORT_LIMIT_ENABLE, 0),
+            (0x31CC, 1000),  # Protocol default: 1000 kW, disabled by 0x31CA = 0.
             (0x3002, 0),
             (0x314E, 0),
             (HEARTBEAT, 0),  # 0 = Dead until an EMS writes 1 (Alive)
@@ -373,15 +377,32 @@ class BenchModel:
             0x120E: -battery * 1000 / 51.2,
             0x1216: 51.0,  # battery 2 voltage
             0x1218: -battery / 2 * 1000 / 51.0,  # battery 2 current, device sign
+            # Daily energies (0x1264-0x126E), seeded as a fraction of totals.
+            0x1264: round(self.base.totals["solar_energy"] * 0.1, 3),
+            0x1266: round(self.base.totals["grid_import_energy"] * 0.1, 3),
+            0x1268: round(self.base.totals["grid_export_energy"] * 0.1, 3),
+            0x126A: round(self.base.totals["battery_charge_energy"] * 0.1, 3),
+            0x126C: round(self.base.totals["battery_discharge_energy"] * 0.1, 3),
+            0x126E: round(self.base.totals["load_energy"] * 0.1, 3),
             0x1278: load * 0.3,
             0x128C: 0,
             0x12A4: 0,
             **{0x10DE + i * 2: 35 + i for i in range(5)},
         }
-        for i, address in enumerate((0x1204, 0x120A, 0x1280, 0x1286), 1):
-            extras[address] = (
-                solar / max(1, self.config.pv_count) if i <= self.config.pv_count else 0
-            )
+        for i, (volts_addr, amps_addr, power_addr) in enumerate(
+            (
+                (0x1200, 0x1202, 0x1204),
+                (0x1206, 0x1208, 0x120A),
+                (0x127C, 0x127E, 0x1280),
+                (0x1282, 0x1284, 0x1286),
+            ),
+            1,
+        ):
+            pv_kw = solar / max(1, self.config.pv_count) if i <= self.config.pv_count else 0.0
+            pv_v = 360.0 + i * 5.0 if i <= self.config.pv_count else 0.0
+            extras[volts_addr] = pv_v
+            extras[amps_addr] = pv_kw * 1000 / pv_v if pv_v else 0.0
+            extras[power_addr] = pv_kw
         for address, value in extras.items():
             self.set_float(address, value)
         if self.config.charger:

@@ -102,6 +102,10 @@ class MappingTests(unittest.TestCase):
         self.assertNotIn("active_alarms", v)  # alarms come from the tracker only
         self.assertEqual(v["grid_frequency"], 50.0)
         self.assertGreater(v["solar_energy"], 2310)  # u32, low word first, 0.1 kWh
+        self.assertGreater(v["solar_energy_today"], 12)
+        self.assertEqual(v["pv1_voltage"], 380.0)
+        self.assertGreater(v["pv1_current"], 0)
+        self.assertEqual(v["pv2_voltage"], 375.0)
         self.assertEqual(v["grid_import_energy"], 230.8)
         self.assertEqual(v["grid_export_energy"], 95.4)
         # A block that failed leaves its values unknown, never zero.
@@ -557,6 +561,7 @@ class ShenggeruiControlTests(unittest.IsolatedAsyncioTestCase):
             r.controls,
             {
                 "min_soc": 5,
+                "max_soc": 100,
                 "backup_soc": 10,
                 "grid_charge": True,
                 "inverter_power": True,
@@ -584,12 +589,21 @@ class ShenggeruiControlTests(unittest.IsolatedAsyncioTestCase):
         r = self.runtime
         await r.set_control("backup_soc", 30)
         await r.set_control("min_soc", 15)
-        self.assertEqual((simulator.SETTINGS[0xA09E], simulator.SETTINGS[0xA09C]), (30, 15))
+        await r.set_control("max_soc", 90)
         self.assertEqual(
-            (r.controls["backup_soc"], r.controls["min_soc"], r.last_command), (30, 15, "confirmed")
+            (simulator.SETTINGS[0xA09E], simulator.SETTINGS[0xA09C], simulator.SETTINGS[0xA09D]),
+            (30, 15, 90),
+        )
+        self.assertEqual(
+            (r.controls["backup_soc"], r.controls["min_soc"], r.controls["max_soc"], r.last_command),
+            (30, 15, 90, "confirmed"),
         )
         with self.assertRaisesRegex(ControlError, "Minimum SOC"):
             await r.set_control("min_soc", 40)  # above the backup SOC: refused before writing
+        with self.assertRaisesRegex(ControlError, "Backup SOC"):
+            await r.set_control("backup_soc", 95)  # above max SOC: refused before writing
+        with self.assertRaises(ControlError):
+            await r.set_control("max_soc", 45)  # below protocol/entity minimum (50 %)
         with self.assertRaises(ControlError):
             await r.set_control("backup_soc", 101)
         await r.set_control("grid_charge", False)
@@ -831,12 +845,15 @@ class AccessoryTests(unittest.IsolatedAsyncioTestCase):
     """Chargers, plugs and water heaters from the EMS summary (read only)."""
 
     async def asyncSetUp(self):
+        self.saved_switches = dict(simulator.ACCESSORY_SWITCH)
         simulator.ACCESSORIES = True
         self.server = await asyncio.start_server(serve_client, "127.0.0.1", 0)
         self.port = self.server.sockets[0].getsockname()[1]
 
     async def asyncTearDown(self):
         simulator.ACCESSORIES = False
+        simulator.ACCESSORY_SWITCH.clear()
+        simulator.ACCESSORY_SWITCH.update(self.saved_switches)
         self.server.close()
         await self.server.wait_closed()
 
@@ -945,5 +962,31 @@ class AccessoryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(runtime.accessories[("charger", "SXDI78C594")]["values"], {})
             self.assertEqual(runtime.accessories[("plug", "NKPG1DDC40")]["values"], {})
             runtime.client.energy_parameters = real
+        finally:
+            await runtime.close()
+
+    async def test_accessory_switches_use_sub_device_control_with_readback(self):
+        runtime = AeccLocalRuntime(AeccLocalClient("127.0.0.1", self.port), "AECCSIM0001", 131)
+        try:
+            await runtime.initialize("AECCSIM0001")
+            self.assertEqual(
+                runtime.accessory_switches(),
+                [("heater", "SXDI7A47B8"), ("plug", "NKPG1DDC40")],
+            )
+            with self.assertRaisesRegex(ControlError, "read-only"):
+                await runtime.set_accessory_switch("plug", "NKPG1DDC40", False)
+            runtime.allow_control = True
+            await runtime.set_accessory_switch("plug", "NKPG1DDC40", False)
+            self.assertEqual(simulator.ACCESSORY_SWITCH[110], 0)
+            self.assertFalse(runtime.accessories[("plug", "NKPG1DDC40")]["values"]["plug_on"])
+            self.assertEqual(runtime.last_command, "confirmed")
+            await runtime.set_accessory_switch("heater", "SXDI7A47B8", False)
+            self.assertEqual(simulator.ACCESSORY_SWITCH[150], 0)
+            self.assertFalse(runtime.accessories[("heater", "SXDI7A47B8")]["values"]["heater_on"])
+            await runtime.set_accessory_switch("plug", "NKPG1DDC40", True)
+            self.assertEqual(simulator.ACCESSORY_SWITCH[110], 1)
+            self.assertTrue(runtime.accessories[("plug", "NKPG1DDC40")]["values"]["plug_on"])
+            with self.assertRaises(ControlError):
+                await runtime.set_accessory_switch("charger", "SXDI78C594", False)
         finally:
             await runtime.close()

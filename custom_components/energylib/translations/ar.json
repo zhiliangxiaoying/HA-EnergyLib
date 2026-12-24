@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "أقصى درجة حرارة"
+      },
+      "solar_energy_today": {
+        "name": "الطاقة الشمسية اليوم"
+      },
+      "grid_import_energy_today": {
+        "name": "طاقة الاستيراد من الشبكة اليوم"
+      },
+      "grid_export_energy_today": {
+        "name": "طاقة التصدير إلى الشبكة اليوم"
+      },
+      "battery_charge_energy_today": {
+        "name": "طاقة شحن البطارية اليوم"
+      },
+      "battery_discharge_energy_today": {
+        "name": "طاقة تفريغ البطارية اليوم"
+      },
+      "load_energy_today": {
+        "name": "طاقة الحمل اليوم"
+      },
+      "pv1_voltage": {
+        "name": "جهد PV1"
+      },
+      "pv1_current": {
+        "name": "تيار PV1"
+      },
+      "pv2_voltage": {
+        "name": "جهد PV2"
+      },
+      "pv2_current": {
+        "name": "تيار PV2"
+      },
+      "pv3_voltage": {
+        "name": "جهد PV3"
+      },
+      "pv3_current": {
+        "name": "تيار PV3"
+      },
+      "pv4_voltage": {
+        "name": "جهد PV4"
+      },
+      "pv4_current": {
+        "name": "تيار PV4"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "شحن البطارية"
+      },
+      "plug_switch": {
+        "name": "مفتاح"
+      },
+      "heater_switch": {
+        "name": "مفتاح"
       }
     },
     "button": {

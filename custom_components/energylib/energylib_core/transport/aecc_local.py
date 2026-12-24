@@ -216,6 +216,31 @@ class AeccLocalClient:
         frame = rtu_read_frame(slave, address, count)
         return rtu_registers(await self._pass_through(frame), slave, count)
 
+    async def set_sub_device_switch(self, dev_addr, on, *, is_third_party=0):
+        """Switch an EMS-managed accessory (smart plug or water heater) on or off."""
+        answer = await self.exchange(
+            {
+                "Set": "SubDeviceControl",
+                "ControlsParameter": {
+                    "DevTypeClass": 0x200,
+                    "DevAddr": int(dev_addr),
+                    "IsThirdParty": int(is_third_party),
+                    "CommSerialNum": 963,
+                    "DevType": 200,
+                    "Param": {"Switch": 1 if on else 0, "IsInterconnect": 0},
+                },
+            }
+        )
+        result = answer.get("CommandResponse")
+        state = (
+            result.get("ControlState")
+            if isinstance(result, dict)
+            else answer.get("ControlState") or answer.get("Result")
+        )
+        if state != "succeed":
+            raise AeccLocalError("Sub-device switch command failed")
+        return answer
+
     async def _close_locked(self):
         writer, self._reader, self._writer = self._writer, None, None
         self._buffer = b""

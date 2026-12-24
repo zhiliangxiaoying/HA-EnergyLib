@@ -573,6 +573,24 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             await self.runtime.set_control("backup_soc", 96)
         self.assertEqual(self.peer.write_count, writes)
 
+    async def test_grid_import_limit_uses_enable_and_power_registers(self):
+        self.runtime.allow_control = True
+        self.assertIn("grid_import_limit", self.runtime.profile.control_keys)
+        await self.runtime.refresh(set(), force=True)
+        # Factory default: 0x31CA = 0 (disabled) and 0x31CC = 1000 kW -> reported as 0.0.
+        self.assertEqual(self.runtime.controls["grid_import_limit"], 0.0)
+        await self.runtime.set_control("grid_import_limit", 4.5)
+        self.assertEqual((self.model.get_float(0x31CA), self.model.get_float(0x31CC)), (1, 4.5))
+        self.assertEqual(self.runtime.controls["grid_import_limit"], 4.5)
+        await self.runtime.refresh(set(), force=True)
+        self.assertEqual(self.runtime.controls["grid_import_limit"], 4.5)
+        # Writing 0 disables 0x31CA (removes the limit).
+        await self.runtime.set_control("grid_import_limit", 0)
+        self.assertEqual((self.model.get_float(0x31CA), self.model.get_float(0x31CC)), (0, 4.5))
+        self.assertEqual(self.runtime.controls["grid_import_limit"], 0.0)
+        with self.assertRaises(ControlError):
+            await self.runtime.set_control("grid_import_limit", 70)
+
     async def test_device_without_advanced_limits_keeps_basic_controls(self):
         original = self.model.registers.copy()
         for address in (0x31B6, 0x31B8):
@@ -1902,3 +1920,38 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidResponse):
             await self.runtime.set_battery_power(1, 10)
         self.assertEqual(self.peer.write_count, before)
+
+    async def test_daily_energies_and_pv_string_voltage_current(self):
+        keys = {
+            "solar_energy_today",
+            "grid_import_energy_today",
+            "grid_export_energy_today",
+            "battery_charge_energy_today",
+            "battery_discharge_energy_today",
+            "load_energy_today",
+            "pv1_voltage",
+            "pv1_current",
+            "pv2_voltage",
+            "pv2_current",
+        }
+        self.model.set_float(0x1264, 14.5)
+        self.model.set_float(0x1266, 2.3)
+        self.model.set_float(0x1268, 5.1)
+        self.model.set_float(0x126A, 4.2)
+        self.model.set_float(0x126C, 3.8)
+        self.model.set_float(0x126E, 11.7)
+        self.model.set_float(0x1200, 365.5)
+        self.model.set_float(0x1202, -0.02)  # dark-current noise clamps to 0.0
+        self.model.set_float(0x1206, 370.0)
+        self.model.set_float(0x1208, 4.5)
+        values = await self.runtime.refresh(keys, force=True)
+        self.assertAlmostEqual(values["solar_energy_today"], 14.5, places=5)
+        self.assertAlmostEqual(values["grid_import_energy_today"], 2.3, places=5)
+        self.assertAlmostEqual(values["grid_export_energy_today"], 5.1, places=5)
+        self.assertAlmostEqual(values["battery_charge_energy_today"], 4.2, places=5)
+        self.assertAlmostEqual(values["battery_discharge_energy_today"], 3.8, places=5)
+        self.assertAlmostEqual(values["load_energy_today"], 11.7, places=5)
+        self.assertAlmostEqual(values["pv1_voltage"], 365.5, places=5)
+        self.assertEqual(values["pv1_current"], 0.0)
+        self.assertAlmostEqual(values["pv2_voltage"], 370.0, places=5)
+        self.assertAlmostEqual(values["pv2_current"], 4.5, places=5)

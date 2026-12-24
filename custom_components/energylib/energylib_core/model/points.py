@@ -162,8 +162,24 @@ OPTIONAL = (
         )
     )
     + tuple(
+        Measurement(k, "energy", "kWh", False, interval=60)
+        for k in (
+            "solar_energy_today",
+            "grid_import_energy_today",
+            "grid_export_energy_today",
+            "battery_charge_energy_today",
+            "battery_discharge_energy_today",
+            "load_energy_today",
+        )
+    )
+    + tuple(
         Measurement(f"pv{i}_power", "power", "kW", False, frozenset({f"pv{i}"}))
         for i in range(1, 5)
+    )
+    + tuple(
+        Measurement(f"pv{i}_{kind}", kind, unit, False, frozenset({f"pv{i}"}))
+        for i in range(1, 5)
+        for kind, unit in (("voltage", "V"), ("current", "A"))
     )
     + (
         Measurement("backup_load_power", "power", "kW", False),
@@ -263,9 +279,11 @@ REMOTE_MEASUREMENTS = (
 # Point kinds published as binary sensors rather than sensors.
 BINARY_KINDS = ("problem", "connectivity")
 MEASUREMENTS = {p.key: p for p in CORE + OPTIONAL + ALARM_SUMMARIES + REMOTE_MEASUREMENTS}
-# kW. At night an input reads a few watts below zero (-3 W on a real 6 kW inverter).
+# kW / A. At night an input reads a few watts or tens of mA below zero (-3 W, -0.02 A).
 PV_NOISE = 0.02
+PV_CURRENT_NOISE = 0.1
 PV_INPUTS = frozenset(f"pv{i}_power" for i in range(1, 5))
+PV_CURRENTS = frozenset(f"pv{i}_current" for i in range(1, 5))
 
 
 def tidy(key, value):
@@ -275,7 +293,12 @@ def tidy(key, value):
     # No battery in use has 0 % health: it is a battery that does not report it.
     if key == "battery_soh" and value == 0:
         return None
-    noise = PV_NOISE if key in PV_INPUTS else 0.5 * 10 ** -MEASUREMENTS[key].precision
+    if key in PV_INPUTS:
+        noise = PV_NOISE
+    elif key in PV_CURRENTS:
+        noise = PV_CURRENT_NOISE
+    else:
+        noise = 0.5 * 10 ** -MEASUREMENTS[key].precision
     return 0.0 if -noise < value <= 0 else value
 
 

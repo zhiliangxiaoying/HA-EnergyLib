@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "Maximum temperature"
+      },
+      "solar_energy_today": {
+        "name": "Solar energy today"
+      },
+      "grid_import_energy_today": {
+        "name": "Grid import energy today"
+      },
+      "grid_export_energy_today": {
+        "name": "Grid export energy today"
+      },
+      "battery_charge_energy_today": {
+        "name": "Battery charge energy today"
+      },
+      "battery_discharge_energy_today": {
+        "name": "Battery discharge energy today"
+      },
+      "load_energy_today": {
+        "name": "Load energy today"
+      },
+      "pv1_voltage": {
+        "name": "PV1 voltage"
+      },
+      "pv1_current": {
+        "name": "PV1 current"
+      },
+      "pv2_voltage": {
+        "name": "PV2 voltage"
+      },
+      "pv2_current": {
+        "name": "PV2 current"
+      },
+      "pv3_voltage": {
+        "name": "PV3 voltage"
+      },
+      "pv3_current": {
+        "name": "PV3 current"
+      },
+      "pv4_voltage": {
+        "name": "PV4 voltage"
+      },
+      "pv4_current": {
+        "name": "PV4 current"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "Battery charging"
+      },
+      "plug_switch": {
+        "name": "Switch"
+      },
+      "heater_switch": {
+        "name": "Switch"
       }
     },
     "button": {

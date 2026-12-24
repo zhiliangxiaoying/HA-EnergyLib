@@ -415,6 +415,48 @@
       },
       "heater_temperature_max": {
         "name": "Høyeste temperatur"
+      },
+      "solar_energy_today": {
+        "name": "Solenergi i dag"
+      },
+      "grid_import_energy_today": {
+        "name": "Nettimport i dag"
+      },
+      "grid_export_energy_today": {
+        "name": "Netteksport i dag"
+      },
+      "battery_charge_energy_today": {
+        "name": "Batterilading i dag"
+      },
+      "battery_discharge_energy_today": {
+        "name": "Batteriutlading i dag"
+      },
+      "load_energy_today": {
+        "name": "Forbruk i dag"
+      },
+      "pv1_voltage": {
+        "name": "PV1-spenning"
+      },
+      "pv1_current": {
+        "name": "PV1-strøm"
+      },
+      "pv2_voltage": {
+        "name": "PV2-spenning"
+      },
+      "pv2_current": {
+        "name": "PV2-strøm"
+      },
+      "pv3_voltage": {
+        "name": "PV3-spenning"
+      },
+      "pv3_current": {
+        "name": "PV3-strøm"
+      },
+      "pv4_voltage": {
+        "name": "PV4-spenning"
+      },
+      "pv4_current": {
+        "name": "PV4-strøm"
       }
     },
     "binary_sensor": {
@@ -543,6 +585,12 @@
       },
       "ev_battery_charging": {
         "name": "Batterilading"
+      },
+      "plug_switch": {
+        "name": "Bryter"
+      },
+      "heater_switch": {
+        "name": "Bryter"
       }
     },
     "button": {

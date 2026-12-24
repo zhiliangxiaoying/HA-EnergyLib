@@ -1,9 +1,10 @@
 """Optional switch adapters, including local remote-operation permission."""
 
-from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.const import EntityCategory
 
-from .entity import EnergyLibControl, EnergyLibEntity, controls_for
+from .energylib_core.model.points import ACCESSORY_POINTS
+from .entity import EnergyLibAccessoryEntity, EnergyLibControl, EnergyLibEntity, controls_for
 
 PARALLEL_UPDATES = 0
 
@@ -17,6 +18,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
         and getattr(c.device.profile, "remote_supported", True)
     ):
         async_add_entities([EnergyLibRemoteAccess(c, "allow_remote_control")])
+    if c.device.allow_control:
+        async_add_entities(
+            EnergyLibAccessorySwitch(c, kind, serial, point)
+            for kind, serial in getattr(c.device, "accessory_switches", list)()
+            for point in ACCESSORY_POINTS.get(kind, ())
+            if point.kind == "power_state"
+        )
 
 
 class EnergyLibRemoteAccess(EnergyLibEntity, SwitchEntity):
@@ -70,3 +78,33 @@ class EnergyLibSwitch(EnergyLibControl, SwitchEntity):
 
     async def async_turn_off(self, **kwargs):
         await self.coordinator.async_command(self.key, False)
+
+
+class EnergyLibAccessorySwitch(EnergyLibAccessoryEntity, SwitchEntity):
+    """Switch an EMS-managed smart plug or water heater on or off."""
+
+    def __init__(self, coordinator, kind, serial, point):
+        super().__init__(coordinator, kind, serial, point)
+        self._attr_unique_id = f"{coordinator.device.unique_id}_{kind}_{serial}_{kind}_switch"
+        self._attr_translation_key = f"{kind}_switch"
+        self._attr_device_class = (
+            SwitchDeviceClass.OUTLET if kind == "plug" else SwitchDeviceClass.SWITCH
+        )
+
+    @property
+    def available(self):
+        return super().available and self.coordinator.device.allow_control
+
+    @property
+    def is_on(self):
+        return bool(self.accessory_value)
+
+    async def async_turn_on(self, **kwargs):
+        await self.coordinator.async_command(
+            "accessory_switch", True, kind=self.kind, serial=self.serial
+        )
+
+    async def async_turn_off(self, **kwargs):
+        await self.coordinator.async_command(
+            "accessory_switch", False, kind=self.kind, serial=self.serial
+        )

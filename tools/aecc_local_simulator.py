@@ -63,6 +63,7 @@ def scenario(t=None):
 
 
 ACCESSORIES = False  # set by --accessories
+ACCESSORY_SWITCH = {110: 1, 150: 1}  # DevAddr -> 0/1 for plug and heater
 INVERTER_SERIAL = "SGRSIM0001"  # 0xC746, set by --inverter-serial ("" = blank)
 
 
@@ -98,8 +99,8 @@ def accessories(t):
                 "FansDevType": 6,
                 "lsInterconnect": 1,
                 "PlugSN": "NKPG1DDC40",
-                "PlugStatus": 1,
-                "PlugActvePower": 120,
+                "PlugStatus": ACCESSORY_SWITCH[110],
+                "PlugActvePower": 120 if ACCESSORY_SWITCH[110] else 0,
                 "PlugVol": 2301,
                 "PlugCurrent": 0.52,
                 "PlugRatePower": 2000,
@@ -113,8 +114,8 @@ def accessories(t):
                 "FansDevType": 6,
                 "lsInterconnect": 1,
                 "HotSN": "SXDI7A47B8",
-                "HotStatus": 1,
-                "HotActvePower": 1200,
+                "HotStatus": ACCESSORY_SWITCH[150],
+                "HotActvePower": 1200 if ACCESSORY_SWITCH[150] else 0,
                 "HotActvePowerMAX": 1200,
                 "HotTEMP": 452,
                 "HotTEMPMAX": 600,
@@ -274,6 +275,7 @@ def registers(t=None):
         0x7594: 3 if STATE["on"] else 1,
         0x7595: 2 if STATE["on"] else 0,  # inverter / standby
         0xC738: 54,
+        0xCB4F: round((12.4 + 3.1 * hours) * 10),  # today's PV energy, 0.1 kWh
         **{0xC746 + i: word for i, word in enumerate(text_words(INVERTER_SERIAL, 30))},
         **{0x75A5 + i: word for i, word in enumerate(STATE["alarms"])},
         **{a: (s16(v) if a == 0xA109 else v) for a, v in SETTINGS.items()},
@@ -367,6 +369,19 @@ async def serve_client(reader, writer, answer=scenario):
                 body = {
                     "Response": "DataTransmission",
                     "CommandResponse": pass_through(request.get("SetCommand") or {}),
+                }
+            elif request.get("Set") == "SubDeviceControl":
+                params = request.get("ControlsParameter") or {}
+                addr = params.get("DevAddr")
+                switch = (params.get("Param") or {}).get("Switch")
+                if addr in ACCESSORY_SWITCH and switch in (0, 1):
+                    ACCESSORY_SWITCH[addr] = int(switch)
+                    state = "succeed"
+                else:
+                    state = "fail"
+                body = {
+                    "Response": "SubDeviceControl",
+                    "CommandResponse": {"ControlState": state},
                 }
             else:
                 body = {"Result": "unsupported"}
