@@ -215,7 +215,7 @@ async def check():
         entities = er.async_entries_for_config_entry(registry, lab.entry_id)
         controls = [e for e in entities if e.domain in ("number", "switch", "select")]
         # A new installation has a single EMS selector, the worded HomeKit one.
-        assert len(controls) == 13
+        assert len(controls) == 14
         assert not any(e.translation_key == "work_mode" for e in controls)
         home = next(e for e in controls if e.translation_key == "home_mode")
         await hass.services.async_call(
@@ -250,7 +250,7 @@ async def check():
         assert "self_consumption" in legacy_state.attributes["options"], legacy_state
         entities = er.async_entries_for_config_entry(registry, lab.entry_id)
         controls = [e for e in entities if e.domain in ("number", "switch", "select")]
-        assert len(controls) == 14
+        assert len(controls) == 15
         assert registry.async_get(old_id) is not None
         assert registry.async_get(home.entity_id) is not None
         results.append(
@@ -267,7 +267,12 @@ async def check():
             "export_limit_enable",
         }
         assert {e.translation_key for e in controls if e.disabled_by is None} == basic
-        advanced = {"max_soc", "max_charge_current", "max_discharge_current"}
+        advanced = {
+            "max_soc",
+            "max_charge_current",
+            "max_discharge_current",
+            "grid_import_limit",
+        }
         assert {e.translation_key for e in controls} >= advanced
         assert all(e.disabled_by is not None for e in controls if e.translation_key in advanced)
         assert hass.states.get(read_mode.entity_id).attributes["control_access_enabled"] is True
