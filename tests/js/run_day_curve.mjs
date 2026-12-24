@@ -350,4 +350,26 @@ tabsOf({}).show(3);
 assert.equal(tabsOf({ memory: "home" }).index, 2, "nor the home page by the energy page");
 assert.equal(tabsOf({}).index, 3);
 
+// Negative statistic deltas (e.g. counter dip/reset) clamp to 0 on both tiles and the summary row,
+// so bought/sold never read negative or invent a fake net balance (seen on 6 kW real device, 12-24).
+{
+  store.set("energylib.curveTab", "grid");
+  const dipCard = new Card(); dipCard.setConfig(config);
+  dipCard.hass = {
+    ...hass,
+    async callWS(msg) {
+      if (msg.type === "history/history_during_period") return Object.fromEntries(msg.entity_ids.map((id) => [id, []]));
+      if (msg.statistic_id === "sensor.grid_in") return { change: -1.2 };
+      if (msg.statistic_id === "sensor.grid_out") return { change: -31.8 };
+      return { change: 0 };
+    },
+  };
+  await settle();
+  const dipTile = dipCard.shadowRoot.getElementById("live-grid").children.map((l) => [l.children[0], ...l.children[1].children].map((n) => n.textContent).join(" "));
+  assert.deepEqual(dipTile, ["买电 0.0 kWh", "卖电 0.0 kWh"]);
+  const dipSum = dipCard.shadowRoot.getElementById("sum").innerHTML;
+  assert.doesNotMatch(dipSum, /-\d+\.\d+<small>kWh<\/small>/);
+  assert.match(dipSum, /0\.0<small>kWh<\/small><\/b><span>买电<\/span>.*0\.0<small>kWh<\/small><\/b><span>卖电<\/span>.*0\.0<small>kWh<\/small><\/b><span>净值<\/span>/);
+}
+
 console.log(JSON.stringify({ result: "passed" }));

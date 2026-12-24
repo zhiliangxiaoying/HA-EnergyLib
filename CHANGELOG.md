@@ -2,6 +2,7 @@
 
 ## 0.8.43.dev1
 
+- Negative daily energy changes from Home Assistant's statistics (after a counter dip or reset) now clamp to 0 everywhere on the EnergyLIB page, so the curve's summary matches its tiles instead of showing negative import/export and a made-up net figure.
 - A local-interface device can be added by its address when it is not found on the network: only the IP address is needed. It starts read-only, is identified by its inverter's serial number, and is not offered a second time when it is found later. Not yet tested on such a device.
 - Adding by address with the form's own port (502) also finds a data logger, which answers on 8888. An address that cannot be one ("a..b") reads as unreachable instead of a server error.
 - New readings, off by default: the grid current of each phase, and on local-interface devices with an inverter behind the EMS also the voltage of phases B and C (read only while one of them is enabled; not yet tested on such a device).

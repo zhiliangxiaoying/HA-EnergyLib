@@ -999,7 +999,7 @@ class EnergyLibSankeyCard extends HTMLElement {
         if (!id) return;
         try {
           const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...periodParam, types: ["change"] });
-          if (Number.isFinite(r?.change)) totals[key] = r.change;
+          if (Number.isFinite(r?.change)) totals[key] = Math.max(r.change, 0);
         } catch { /* counter missing statistics */ }
       }));
       this._energyCache[period] = { at: Date.now(), totals };
@@ -2355,7 +2355,7 @@ class EnergyLibTodayCard extends HTMLElement {
         if (!id) return;
         try {
           const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, calendar: { period: "day" }, types: ["change"] });
-          if (Number.isFinite(r?.change)) values[key] = r.change;
+          if (Number.isFinite(r?.change)) values[key] = Math.max(r.change, 0);
         } catch (e) { /* no statistics yet */ }
       }).concat((async () => {
         const start = midnight(), end = new Date(start);
@@ -3087,7 +3087,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         const period = today ? { calendar: { period: "day" } }
           : { fixed_period: { start_time: start.toISOString(), end_time: end.toISOString() } };
         localJobs.push(hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...period, types: ["change"] })
-          .then((r) => { this.energy[key] = Number.isFinite(r?.change) ? r.change : null; })
+          .then((r) => { this.energy[key] = Number.isFinite(r?.change) ? Math.max(r.change, 0) : null; })
           .catch(() => { delete this.energy[key]; this.stale = true; this.retryAt = Date.now() + 15000; }));
       }
       const counters = this.counters();
