@@ -5258,8 +5258,9 @@ class EnergyLibTabsCard extends HTMLElement {
         grid-template-columns:repeat(${(config.tabs || []).length || 1},1fr);gap:4px;padding:4px 8px calc(4px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));
         background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 94%,transparent);backdrop-filter:blur(8px);
         border-top:1px solid var(--divider-color,#333)}
-      .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;border:0;border-radius:10px;cursor:pointer;
+      .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;min-width:0;padding:0 2px;border:0;border-radius:10px;cursor:pointer;
         font:inherit;font-size:12px;font-weight:500;color:var(--secondary-text-color);background:none}
+      .tab .tl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .tab ha-icon{--mdc-icon-size:22px}
       .tab[aria-selected="true"]{color:var(--ink-primary,var(--primary-color))}
       ${INK_CSS}
@@ -5274,7 +5275,7 @@ class EnergyLibTabsCard extends HTMLElement {
       .cell.half{grid-column:span 6}
     </style>
     <div class="bar" role="tablist">${(config.tabs || []).map((tab, i) => `<button class="tab" role="tab" data-i="${i}"
-      aria-selected="${i === this.index}"><span class="ico"><ha-icon icon="${esc(tab.icon)}"></ha-icon><span class="dot" hidden></span></span>${esc(tab.title)}</button>`).join("")}</div>
+      aria-selected="${i === this.index}"><span class="ico"><ha-icon icon="${esc(tab.icon)}"></ha-icon><span class="dot" hidden></span></span><span class="tl">${esc(tab.title)}</span></button>`).join("")}</div>
     <div class="page" id="page" role="tabpanel"></div>`;
     root.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => this.show(Number(b.dataset.i))));
     // A single page needs no navigation.
