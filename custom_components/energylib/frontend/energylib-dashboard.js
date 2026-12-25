@@ -4124,7 +4124,11 @@ class EnergyLibSheet extends HTMLElement {
     root.getElementById("t").textContent = title || "";
     root.getElementById("x").setAttribute("aria-label", "×");
     root.getElementById("content").append(body);
-    root.getElementById("back").addEventListener("click", () => this.close());
+    const openedAt = Date.now();
+    root.getElementById("back").addEventListener("click", () => {
+      if (Date.now() - openedAt < 350) return;
+      this.close();
+    });
     root.getElementById("x").addEventListener("click", () => this.close());
     this.onKey = (e) => { if (e.key === "Escape") this.close(); };
     window.addEventListener("keydown", this.onKey);
