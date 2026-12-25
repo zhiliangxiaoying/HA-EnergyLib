@@ -379,9 +379,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ? { type: "custom:energylib-mode", device_id: device.id, mode_entity: s("work_mode"), select_entity: ent["select.home_mode"] }
     : hasControls && !s("work_mode") && !ent["select.home_mode"] && { type: "custom:energylib-mode", device_id: device.id, pending: true };
   // Power on/off is a control: first, above the mode (12-04, user; it was under
-  // "Maintenance" for a while). It asks before it switches.
-  const powerTile = tile(ent["switch.inverter_power"], "mdi:power", "green",
-    { icon_tap_action: { action: "toggle", confirmation: { text: t.powerConfirm } }, grid_options: { columns: 12 } });
+  // "Maintenance" for a while). Separate state (left) and explicit action button
+  // with inline confirmation (right) so on/off state is never misread as a button.
+  const powerTile = ent["switch.inverter_power"]
+    ? { type: "custom:energylib-power", entity: ent["switch.inverter_power"], grid_options: { columns: 12 } }
+    : null;
   const controlCards = modeCard
     ? compact([powerTile, modeCard, ...tileControls(["switch.inverter_power", "select.home_mode"])])
     : compact([powerTile, ...tileControls(["switch.inverter_power"])]);
@@ -697,6 +699,7 @@ customElements.whenDefined("home-assistant").then(() => {
   if (!customElements.get(STRATEGY_TAG)) customElements.define(STRATEGY_TAG, EnergyLibDashboardStrategy);
   if (!customElements.get("energylib-alarms")) customElements.define("energylib-alarms", EnergyLibAlarmCard);
   if (!customElements.get("energylib-dispatch")) customElements.define("energylib-dispatch", EnergyLibDispatchCard);
+  if (!customElements.get("energylib-power")) customElements.define("energylib-power", EnergyLibPowerCard);
   if (!customElements.get("energylib-mode")) customElements.define("energylib-mode", EnergyLibModeCard);
   if (!customElements.get("energylib-links")) customElements.define("energylib-links", EnergyLibLinksCard);
   if (!customElements.get("energylib-tou")) customElements.define("energylib-tou", EnergyLibTouCard);
@@ -4578,6 +4581,143 @@ const MODE_ICONS = {
 // Set by other functions (manual dispatch, the tariff app, grid support): not a choice here.
 const LOCKED_MODES = ["dynamic_tariff", "remote", "voltage_regulation"];
 const UNKNOWN_STATES = ["unknown", "unavailable"];
+
+class EnergyLibPowerCard extends HTMLElement {
+  setConfig(config) {
+    this.config = config;
+    this.busy = false;
+    this.confirming = false;
+    this.message = "";
+    this.failed = false;
+    this._lastState = null;
+    this.root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    if (this.wired) return;
+    this.wired = true;
+    this.root.addEventListener("click", (e) => this.onClick(e));
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const entity = hass.states[this.config.entity];
+    const nextState = entity?.state ?? null;
+    const key = [entity, hass.locale?.language];
+    if (this._key && key.every((v, i) => v === this._key[i])) return;
+    if (this._lastState !== null && nextState !== this._lastState) {
+      this.confirming = false;
+    }
+    this._lastState = nextState;
+    this._key = key;
+    this.render();
+  }
+
+  get texts() { return translate(this._hass, "dashboard"); }
+
+  onClick(e) {
+    const btn = e.composedPath().find((n) => n.dataset && n.dataset.action);
+    if (!btn || this.busy) return;
+    const entity = this._hass?.states[this.config.entity];
+    const offline = !entity || UNKNOWN_STATES.includes(entity.state);
+    if (offline) return;
+    const action = btn.dataset.action;
+    if (action === "ask") {
+      this.confirming = true;
+      this.message = "";
+      this.failed = false;
+      this.render();
+    } else if (action === "cancel") {
+      this.confirming = false;
+      this.render();
+    } else if (action === "confirm") {
+      this.apply();
+    }
+  }
+
+  async apply() {
+    const hass = this._hass, t = this.texts, c = this.config;
+    const entity = hass?.states[c.entity];
+    if (!entity || UNKNOWN_STATES.includes(entity.state) || this.busy) return;
+    const turnOff = entity.state === "on";
+    this.busy = true;
+    this.confirming = false;
+    this.message = t.applying;
+    this.failed = false;
+    this.render();
+    try {
+      await hass.callService("switch", turnOff ? "turn_off" : "turn_on", { entity_id: c.entity });
+      this.message = t.applied;
+      this.failed = false;
+    } catch (error) {
+      this.message = await errorText(hass, error);
+      this.failed = true;
+    } finally {
+      this.busy = false;
+      this._key = null;
+      this.render();
+    }
+  }
+
+  render() {
+    if (!this.config || !this._hass || !this.root) return;
+    const hass = this._hass, t = this.texts, c = this.config;
+    const entity = hass.states[c.entity];
+    const offline = !entity || UNKNOWN_STATES.includes(entity.state);
+    const isOn = !offline && entity.state === "on";
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const stateLabel = offline ? t.healthOffline : isOn ? t.powerOnState : t.powerOffState;
+    const btnLabel = offline ? t.powerUnavailable : isOn ? t.powerTurnOff : t.powerTurnOn;
+    const btnCls = offline ? "act off" : isOn ? "act danger" : "act safe";
+    const confirmText = isOn ? t.powerConfirmOff : t.powerConfirmOn;
+    const confirmBtn = isOn ? t.powerConfirmOffBtn : t.powerConfirmOnBtn;
+    const confirmCls = isOn ? "confirm danger" : "confirm safe";
+    this.root.innerHTML = `<style>
+      :host{display:block} ha-card{padding:12px 16px}
+      .row{display:flex;align-items:center;gap:12px}
+      .badge{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;
+        background:rgba(148,163,184,.14);color:var(--secondary-text-color)}
+      .badge.on{background:rgba(46,204,113,.16);color:var(--success-color,#2ecc71)}
+      .badge ha-icon{--mdc-icon-size:22px}
+      .info{min-width:0;flex:1}
+      .title{font-size:14px;font-weight:600;color:var(--primary-text-color);line-height:1.3}
+      .state{font-size:12px;margin-top:2px;color:var(--secondary-text-color);line-height:1.3}
+      .state.on{color:var(--success-color,#2ecc71)}
+      .act{min-height:36px;padding:0 14px;border-radius:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;
+        transition:background .15s,border-color .15s}
+      .act.danger{color:var(--error-color,#ef5350);background:rgba(239,83,80,.1);border:1.5px solid rgba(239,83,80,.45)}
+      .act.safe{color:var(--success-color,#2ecc71);background:rgba(46,204,113,.1);border:1.5px solid rgba(46,204,113,.45)}
+      .act.off,.act:disabled{opacity:.5;cursor:default;color:var(--secondary-text-color);background:var(--secondary-background-color);border:1.5px solid transparent}
+      .ask{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--secondary-background-color);border:1px solid var(--divider-color,rgba(148,163,184,.2))}
+      .ask-text{font-size:13px;color:var(--primary-text-color);line-height:1.45}
+      .ask-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+      .ask-btns button{min-height:34px;padding:0 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+      .cancel{background:transparent;color:var(--secondary-text-color);border:1px solid var(--divider-color,rgba(148,163,184,.35))}
+      .confirm{border:none;color:#fff}
+      .confirm.danger{background:var(--error-color,#d32f2f)}
+      .confirm.safe{background:var(--success-color,#2e7d32)}
+      .msg{font-size:13px;margin-top:8px;color:var(--secondary-text-color)} .msg.err{color:var(--error-color,#d32f2f)}
+      [hidden]{display:none!important}
+    </style><ha-card>
+      <div class="row">
+        <span class="badge${isOn ? " on" : ""}"><ha-icon icon="mdi:power"></ha-icon></span>
+        <div class="info">
+          <div class="title">${esc(t.powerTitle)}</div>
+          <div class="state${isOn ? " on" : ""}" id="state">${esc(stateLabel)}</div>
+        </div>
+        <button class="${btnCls}" id="action" data-action="ask" ${offline || this.busy || this.confirming ? "disabled" : ""}>${esc(btnLabel)}</button>
+      </div>
+      <div class="ask" id="confirm-box" ${this.confirming && !offline && !this.busy ? "" : "hidden"}>
+        <div class="ask-text">${esc(confirmText)}</div>
+        <div class="ask-btns">
+          <button class="cancel" data-action="cancel">${esc(t.cancel)}</button>
+          <button class="${confirmCls}" data-action="confirm">${esc(confirmBtn)}</button>
+        </div>
+      </div>
+      <div class="msg${this.failed ? " err" : ""}" id="msg" role="status" ${this.message ? "" : "hidden"}>${esc(this.message)}</div>
+    </ha-card>`;
+  }
+
+  getCardSize() { return 1; }
+  getGridOptions() { return { columns: 12 }; }
+}
 
 class EnergyLibModeCard extends HTMLElement {
   // The word the selector uses for a standard mode key: its own translation (the

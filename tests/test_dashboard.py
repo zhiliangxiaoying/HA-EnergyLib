@@ -191,6 +191,17 @@ class StrategyOutputTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(result.stdout)["result"], "passed")
 
+    def test_power_card_separates_state_and_confirm_action(self):
+        result = subprocess.run(
+            [NODE, str(ROOT / "tests/js/run_power.mjs"), str(STRATEGY)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            check=True,
+        )
+        self.assertEqual(json.loads(result.stdout)["result"], "passed")
+
     def test_day_curve_shows_several_readings(self):
         result = subprocess.run(
             [NODE, str(ROOT / "tests/js/run_day_curve.mjs"), str(STRATEGY)],
@@ -224,7 +235,10 @@ class StrategyOutputTests(unittest.TestCase):
 
     def test_a_running_inverter_is_not_red(self):
         source = STRATEGY.read_text(encoding="utf-8")
-        self.assertEqual(source.count('"mdi:power", "green"'), 2)
+        self.assertEqual(source.count('"mdi:power", "green"'), 1)
+        self.assertIn(
+            ".badge.on{background:rgba(46,204,113,.16);color:var(--success-color,#2ecc71)}", source
+        )
         self.assertNotIn('"mdi:power", "red"', source)
 
     def test_words_are_in_the_translation_files(self):
@@ -518,7 +532,7 @@ class StrategyOutputTests(unittest.TestCase):
         # device (user decision 2026-11-19). The SOC limits share one bar (12-04). The
         # power switch asks before it acts.
         power = next(c for c in cards if c.get("entity") == "switch.dev1_renamed_inverter_power")
-        self.assertIn("confirmation", power["icon_tap_action"])
+        self.assertEqual(power["type"], "custom:energylib-power")
         self.assertEqual(cards[cards.index(power) - 1]["type"], "heading")
         self.assertEqual(cards.index(mode), cards.index(power) + 1)
         start = cards.index(mode) + 1
@@ -720,7 +734,7 @@ class StrategyOutputTests(unittest.TestCase):
         # Control and maintenance (12-04): power on/off and the mode card first, manual
         # dispatch, then "Maintenance" with the health check, the current alarm, past
         # alarms and the device page, the power cuts, and the log last (12-04).
-        self.assertEqual(right_types[1:3], ["tile", "custom:energylib-mode"])
+        self.assertEqual(right_types[1:3], ["custom:energylib-power", "custom:energylib-mode"])
         self.assertEqual(right["cards"][1]["entity"], "switch.dev1_renamed_inverter_power")
         self.assertEqual(
             right_types[-8:],
@@ -830,7 +844,7 @@ class StrategyOutputTests(unittest.TestCase):
         # place, pending), the settings; "Maintenance" after them (12-04).
         types = [c["type"] for c in control["cards"]]
         power, mode = control["cards"][1:3]
-        self.assertEqual(types[:3], ["heading", "tile", "custom:energylib-mode"])
+        self.assertEqual(types[:3], ["heading", "custom:energylib-power", "custom:energylib-mode"])
         self.assertEqual(power["entity"], "switch.dev1_renamed_inverter_power")
         self.assertEqual(power["grid_options"], {"columns": 12})
         self.assertTrue(mode["pending"])
