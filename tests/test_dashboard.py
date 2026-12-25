@@ -236,9 +236,7 @@ class StrategyOutputTests(unittest.TestCase):
     def test_a_running_inverter_is_not_red(self):
         source = STRATEGY.read_text(encoding="utf-8")
         self.assertEqual(source.count('"mdi:power", "green"'), 1)
-        self.assertIn(
-            ".badge.on{background:rgba(46,204,113,.16);color:var(--success-color,#2ecc71)}", source
-        )
+        self.assertIn(".dot.on{background:var(--success-color,#2ecc71)", source)
         self.assertNotIn('"mdi:power", "red"', source)
 
     def test_words_are_in_the_translation_files(self):

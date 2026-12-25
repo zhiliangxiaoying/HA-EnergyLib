@@ -4671,17 +4671,16 @@ class EnergyLibPowerCard extends HTMLElement {
     const confirmCls = isOn ? "confirm danger" : "confirm safe";
     this.root.innerHTML = `<style>
       :host{display:block} ha-card{padding:12px 16px}
-      .row{display:flex;align-items:center;gap:12px}
-      .badge{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;
-        background:rgba(148,163,184,.14);color:var(--secondary-text-color)}
-      .badge.on{background:rgba(46,204,113,.16);color:var(--success-color,#2ecc71)}
-      .badge ha-icon{--mdc-icon-size:22px}
+      .row{display:flex;align-items:center;gap:10px}
+      .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--secondary-text-color);opacity:.45}
+      .dot.on{background:var(--success-color,#2ecc71);opacity:1;box-shadow:0 0 0 4px rgba(46,204,113,.16)}
       .info{min-width:0;flex:1}
       .title{font-size:14px;font-weight:600;color:var(--primary-text-color);line-height:1.3}
       .state{font-size:12px;margin-top:2px;color:var(--secondary-text-color);line-height:1.3}
       .state.on{color:var(--success-color,#2ecc71)}
-      .act{min-height:36px;padding:0 14px;border-radius:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;
+      .act{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 14px;border-radius:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;
         transition:background .15s,border-color .15s}
+      .act ha-icon{--mdc-icon-size:17px}
       .act.danger{color:var(--error-color,#ef5350);background:rgba(239,83,80,.1);border:1.5px solid rgba(239,83,80,.45)}
       .act.safe{color:var(--success-color,#2ecc71);background:rgba(46,204,113,.1);border:1.5px solid rgba(46,204,113,.45)}
       .act.off,.act:disabled{opacity:.5;cursor:default;color:var(--secondary-text-color);background:var(--secondary-background-color);border:1.5px solid transparent}
@@ -4697,12 +4696,12 @@ class EnergyLibPowerCard extends HTMLElement {
       [hidden]{display:none!important}
     </style><ha-card>
       <div class="row">
-        <span class="badge${isOn ? " on" : ""}"><ha-icon icon="mdi:power"></ha-icon></span>
+        <span class="dot${isOn ? " on" : ""}" aria-hidden="true"></span>
         <div class="info">
           <div class="title">${esc(t.powerTitle)}</div>
           <div class="state${isOn ? " on" : ""}" id="state">${esc(stateLabel)}</div>
         </div>
-        <button class="${btnCls}" id="action" data-action="ask" ${offline || this.busy || this.confirming ? "disabled" : ""}>${esc(btnLabel)}</button>
+        <button class="${btnCls}" id="action" data-action="ask" ${offline || this.busy || this.confirming ? "disabled" : ""}><ha-icon icon="mdi:power"></ha-icon><span>${esc(btnLabel)}</span></button>
       </div>
       <div class="ask" id="confirm-box" ${this.confirming && !offline && !this.busy ? "" : "hidden"}>
         <div class="ask-text">${esc(confirmText)}</div>

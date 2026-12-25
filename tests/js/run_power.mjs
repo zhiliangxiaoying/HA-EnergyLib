@@ -36,7 +36,7 @@ const click = (dataset) => card.onClick({ composedPath: () => (dataset ? [{ data
 let html = card.shadowRoot.innerHTML;
 assert.match(html, /逆变器电源/);
 assert.match(html, /id="state">已开机</);
-assert.match(html, /id="action"[^>]*>关机</);
+assert.match(html, /id="action"[^>]*>.*关机</);
 assert.match(html, /id="confirm-box" hidden/);
 
 // Clicking blank card area does nothing.
@@ -68,7 +68,7 @@ calls.length = 0;
 card.hass = makeHass("off");
 html = card.shadowRoot.innerHTML;
 assert.match(html, /id="state">已关机</);
-assert.match(html, /id="action"[^>]*>开机</);
+assert.match(html, /id="action"[^>]*>.*开机</);
 click({ action: "ask" });
 assert.match(card.shadowRoot.innerHTML, /确认开机/);
 click({ action: "confirm" });
@@ -86,7 +86,7 @@ calls.length = 0;
 card.hass = makeHass("unavailable");
 html = card.shadowRoot.innerHTML;
 assert.match(html, /id="state">离线</);
-assert.match(html, /id="action"[^>]*disabled>不可用</);
+assert.match(html, /id="action"[^>]*disabled>.*不可用</);
 click({ action: "ask" });
 click({ action: "confirm" });
 assert.equal(calls.length, 0);
@@ -96,6 +96,6 @@ card.hass = makeHass("on", "en");
 html = card.shadowRoot.innerHTML;
 assert.match(html, /Inverter power/);
 assert.match(html, /id="state">Powered on</);
-assert.match(html, /id="action"[^>]*>Power off</);
+assert.match(html, /id="action"[^>]*>.*Power off</);
 
 process.stdout.write(JSON.stringify({ result: "passed" }));
