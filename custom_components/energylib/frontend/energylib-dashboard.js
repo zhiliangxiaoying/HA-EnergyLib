@@ -191,6 +191,10 @@ function buildHouseDetails(hass, device, t = translate(hass, "dashboard")) {
     load: detailOf(t.load, "mdi:home-lightning-bolt-outline", [
       ["", [["load_power", "mdi:home-lightning-bolt-outline"], ["backup_load_power", "mdi:power-plug-battery-outline"], ["load_energy", "mdi:counter"]]],
     ], t.detailMore),
+    inverter: detailOf(t.deviceInfo, "mdi:current-ac", [
+      ["", [["running_state", "mdi:state-machine"], ["work_mode", "mdi:cog-transfer"], ["switch.inverter_power", "mdi:power"],
+        ["inverter_temperature", "mdi:thermometer"], ["alarm_status", "mdi:alert-circle-outline"]]],
+    ], t.detailMore),
   };
 }
 
