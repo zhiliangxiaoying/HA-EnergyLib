@@ -1787,8 +1787,8 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       groups: d.groups, hint: d.hint, device_name: this.config.device_name, more,
       device: this.config.device_path ? () => {
         this.sheet?.close(false);
-        history.pushState(null, "", this.config.device_path);
-        window.dispatchEvent(new CustomEvent("location-changed"));
+        history.pushState({ from: `${location.pathname}${location.search}` }, "", this.config.device_path);
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
       } : null,
     });
     this.sheet = EnergyLibSheet.open({ title: d.title, icon: d.icon, body, owner: this });
@@ -5395,8 +5395,8 @@ class EnergyLibLinksCard extends HTMLElement {
       e.preventDefault();
       const row = config.links[Number(a.dataset.i)];
       if (row?.sheet) { this.openSheet(row); return; }
-      // HA's own in-app navigation.
-      history.pushState(null, "", a.getAttribute("href"));
+      // HA 2026.12 back buttons check history.state?.from to call history.back() instead of replacing with /config.
+      history.pushState({ from: `${location.pathname}${location.search}` }, "", a.getAttribute("href"));
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }));
   }
