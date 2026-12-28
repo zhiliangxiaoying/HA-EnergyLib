@@ -179,7 +179,7 @@ function buildHouseDetails(hass, device, t = translate(hass, "dashboard")) {
       [t.detailPhases, [["grid_voltage_a", "mdi:sine-wave"], ["grid_voltage_b", "mdi:sine-wave"], ["grid_voltage_c", "mdi:sine-wave"],
         ["grid_current_a", "mdi:current-ac"], ["grid_current_b", "mdi:current-ac"], ["grid_current_c", "mdi:current-ac"],
         ["grid_frequency", "mdi:sine-wave"]]],
-      [t.detailEnergy, [["grid_import_energy", "mdi:transmission-tower-import"], ["grid_export_energy", "mdi:transmission-tower-export"]]],
+      [t.detailEnergy, [["grid_import_energy", "mdi:transmission-tower-export"], ["grid_export_energy", "mdi:transmission-tower-import"]]],
     ], t.detailMore),
     battery: detailOf(t.batteryShort, "mdi:home-battery", [
       ["", [["battery_total_soc", "mdi:battery"], ["battery_power", "mdi:battery-charging"], ["battery_remaining_energy", "mdi:battery-high"],
@@ -347,11 +347,14 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ["number.backup_soc", "mdi:battery-lock", "cyan", [{ type: "numeric-input", style: "slider" }]],
     ["number.min_soc", "mdi:battery-low", "orange", [{ type: "numeric-input", style: "slider" }]],
     // The export limit's switch, then its power beside it: a pair (12-04).
+    // Note: MDI names tower icons from the grid's viewpoint:
+    // transmission-tower-import = →塔 (power into grid = export/feed-in),
+    // transmission-tower-export = 塔→ (power out of grid = import/purchase).
     ["switch.export_limit_enable", "mdi:transmission-tower-off", "blue", [{ type: "toggle" }]],
-    ["number.export_limit", "mdi:transmission-tower-export", "blue", [{ type: "numeric-input", style: "buttons" }]],
+    ["number.export_limit", "mdi:transmission-tower-import", "blue", [{ type: "numeric-input", style: "buttons" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
     // Grid purchase limit sits beside grid charging (0 kW = unlimited).
-    ["number.grid_import_limit", "mdi:transmission-tower-import", "deep-orange", [{ type: "numeric-input", style: "buttons" }]],
+    ["number.grid_import_limit", "mdi:transmission-tower-export", "deep-orange", [{ type: "numeric-input", style: "buttons" }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "indigo", [{ type: "numeric-input", style: "slider" }]],
     ["number.max_charge_current", "mdi:current-dc", "light-green", [{ type: "numeric-input", style: "slider" }]],
@@ -418,7 +421,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       ["switch.ev_green_priority", "mdi:leaf", "green", [{ type: "toggle" }]],
       ["switch.ev_plug_and_charge", "mdi:power-plug", "teal", [{ type: "toggle" }]],
       ["switch.ev_battery_charging", "mdi:home-battery", "cyan", [{ type: "toggle" }]],
-      ["number.ev_grid_max_power", "mdi:transmission-tower-import", "purple", [{ type: "numeric-input", style: "buttons" }]],
+      ["number.ev_grid_max_power", "mdi:transmission-tower-export", "purple", [{ type: "numeric-input", style: "buttons" }]],
     ].map(([key, icon, color, features]) => tile(ev[key], icon, color,
       { features, ...(key === "select.ev_charge_mode" ? {} : { grid_options: { columns: 6 } }) })));
     // A charger without settings (an EMS's charger is read only) adds nothing here.
@@ -471,16 +474,16 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   const dailyCards = titled(heading(t.today, "mdi:calendar-today"), [
     ...(today ? [today] : [
       stat(s("solar_energy"), t.todaySolar, "mdi:solar-power"),
-      stat(s("grid_import_energy"), t.todayImport, "mdi:transmission-tower-import"),
-      stat(s("grid_export_energy"), t.todayExport, "mdi:transmission-tower-export"),
+      stat(s("grid_import_energy"), t.todayImport, "mdi:transmission-tower-export"),
+      stat(s("grid_export_energy"), t.todayExport, "mdi:transmission-tower-import"),
     ]),
   ]);
   const historyCards = titled(heading(t.totals, "mdi:chart-box", "subtitle"), [
     ...[
       ["solar_energy", "mdi:solar-power", "amber"],
       ["load_energy", "mdi:home-lightning-bolt", "blue"],
-      ["grid_import_energy", "mdi:transmission-tower-import", "purple"],
-      ["grid_export_energy", "mdi:transmission-tower-export", "cyan"],
+      ["grid_import_energy", "mdi:transmission-tower-export", "purple"],
+      ["grid_export_energy", "mdi:transmission-tower-import", "cyan"],
       ["battery_charge_energy", "mdi:battery-arrow-up", "green"],
       ["battery_discharge_energy", "mdi:battery-arrow-down", "teal"],
     ].map(([key, icon, color]) => tile(s(key), icon, color, { grid_options: { columns: 6 } })),
@@ -2680,9 +2683,9 @@ const SEG_KINDS = {
   pv_charge: { from: "mdi:solar-power-variant", to: "mdi:home-battery", color: "#f7b731" },
   grid_charge: { from: "mdi:transmission-tower", to: "mdi:home-battery", color: "#5299ff" },
   battery: { from: "mdi:home-battery", to: "mdi:home-lightning-bolt-outline", color: "#b28aff" },
-  battery_export: { from: "mdi:home-battery", to: "mdi:transmission-tower-export", color: "#b28aff" },
-  pv_export: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-export", color: "#f7b731" },
-  pv_sell: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-export", color: "#f7b731" },
+  battery_export: { from: "mdi:home-battery", to: "mdi:transmission-tower-import", color: "#b28aff" },
+  pv_export: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-import", color: "#f7b731" },
+  pv_sell: { from: "mdi:solar-power-variant", to: "mdi:transmission-tower-import", color: "#f7b731" },
   pv: { from: "mdi:solar-power-variant", to: "mdi:home-lightning-bolt-outline", color: "#f7b731" },
   grid: { from: "mdi:transmission-tower", to: "mdi:home-lightning-bolt-outline", color: "#5299ff" },
   idle: { from: "mdi:power-sleep", to: "", color: "var(--secondary-text-color)" },
@@ -4751,7 +4754,7 @@ class EnergyLibRemoteTaskCard extends HTMLElement {
 // follow what the device offers, so another device profile shows its own.
 const MODE_ICONS = {
   self_consumption: "mdi:home-lightning-bolt-outline", time_of_use: "mdi:clock-outline", backup: "mdi:battery-lock",
-  pv_charge_priority: "mdi:solar-power-variant", feed_in_priority: "mdi:transmission-tower-export", peak_shaving: "mdi:chart-bell-curve",
+  pv_charge_priority: "mdi:solar-power-variant", feed_in_priority: "mdi:transmission-tower-import", peak_shaving: "mdi:chart-bell-curve",
   dynamic_tariff: "mdi:currency-usd", other: "mdi:cog-outline",
 };
 // Set by other functions (manual dispatch, the tariff app, grid support): not a choice here.
