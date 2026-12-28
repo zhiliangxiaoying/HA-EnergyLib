@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.44 (2026-12-28)
+
+- First public GitHub / HACS release aligned with EnergyLIB gateway plugin OTA (`0.8.44`).
+- Includes all 0.8.43 additions and fixes below (Home Assistant Marketplace metadata, daily energy & PV string sensors, Modbus grid import limit, inverter power action card, and navigation fixes).
+
 ## 0.8.43 (2026-12-28)
 
 - Manifest metadata ready for Home Assistant Marketplace (`categories`, `connectivity`) and first formal release (`0.8.43`).
