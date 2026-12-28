@@ -343,7 +343,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     // Power on/off first. It has no toggle feature: tapping the icon asks for confirmation first.
     ["switch.inverter_power", "mdi:power", "green", []],
     // The one EMS selector: options are words in HA's language (also for Apple Home).
-    ["select.home_mode", "mdi:cog-transfer", "indigo", [{ type: "select-options" }]],
+    ["select.home_mode", "mdi:cog-transfer", "light-blue", [{ type: "select-options" }]],
     ["number.backup_soc", "mdi:battery-lock", "teal", [{ type: "numeric-input", style: "slider" }]],
     ["number.min_soc", "mdi:battery-low", "orange", [{ type: "numeric-input", style: "slider" }]],
     // The export limit's switch, then its power beside it: a pair (12-04).
@@ -351,11 +351,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ["number.export_limit", "mdi:transmission-tower-export", "blue", [{ type: "numeric-input", style: "slider" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
     // Grid purchase limit sits beside grid charging (0 kW = unlimited).
-    ["number.grid_import_limit", "mdi:transmission-tower-import", "cyan", [{ type: "numeric-input", style: "slider" }]],
+    ["number.grid_import_limit", "mdi:transmission-tower-import", "amber", [{ type: "numeric-input", style: "slider" }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "cyan", [{ type: "numeric-input", style: "slider" }]],
-    ["number.max_charge_current", "mdi:current-dc", "light-blue", [{ type: "numeric-input", style: "slider" }]],
-    ["number.max_discharge_current", "mdi:current-dc", "deep-purple", [{ type: "numeric-input", style: "slider" }]],
+    ["number.max_charge_current", "mdi:current-dc", "light-green", [{ type: "numeric-input", style: "slider" }]],
+    ["number.max_discharge_current", "mdi:current-dc", "deep-orange", [{ type: "numeric-input", style: "slider" }]],
   ].filter(([key]) => !skip.includes(key)).flatMap(([key, icon, color, features]) => {
     // Settings are half width, so two sit side by side on the phone pages as in a
     // section on the web (the mode selector stays full width).
