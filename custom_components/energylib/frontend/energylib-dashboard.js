@@ -611,9 +611,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // removed; its self-use went to the curve's PV figures, its mode chip onto the house).
   // The 24 h battery level went to statistics, beside the 24 h power (12-04).
   const phoneNow = compact([...house, ...statusCards]);
-  // Today's curve & periods live in Statistics (folded to latest 3 on phone, full on web),
-  // paired with lifetime totals (including EV charger energy when bound) and a link to HA Energy.
+  // Today's Sankey (with date flipper) sits at the top of Statistics, followed by
+  // today's curve & periods (folded to latest 3 on phone, full on web), lifetime totals
+  // (including EV charger energy when bound), and a link to HA Energy.
   const statsCards = compact([
+    ...(hasEnergyCounters && sankey ? [sankey] : []),
     curve,
     ...(curve ? [] : dailyCards),
     ...(!curve && powerChart ? [powerChart, signs, socChart] : []),
@@ -910,34 +912,54 @@ function sankeyModel(hass, config) {
   return { ready: true, sources, sinks, total, difference, missing: model.missing };
 }
 
+const SANKEY_MAX_DAYS = 90;
+
 class EnergyLibSankeyCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
     this.period = config?.energy_only && this.hasEnergyCounters() ? "today" : "live";
+    this.dayOffset = 0;
     this._drawn = null;
     this._energyCache = {};
     this._loading = false;
-    if (this.shadowRoot) { this._syncTabs(); return; }
+    this._fetchSeq = 0;
+    if (this.shadowRoot) { this._syncControls(); return; }
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{display:block;min-width:0} ha-card{display:block;box-sizing:border-box;padding:16px;width:100%}
       .head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+      .head-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
       h2{font-size:20px;font-weight:400;margin:0}
-      .tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--secondary-background-color)}
-      .tabs button{border:0;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;
-        background:none;color:var(--secondary-text-color)}
-      .tabs button[aria-pressed="true"]{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color);font-weight:600;
-        box-shadow:0 1px 3px rgba(0,0,0,.2)}
+      .live-btn{border:1px solid transparent;border-radius:10px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;
+        background:color-mix(in srgb,var(--secondary-text-color) 14%,transparent);color:var(--secondary-text-color)}
+      .live-btn[aria-pressed="true"]{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color);font-weight:600;
+        border-color:color-mix(in srgb,var(--primary-color,#03a9f4) 45%,transparent)}
+      .date{display:flex;align-items:center;gap:2px;border-radius:10px;background:color-mix(in srgb,var(--secondary-text-color) 14%,transparent)}
+      .date button{display:flex;border:0;background:none;color:var(--primary-text-color);padding:5px 6px;cursor:pointer;border-radius:10px}
+      .date button:disabled{opacity:.3;cursor:default}
+      .date ha-icon{--mdc-icon-size:18px}
+      .date .day-btn{font:inherit;font-size:13px;min-width:64px;justify-content:center;padding:5px 4px;white-space:nowrap}
+      .date.dim .day-btn{color:var(--secondary-text-color)}
       @media (max-width:767px),(pointer:coarse){
-        .tabs button{position:relative} .tabs button::after{content:"";position:absolute;inset:-10px -1px}}
+        .live-btn,.date button{position:relative} .live-btn::after,.date button::after{content:"";position:absolute;inset:-8px -5px}}
       svg{display:block;width:100%;max-width:100%;height:auto} text{fill:var(--primary-text-color);font-family:inherit;font-size:18px}
       .value{fill:var(--secondary-text-color);font-size:16px} .note,.notice{font-size:12px;line-height:1.6;color:var(--secondary-text-color);overflow-wrap:anywhere}
       .notice{padding:24px 0;font-size:14px} [hidden]{display:none!important}
-    </style><ha-card><div class="head"><h2></h2><div class="tabs" hidden><button type="button" data-period="live" aria-pressed="true"></button><button type="button" data-period="today" aria-pressed="false"></button><button type="button" data-period="yesterday" aria-pressed="false"></button></div></div><div class="notice" role="status"></div>
+    </style><ha-card><div class="head"><h2></h2><div class="head-r">
+      <button type="button" class="live-btn" id="live" aria-pressed="false" hidden></button>
+      <div class="date" id="date" hidden>
+        <button type="button" id="prev"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+        <button type="button" class="day-btn" id="day"></button>
+        <button type="button" id="next"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+      </div>
+    </div></div><div class="notice" role="status"></div>
       <svg viewBox="0 0 560 330" role="img"></svg><div class="note"></div></ha-card>`;
-    root.querySelector(".tabs")?.addEventListener?.("click", (e) => {
-      const btn = e.composedPath?.().find((n) => n.dataset?.period);
-      if (btn) this.setPeriod(btn.dataset.period);
+    root.getElementById("live")?.addEventListener?.("click", () => this.setPeriod("live"));
+    root.getElementById("prev")?.addEventListener?.("click", () => this._shiftDay(-1));
+    root.getElementById("next")?.addEventListener?.("click", () => this._shiftDay(1));
+    root.getElementById("day")?.addEventListener?.("click", () => {
+      if (this.period === "live") this._setDay(this.dayOffset);
+      else if (this.dayOffset < 0) this._setDay(0);
     });
   }
 
@@ -946,40 +968,84 @@ class EnergyLibSankeyCard extends HTMLElement {
     return Boolean(c.solar_energy_entity || c.load_energy_entity || c.import_energy_entity || c.export_energy_entity);
   }
 
-  _syncTabs() {
-    const root = this.shadowRoot;
-    if (!root) return;
-    const tabs = root.querySelector(".tabs");
-    const showTabs = this.hasEnergyCounters() && typeof this._hass?.callWS === "function";
-    if (tabs) tabs.hidden = !showTabs;
-    const t = this._hass ? translate(this._hass, "sankey") : {};
-    const energyOnly = Boolean(this.config?.energy_only && this.hasEnergyCounters());
-    root.querySelectorAll?.("[data-period]")?.forEach((btn) => {
-      const p = btn.dataset.period;
-      btn.hidden = p === "live" && energyOnly;
-      btn.setAttribute("aria-pressed", String(this.period === p));
-      btn.textContent = p === "live" ? (t.tabLive || "Live") : p === "today" ? (t.tabToday || "Today") : (t.tabYesterday || "Yesterday");
-    });
+  _cacheKey(offset = this.dayOffset) {
+    return offset === 0 ? "today" : offset === -1 ? "yesterday" : `d${offset}`;
   }
 
-  setPeriod(period) {
-    if (!["live", "today", "yesterday"].includes(period) || this.period === period) return;
-    if (period === "live" && this.config?.energy_only && this.hasEnergyCounters()) return;
-    this.period = period;
-    this._syncTabs();
-    if (period !== "live") {
-      this._render();
-      this._fetchEnergy(period);
-    } else {
-      this._render();
+  _dayLabel(offset, t) {
+    const dText = this._hass ? translate(this._hass, "dashboard") : {};
+    if (offset === 0) return dText.dayToday || t.tabToday || "Today";
+    if (offset === -1) return dText.dayYesterday || t.tabYesterday || "Yesterday";
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0, 0);
+    try {
+      return d.toLocaleDateString(this._hass ? language(this._hass) : undefined, { month: "short", day: "numeric" });
+    } catch {
+      return `${d.getMonth() + 1}/${d.getDate()}`;
     }
   }
 
-  async _fetchEnergy(period) {
+  _syncControls() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const canEnergy = this.hasEnergyCounters() && typeof this._hass?.callWS === "function";
+    const energyOnly = Boolean(this.config?.energy_only && this.hasEnergyCounters());
+    const t = this._hass ? translate(this._hass, "sankey") : {};
+    const liveBtn = root.getElementById("live");
+    const dateEl = root.getElementById("date");
+    if (liveBtn) {
+      liveBtn.hidden = !canEnergy || energyOnly;
+      liveBtn.setAttribute("aria-pressed", String(this.period === "live"));
+      liveBtn.textContent = t.tabLive || "Live";
+    }
+    if (dateEl) {
+      dateEl.hidden = !canEnergy;
+      dateEl.classList.toggle("dim", this.period === "live");
+      root.getElementById("day").textContent = this._dayLabel(this.dayOffset, t);
+      root.getElementById("prev").disabled = this.dayOffset <= -(SANKEY_MAX_DAYS - 1);
+      root.getElementById("next").disabled = this.period !== "live" && this.dayOffset >= 0;
+    }
+  }
+
+  _setDay(offset) {
+    const next = Math.min(0, Math.max(-(SANKEY_MAX_DAYS - 1), offset));
+    this.dayOffset = next;
+    this.period = next === 0 ? "today" : next === -1 ? "yesterday" : `d${next}`;
+    this._syncControls();
+    this._render();
+    this._fetchEnergy(next);
+  }
+
+  _shiftDay(delta) {
+    if (this.period === "live") {
+      this._setDay(delta < 0 ? -1 : 0);
+      return;
+    }
+    this._setDay(this.dayOffset + delta);
+  }
+
+  setPeriod(period) {
+    if (period === "live") {
+      if (this.config?.energy_only && this.hasEnergyCounters()) return;
+      if (this.period === "live") return;
+      this.period = "live";
+      this._syncControls();
+      this._render();
+      return;
+    }
+    if (period === "today") { this._setDay(0); return; }
+    if (period === "yesterday") { this._setDay(-1); return; }
+  }
+
+  async _fetchEnergy(offset = this.dayOffset) {
     const hass = this._hass, c = this.config;
-    if (!hass?.callWS || !c || !["today", "yesterday"].includes(period)) return;
-    const cached = this._energyCache[period];
-    if (cached && Date.now() - cached.at < 60000) {
+    if (!hass?.callWS || !c) return;
+    const key = this._cacheKey(offset);
+    const cached = this._energyCache[key];
+    const ttl = offset === 0 ? 60000 : 10 * 60 * 1000;
+    const seq = ++this._fetchSeq;
+    if (cached && Date.now() - cached.at < ttl) {
+      this._loading = false;
       this._render();
       return;
     }
@@ -994,24 +1060,24 @@ class EnergyLibSankeyCard extends HTMLElement {
       ["export", c.export_energy_entity],
     ];
     let periodParam = { calendar: { period: "day" } };
-    if (period === "yesterday") {
+    if (offset < 0) {
       const now = new Date();
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-      const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0, 0);
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset + 1, 0, 0, 0, 0);
       periodParam = { fixed_period: { start_time: start.toISOString(), end_time: end.toISOString() } };
     }
     const totals = {};
     try {
-      await Promise.all(mapping.map(async ([key, id]) => {
+      await Promise.all(mapping.map(async ([k, id]) => {
         if (!id) return;
         try {
           const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, ...periodParam, types: ["change"] });
-          if (Number.isFinite(r?.change)) totals[key] = Math.max(r.change, 0);
+          if (Number.isFinite(r?.change)) totals[k] = Math.max(r.change, 0);
         } catch { /* counter missing statistics */ }
       }));
-      this._energyCache[period] = { at: Date.now(), totals };
+      this._energyCache[key] = { at: Date.now(), totals };
     } finally {
-      this._loading = false;
+      if (this._fetchSeq === seq) this._loading = false;
       this._render();
     }
   }
@@ -1020,8 +1086,10 @@ class EnergyLibSankeyCard extends HTMLElement {
     if (!this.config) return;
     this._hass = hass;
     if (this.period !== "live") {
-      const cached = this._energyCache[this.period];
-      if (!this._loading && (!cached || Date.now() - cached.at >= 5 * 60 * 1000)) this._fetchEnergy(this.period);
+      const key = this._cacheKey(this.dayOffset);
+      const cached = this._energyCache[key];
+      const stale = this.dayOffset === 0 ? 5 * 60 * 1000 : 30 * 60 * 1000;
+      if (!this._loading && (!cached || Date.now() - cached.at >= stale)) this._fetchEnergy(this.dayOffset);
     }
     // Home Assistant hands over every change in the house, several a second: draw only
     // when a reading this card shows, or the language, is another one.
@@ -1031,7 +1099,7 @@ class EnergyLibSankeyCard extends HTMLElement {
     shown.push(lang, TRANSLATIONS[lang], typeof hass.callWS);
     if (this._drawn && shown.every((value, i) => value === this._drawn[i])) return;
     this._drawn = shown;
-    this._syncTabs();
+    this._syncControls();
     this._render();
   }
 
@@ -1040,13 +1108,14 @@ class EnergyLibSankeyCard extends HTMLElement {
     if (!hass || !this.config) return;
     const t = translate(hass, "sankey");
     const root = this.shadowRoot;
-    const energyMode = this.period !== "live";
+    const energyMode = this.period !== "live" && typeof hass.callWS === "function";
+    const cacheKey = this._cacheKey(this.dayOffset);
     root.querySelector("h2").textContent = energyMode ? (t.titleEnergy || t.title) : t.title;
     const svg = root.querySelector("svg");
     const notice = root.querySelector(".notice");
     const note = root.querySelector(".note");
 
-    if (energyMode && this._loading && !this._energyCache[this.period]) {
+    if (energyMode && this._loading && !this._energyCache[cacheKey]) {
       svg.toggleAttribute("hidden", true);
       svg.replaceChildren();
       notice.hidden = false;
@@ -1055,7 +1124,7 @@ class EnergyLibSankeyCard extends HTMLElement {
       return;
     }
 
-    const model = energyMode ? sankeyEnergyModel(this._energyCache[this.period]?.totals) : sankeyModel(hass, this.config);
+    const model = energyMode ? sankeyEnergyModel(this._energyCache[cacheKey]?.totals) : sankeyModel(hass, this.config);
     const fmt = energyMode ? formatKwh : formatWatts;
     const visible = model.ready && model.total > 0;
     // SVG does not implement the HTML hidden property consistently.

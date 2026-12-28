@@ -3,7 +3,21 @@ import { pathToFileURL } from "node:url";
 
 // Minimal DOM for exercising the actual card's rendering and update path.
 class Element {
-  constructor() { this.children = []; this.attributes = {}; }
+  constructor() {
+    this.children = [];
+    this.attributes = {};
+    this._classes = new Set();
+    this.classList = {
+      toggle: (name, force) => {
+        if (force === undefined) {
+          if (this._classes.has(name)) this._classes.delete(name);
+          else this._classes.add(name);
+        } else if (force) this._classes.add(name);
+        else this._classes.delete(name);
+      },
+      contains: (name) => this._classes.has(name),
+    };
+  }
   setAttribute(key, value) { this.attributes[key] = String(value); }
   toggleAttribute(key, enabled) {
     if (enabled) this.attributes[key] = "";
@@ -16,19 +30,15 @@ const defined = new Map();
 globalThis.HTMLElement = class {
   attachShadow() {
     const elements = new Map();
-    const periodBtns = ["live", "today", "yesterday"].map((period) => {
-      const btn = new Element();
-      btn.dataset = { period };
-      elements.set(`[data-period="${period}"]`, btn);
-      return btn;
-    });
+    const get = (key) => {
+      if (!elements.has(key)) elements.set(key, new Element());
+      return elements.get(key);
+    };
     this.shadowRoot = {
       innerHTML: "",
-      querySelector: (key) => {
-        if (!elements.has(key)) elements.set(key, new Element());
-        return elements.get(key);
-      },
-      querySelectorAll: (key) => (key === "[data-period]" ? periodBtns : []),
+      querySelector: get,
+      getElementById: (id) => get(`#${id}`),
+      querySelectorAll: () => [],
     };
     return this.shadowRoot;
   }
@@ -178,7 +188,8 @@ energyCard.hass = {
     return { change: wsData[msg.statistic_id] ?? 0 };
   },
 };
-assert.equal(energyCard.shadowRoot.querySelector(".tabs").hidden, false);
+assert.equal(energyCard.shadowRoot.getElementById("date").hidden, false);
+assert.equal(energyCard.shadowRoot.getElementById("live").hidden, false);
 assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "实时功率分配 · 桑基图");
 
 energyCard.setPeriod("today");
@@ -189,6 +200,8 @@ await new Promise((r) => setTimeout(r, 10));
 assert.equal(wsCalls.length, 6);
 assert.ok(wsCalls.every((m) => m.type === "recorder/statistic_during_period" && m.calendar?.period === "day"));
 assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "电量流向 · 桑基图");
+assert.equal(energyCard.shadowRoot.getElementById("day").textContent, "今天");
+assert.equal(energyCard.shadowRoot.getElementById("next").disabled, true);
 const energySvg = energyCard.shadowRoot.querySelector("svg");
 assert.match(energySvg.attributes["aria-label"], /12\.4 kWh/);
 assert.match(energyCard.shadowRoot.querySelector(".note").textContent, /计量差额/);
@@ -199,13 +212,25 @@ energyCard.setPeriod("yesterday");
 await new Promise((r) => setTimeout(r, 10));
 assert.equal(wsCalls.length, 6);
 assert.ok(wsCalls.every((m) => m.fixed_period?.start_time && m.fixed_period?.end_time));
+assert.equal(energyCard.shadowRoot.getElementById("day").textContent, "昨天");
+assert.equal(energyCard.shadowRoot.getElementById("next").disabled, false);
 assert.match(energySvg.attributes["aria-label"], /9\.25 kWh/);
+
+// Flipping further back to 2 days ago fetches that specific local-midnight window.
+wsCalls.length = 0;
+wsData["sensor.load_e"] = 7.5;
+energyCard._shiftDay(-1);
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(energyCard.dayOffset, -2);
+assert.equal(wsCalls.length, 6);
+assert.ok(wsCalls.every((m) => m.fixed_period?.start_time && m.fixed_period?.end_time));
+assert.match(energySvg.attributes["aria-label"], /7\.50 kWh/);
 
 energyCard.setPeriod("live");
 assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "实时功率分配 · 桑基图");
 assert.match(energySvg.attributes["aria-label"], /3\.00 kW/);
 
-// energy_only defaults to "today", hides the "live" tab, and refuses switching to "live".
+// energy_only defaults to "today", hides the "live" button, and refuses switching to "live".
 const energyOnlyCard = new Card();
 energyOnlyCard.setConfig({
   ...config,
@@ -221,7 +246,8 @@ energyOnlyCard.hass = {
 };
 await new Promise((r) => setTimeout(r, 10));
 assert.equal(energyOnlyCard.period, "today");
-assert.equal(energyOnlyCard.shadowRoot.querySelector('[data-period="live"]').hidden, true);
+assert.equal(energyOnlyCard.shadowRoot.getElementById("live").hidden, true);
+assert.equal(energyOnlyCard.shadowRoot.getElementById("date").hidden, false);
 assert.equal(energyOnlyCard.shadowRoot.querySelector("h2").textContent, "电量流向 · 桑基图");
 energyOnlyCard.setPeriod("live");
 assert.equal(energyOnlyCard.period, "today");

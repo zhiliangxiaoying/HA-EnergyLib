@@ -698,11 +698,14 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertNotIn("custom:energylib-today", flow_types)
         self.assertEqual(house["mode_entity"], "sensor.dev1_renamed_work_mode")
         self.assertEqual(house["mode_select_entity"], "select.dev1_renamed_home_mode")
-        curve = energy["cards"][1]
+        sankey = energy["cards"][1]
+        self.assertEqual(sankey["type"], "custom:energylib-sankey")
+        self.assertTrue(sankey["energy_only"])
+        curve = energy["cards"][2]
         self.assertNotIn("fold", curve)
         self.assertNotIn("forecast", curve)
         self.assertNotIn(
-            "forecast", self.out["gateway_admin"]["views"][0]["sections"][2]["cards"][1]
+            "forecast", self.out["gateway_admin"]["views"][0]["sections"][2]["cards"][2]
         )
         self.assertEqual(curve["soc_entity"], "sensor.dev1_renamed_battery_total_soc")
         self.assertEqual(curve["mode_entity"], "sensor.dev1_renamed_work_mode")
@@ -713,10 +716,12 @@ class StrategyOutputTests(unittest.TestCase):
         solar = next(tab for tab in curve["tabs"] if tab["key"] == "solar")
         self.assertEqual(solar["exportEnergy"], "sensor.dev1_renamed_grid_export_energy")
         self.assertEqual(curve["text"]["selfUse"], "自用 {value}%")
-        self.assertEqual(energy_types[:3], ["heading", "custom:energylib-day-curve", "heading"])
-        self.assertEqual(energy["cards"][2]["heading"], "累计电量")
-        self.assertEqual(energy_types[3], "tile")
-        self.assertNotIn("custom:energylib-sankey", energy_types)
+        self.assertEqual(
+            energy_types[:4],
+            ["heading", "custom:energylib-sankey", "custom:energylib-day-curve", "heading"],
+        )
+        self.assertEqual(energy["cards"][3]["heading"], "累计电量")
+        self.assertEqual(energy_types[4], "tile")
         self.assertNotIn("history-graph", energy_types)
         self.assertNotIn("statistics-graph", energy_types)
         self.assertEqual(right_types[1:3], ["custom:energylib-power", "custom:energylib-mode"])
@@ -743,7 +748,10 @@ class StrategyOutputTests(unittest.TestCase):
     def test_energy_page_cards_when_it_covers_this_inverter(self):
         energy = self.out["energy_zh"]["views"][0]["sections"][2]
         types = [c["type"] for c in energy["cards"]]
-        self.assertEqual(types[:3], ["heading", "custom:energylib-day-curve", "heading"])
+        self.assertEqual(
+            types[:4],
+            ["heading", "custom:energylib-sankey", "custom:energylib-day-curve", "heading"],
+        )
         self.assertEqual(types[-1], "custom:energylib-links")
         self.assertEqual(energy["cards"][-1]["links"][0]["path"], "/energy")
         self.assertEqual(energy["cards"][-1]["links"][0]["name"], "能源统计")
@@ -772,7 +780,10 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertNotIn("custom:energylib-today", live_types)
         self.assertNotIn("logbook", live_types)
         stat_types = [c["type"] for c in stats["cards"]]
-        self.assertEqual(stat_types[:3], ["heading", "custom:energylib-day-curve", "heading"])
+        self.assertEqual(
+            stat_types[:4],
+            ["heading", "custom:energylib-sankey", "custom:energylib-day-curve", "heading"],
+        )
         self.assertIn("tile", stat_types)
         self.assertNotIn("history-graph", stat_types)
         self.assertNotIn("statistics-graph", stat_types)
@@ -921,7 +932,9 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertNotIn("frameless", flow["cards"][1])
         self.assertNotIn("custom:energylib-today", now_types)
         self.assertIn("tile", [c["type"] for c in stats])
-        curve = stats[0]
+        self.assertEqual(stats[0]["type"], "custom:energylib-sankey")
+        self.assertTrue(stats[0]["energy_only"])
+        curve = stats[1]
         self.assertEqual(curve["type"], "custom:energylib-day-curve")
         self.assertEqual(curve["fold"], 3)
         self.assertEqual(
@@ -935,7 +948,6 @@ class StrategyOutputTests(unittest.TestCase):
         self.assertEqual(curve["tabs"][2]["label"], "家庭")
         self.assertEqual(curve["text"]["dayNet"], "净值")
         self.assertNotIn("history-graph", [c["type"] for c in stats])
-        self.assertNotIn("custom:energylib-sankey", [c["type"] for c in stats])
         self.assertNotIn("custom:energylib-today", text(stats))
         control_types = [c["type"] for c in control]
         self.assertEqual(control_types[-1], "custom:energylib-dispatch-entry")
