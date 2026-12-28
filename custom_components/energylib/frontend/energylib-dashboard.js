@@ -4536,16 +4536,19 @@ class EnergyLibOutageCard extends HTMLElement {
 }
 
 class EnergyLibAlarmCard extends HTMLElement {
-  setConfig(config) { this.config = config; }
-  getCardSize() { return 5; }
+  setConfig(config) {
+    this.config = config;
+    if (this._collapsed === undefined) this._collapsed = Boolean(config?.collapsed);
+  }
+  getCardSize() { return this._collapsed ? 1 : 5; }
   set hass(hass) {
     if (!this.config) return;
     const state = hass.states[this.config.entity];
     const lang = hass.locale?.language || hass.language || "en";
     // HA replaces a state object only when that entity changes: skip the rebuild
     // on every unrelated update, which also collapsed sections the user opened.
-    if (state === this._state && lang === this._lang) return;
-    this._state = state; this._lang = lang;
+    if (state === this._state && lang === this._lang && this._renderedCollapsed === this._collapsed) return;
+    this._state = state; this._lang = lang; this._renderedCollapsed = this._collapsed;
     const opened = new Set([...this.querySelectorAll("details[open]")].map((d) => d.dataset.key));
     const labels = translate(hass, "alarms");
     // The device reports alarm names in Chinese and English only.
@@ -4563,12 +4566,38 @@ class EnergyLibAlarmCard extends HTMLElement {
     const status = !state || !attrs.valid_sources || (state.state === "unavailable" && attrs.complete)
       ? labels.offline : !complete ? labels.partial : attrs.unknown_count ? labels.unrecognized
       : active.length ? labels.abnormal : labels.normal;
-    if (!this.config.embedded) add(body, "h3", labels.title).style.cssText = "margin:0 0 6px;font-size:16px;font-weight:600;line-height:1.35";
     // Active alarms as counts ("Warning 1 · Notice 4") instead of a second heading.
     const count = (sev) => active.filter((a) => a.severity === sev).length;
     const counts = ["fault", "warning", "info", "unknown"].filter((sev) => count(sev)).map((sev) => `${labels[sev]} ${count(sev)}`);
-    add(body, "strong", complete && !active.length ? labels.allClear
-      : active.length && complete && !attrs.unknown_count ? counts.join(" · ") : status);
+    const summaryText = complete && !active.length ? labels.allClear
+      : active.length && complete && !attrs.unknown_count ? counts.join(" · ") : status;
+    const content = document.createElement("div");
+    if (!this.config.embedded) {
+      const head = document.createElement("button");
+      head.type = "button";
+      head.setAttribute("aria-expanded", String(!this._collapsed));
+      head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer";
+      const left = document.createElement("div");
+      left.style.cssText = "display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;min-width:0";
+      add(left, "span", labels.title).style.cssText = "font-size:16px;font-weight:600;line-height:1.35";
+      add(left, "span", summaryText).style.cssText = "font-size:12.5px;font-weight:600;color:var(--secondary-text-color)";
+      const chev = document.createElement("ha-icon");
+      chev.setAttribute("icon", this._collapsed ? "mdi:chevron-right" : "mdi:chevron-down");
+      chev.style.cssText = "flex:none;color:var(--secondary-text-color);--mdc-icon-size:20px";
+      head.append(left, chev);
+      head.addEventListener("click", () => {
+        this._collapsed = !this._collapsed;
+        content.hidden = this._collapsed;
+        head.setAttribute("aria-expanded", String(!this._collapsed));
+        chev.setAttribute("icon", this._collapsed ? "mdi:chevron-right" : "mdi:chevron-down");
+        this._renderedCollapsed = this._collapsed;
+      });
+      body.append(head);
+      content.hidden = Boolean(this._collapsed);
+      content.style.cssText = "margin-top:8px";
+    } else {
+      add(content, "strong", summaryText);
+    }
     const time = (value) => value ? new Date(value).toLocaleString(language(hass)) : "—";
     const item = (parent, alarm, history = false) => {
       const block = document.createElement("div");
@@ -4586,7 +4615,7 @@ class EnergyLibAlarmCard extends HTMLElement {
       parent.append(block);
     };
     // Faults and warnings open; notices folded under one line.
-    active.filter((a) => a.severity !== "info").forEach((alarm) => item(body, alarm));
+    active.filter((a) => a.severity !== "info").forEach((alarm) => item(content, alarm));
     const notices = active.filter((a) => a.severity === "info");
     if (notices.length) {
       const fold = document.createElement("details");
@@ -4594,7 +4623,7 @@ class EnergyLibAlarmCard extends HTMLElement {
       fold.open = opened.has("notices");
       add(fold, "summary", `${labels.info} · ${notices.length}`);
       notices.forEach((alarm) => item(fold, alarm));
-      body.append(fold);
+      content.append(fold);
     }
     const details = document.createElement("details");
     details.dataset.key = "history";
@@ -4606,7 +4635,7 @@ class EnergyLibAlarmCard extends HTMLElement {
     records.style.cssText = "max-height:400px;overflow:auto";
     (attrs.history || []).forEach((alarm) => item(records, alarm, true));
     details.append(records); add(details, "p", labels.note).style.cssText = "color:var(--secondary-text-color);font-size:12px";
-    body.append(details); card.append(body); this.replaceChildren(card);
+    content.append(details); body.append(content); card.append(body); this.replaceChildren(card);
   }
 }
 
