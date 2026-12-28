@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "켜짐"
+      },
+      "battery_heating": {
+        "name": "배터리 가열"
       }
     },
     "select": {

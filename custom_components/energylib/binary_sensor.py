@@ -12,8 +12,13 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
+    entity_classes = {
+        "problem": EnergyLibProblem,
+        "connectivity": EnergyLibConnectivity,
+        "heat": EnergyLibBatteryHeating,
+    }
     async_add_entities(
-        (EnergyLibProblem if p.kind == "problem" else EnergyLibConnectivity)(c, p)
+        entity_classes[p.kind](c, p)
         for p in c.device.points()
         if p.kind in BINARY_KINDS and p.key not in RETIRED_ALARM_ENTITIES
     )
@@ -65,6 +70,26 @@ class EnergyLibConnectivity(EnergyLibEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, point):
+        super().__init__(coordinator, point.key)
+        self._attr_translation_key = point.key
+        self._attr_entity_registry_enabled_default = point.enabled
+
+    @property
+    def available(self):
+        return super().available and self.coordinator.data.get(self.key) is not None
+
+    @property
+    def is_on(self):
+        return self.coordinator.data.get(self.key)
+
+
+class EnergyLibBatteryHeating(EnergyLibEntity, BinarySensorEntity):
+    """Whether the battery self-heating film/heater is currently active."""
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_icon = "mdi:heat-wave"
 
     def __init__(self, coordinator, point):
         super().__init__(coordinator, point.key)

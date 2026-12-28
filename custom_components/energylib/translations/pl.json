@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Włączone"
+      },
+      "battery_heating": {
+        "name": "Podgrzewanie akumulatora"
       }
     },
     "select": {

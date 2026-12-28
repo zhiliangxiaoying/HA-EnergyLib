@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Encendido"
+      },
+      "battery_heating": {
+        "name": "Calefacción de batería"
       }
     },
     "select": {

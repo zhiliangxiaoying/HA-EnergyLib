@@ -425,7 +425,7 @@ class StrategyOutputTests(unittest.TestCase):
         refs = referenced(self.out["full_zh"])
         self.assertTrue(refs <= set(self.hass["full_zh"]["entities"]), refs)
         expected = {
-            f"{'binary_sensor' if p.kind == 'problem' else 'sensor'}.dev1_renamed_{p.key}"
+            f"{'binary_sensor' if p.kind in BINARY_KINDS else 'sensor'}.dev1_renamed_{p.key}"
             for p in MEASUREMENTS.values()
             if p.enabled
         }

@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Aan"
+      },
+      "battery_heating": {
+        "name": "Batterijverwarming"
       }
     },
     "select": {

@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "قيد التشغيل"
+      },
+      "battery_heating": {
+        "name": "تسخين البطارية"
       }
     },
     "select": {

@@ -1435,6 +1435,35 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.refresh({"meter_online"})
         self.assertIs(self.runtime.values["meter_online"], False)
 
+    async def test_battery_heating_reads_0xc052_bits_10_and_11(self):
+        self.assertIn("battery_heating", self.runtime.profile.capabilities)
+        await self.runtime.refresh({"battery_heating"})
+        self.assertIs(self.runtime.values["battery_heating"], False)
+        # Unrelated monitor alarm bits must not report heating.
+        self.model.set_u32(0xC052, (1 << 0) | (1 << 8) | (1 << 12))
+        self.now += 31
+        await self.runtime.refresh({"battery_heating"})
+        self.assertIs(self.runtime.values["battery_heating"], False)
+        # Bit 10 = battery 1 heating.
+        self.model.set_u32(0xC052, 1 << 10)
+        self.now += 31
+        await self.runtime.refresh({"battery_heating"})
+        self.assertIs(self.runtime.values["battery_heating"], True)
+        # Bit 11 = battery 2 heating.
+        self.model.set_u32(0xC052, 1 << 11)
+        self.now += 31
+        await self.runtime.refresh({"battery_heating"})
+        self.assertIs(self.runtime.values["battery_heating"], True)
+        # Older firmware that does not expose 0xC052 omits the capability cleanly.
+        saved = (self.model.registers.pop(0xC052), self.model.registers.pop(0xC053))
+        try:
+            self.client.generation += 1
+            await self.runtime.refresh(set(), force=True)
+            self.assertNotIn("battery_heating", self.runtime.profile.capabilities)
+            self.assertNotIn("battery_heating", {p.key for p in self.runtime.points()})
+        finally:
+            self.model.registers[0xC052], self.model.registers[0xC053] = saved
+
     async def test_rated_power_comes_from_protocol_register(self):
         self.assertEqual(self.runtime.profile.max_power_kw, 5.0)  # 0x2008 = 500
         self.assertEqual(self.runtime.profile.tou_limits.max_power_kw, 5.0)

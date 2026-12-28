@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "開關狀態"
+      },
+      "battery_heating": {
+        "name": "電池加熱"
       }
     },
     "select": {

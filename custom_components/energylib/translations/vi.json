@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Đang bật"
+      },
+      "battery_heating": {
+        "name": "Làm nóng pin"
       }
     },
     "select": {

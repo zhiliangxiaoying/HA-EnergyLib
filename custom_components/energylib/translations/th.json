@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "เปิดอยู่"
+      },
+      "battery_heating": {
+        "name": "การทำความร้อนแบตเตอรี่"
       }
     },
     "select": {

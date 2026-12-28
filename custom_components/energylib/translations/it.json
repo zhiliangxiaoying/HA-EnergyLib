@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Acceso"
+      },
+      "battery_heating": {
+        "name": "Riscaldamento batteria"
       }
     },
     "select": {

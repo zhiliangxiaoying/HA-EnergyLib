@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Eingeschaltet"
+      },
+      "battery_heating": {
+        "name": "Batterieheizung"
       }
     },
     "select": {

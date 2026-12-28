@@ -142,6 +142,11 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(state(3, volts=0)["running_state"], "off_grid")
         self.assertEqual(state(0)["running_state"], "other")  # initialising
         self.assertIsNone(decode_ts({})["running_state"])
+        # 0x75B3 BMS heating film status (offset 14 inside 0x75A5..0x75B3).
+        self.assertIsNone(state(3)["battery_heating"])
+        self.assertIs(decode_ts({0x75A5: [0] * 14 + [0]})["battery_heating"], False)
+        self.assertIs(decode_ts({0x75A5: [0] * 14 + [1]})["battery_heating"], True)
+        self.assertIsNone(decode_ts({0x75A5: [0] * 14 + [0xFFFF]})["battery_heating"])
 
     def test_rtu_frames(self):
         # Slave 1, read 3 registers from 0xFE06. The document's request example
@@ -424,7 +429,14 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(data["solar_energy"], 2000)
             self.assertEqual(data["battery_voltage"], 53.2)
             self.assertEqual(data["running_state"], "on_grid")
+            self.assertIs(data["battery_heating"], False)
             self.assertLess(data["battery_power"], 0)
+            simulator.STATE["battery_heating"] = True
+            try:
+                heated = await runtime.refresh({"battery_heating"})
+                self.assertIs(heated["battery_heating"], True)
+            finally:
+                simulator.STATE["battery_heating"] = False
             diagnostics = runtime.diagnostics()
             self.assertIsNone(diagnostics["register_error"])
             self.assertEqual(diagnostics["inverter_code"], 54)

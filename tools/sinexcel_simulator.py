@@ -142,6 +142,7 @@ class BenchModel:
             (ESCAPE_MODE, 1),
         ):
             self.set_float(address, value)
+        self.set_u32(_sx.MONITOR_ALARMS, 0)
         self.ev_energy = self.ev_session_energy = self.ev_session_seconds = 0.0
         if config.charger:
             self.setup_charger()

@@ -62,6 +62,10 @@ WORK_MODE_CODES = {
 EXPORT_LIMIT_ENABLE = 0x3002
 IMPORT_LIMIT_ENABLE = 0x31CA  # 0 disable, 1 enable (PDF p82)
 BMS_ONLINE = 0xB000  # 0 offline, 1 online
+# Monitor alarm bitmask (PDF p140 & p230, U32 big-endian):
+# bit 10 = Battery 1 heating, bit 11 = Battery 2 heating.
+MONITOR_ALARMS = 0xC052
+BATTERY_HEATING_MASK = (1 << 10) | (1 << 11)
 CONTROL_ADDRESSES = {
     "work_mode": 0x300C,
     "backup_soc": 0x314A,
@@ -425,6 +429,14 @@ class SinexcelProfile:
             self.capabilities.add("generator")
         elif probes["port_use"] == 4:
             self.capabilities.add("ac_couple")
+        try:
+            await client.read_holding_registers(MONITOR_ALARMS, 2)
+        except DeviceException as err:
+            if err.code not in UNSUPPORTED_CODES:
+                raise
+            self._missing_answers_3 |= err.code == 3
+        else:
+            self.capabilities.add("battery_heating")
         await self._probe_charger(client)
         await self._configure_controls(client)
         addresses = {
@@ -495,6 +507,10 @@ class SinexcelProfile:
         self.mappings["inverter_temperature"] = tuple(
             Mapping(f"temperature_{i}", 0x10DE + i * 2, unit=client.unit_id) for i in range(5)
         )
+        if "battery_heating" in self.capabilities:
+            self.mappings["battery_heating"] = (
+                Mapping("battery_heating", MONITOR_ALARMS, unit=client.unit_id, encoding="u32"),
+            )
         if "charger" in self.capabilities:
             unit = client.unit_id
             self.mappings["ev_charge_power"] = (
@@ -654,6 +670,13 @@ class SinexcelProfile:
             if raw is None or not raw.is_integer():
                 return None
             return CHARGE_MODE_CODES.get(int(raw))
+        return None
+
+    def decode_binary(self, key, raw):
+        if key == "battery_heating":
+            if raw is None or not raw.is_integer():
+                return None
+            return bool(int(raw) & BATTERY_HEATING_MASK)
         return None
 
     def _decode_charger_control(self, key, words, encoding):

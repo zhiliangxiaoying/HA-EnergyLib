@@ -190,6 +190,10 @@ OPTIONAL = (
         Measurement(
             "meter_online", "connectivity", enabled=False, capabilities=frozenset({"meter"})
         ),
+        # Battery self-heating status (read-only); enabled by default to drive the house flow card.
+        Measurement(
+            "battery_heating", "heat", enabled=True, capabilities=frozenset({"battery_heating"})
+        ),
     )
     # EV charger behind the inverter, only when the inverter reports one. Power,
     # status and energy are on by default for those devices; the rest start disabled.
@@ -277,7 +281,7 @@ REMOTE_MEASUREMENTS = (
     Measurement("remote_end_time", "timestamp", enabled=False),
 )
 # Point kinds published as binary sensors rather than sensors.
-BINARY_KINDS = ("problem", "connectivity")
+BINARY_KINDS = ("problem", "connectivity", "heat")
 MEASUREMENTS = {p.key: p for p in CORE + OPTIONAL + ALARM_SUMMARIES + REMOTE_MEASUREMENTS}
 # kW / A. At night an input reads a few watts or tens of mA below zero (-3 W, -0.02 A).
 PV_NOISE = 0.02

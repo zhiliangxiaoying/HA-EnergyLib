@@ -98,7 +98,7 @@ TS_LIVE_BLOCKS = (
     (0x756A, 3),  # grid voltage A, frequency
     (0x7584, 3),  # grid-side CT power per phase
     (0x7594, 2),  # startup and output state
-    (0x75A5, 8),  # alarm bits
+    (0x75A5, 15),  # alarm bits (0x75A5-0x75AC) .. BMS heating film status (0x75B3)
 )
 TS_ENERGY_BLOCKS = (
     (0xCB4F, 1),  # today's PV generation (0.1 kWh, U16)
@@ -134,6 +134,7 @@ TS_KEYS = (
     "grid_import_energy",
     "grid_export_energy",
     "running_state",
+    "battery_heating",
     "battery_voltage",
     "battery_current",
     "pv1_power",
@@ -520,6 +521,7 @@ def decode_ts(blocks):
     soc = r(0x7532)
     grid_volts = r(0x756A, scale=0.1)
     startup = r(0x7594)
+    heat = r(0x75B3)
     if startup is None:
         running = None
     elif startup == 3:  # inverter state: hybrid on grid while the grid is there
@@ -545,6 +547,7 @@ def decode_ts(blocks):
         "grid_import_energy": r(0xCB72, 2, scale=0.1),
         "grid_export_energy": r(0xCB70, 2, scale=0.1),
         "running_state": running,
+        "battery_heating": bool(heat) if heat in (0, 1) else None,
         "battery_voltage": volts,
         "battery_current": amps,
         "pv1_power": kw(pv[0]),
@@ -734,7 +737,7 @@ class AeccLocalRuntime:
             self.register_error = str(err)
             return
         self.registers = True
-        self.profile.capabilities = {"registers"}
+        self.profile.capabilities = {"registers", "battery_heating"}
         self.profile.controls_supported = True
         self.profile.control_keys = TS_CONTROL_KEYS
         self.profile.tou_limits = TS_TOU_LIMITS
@@ -795,7 +798,7 @@ class AeccLocalRuntime:
             self._startup = _register(blocks, 0x7594)
             alarm_words = blocks.get(0x75A5)
             self.alarms.observe(
-                ALARM_MAPPING, None if alarm_words is None else alarm_bits(alarm_words)
+                ALARM_MAPPING, None if alarm_words is None else alarm_bits(alarm_words[:8])
             )
             if force or now >= self._next_energy:
                 self._next_energy = now + TS_ENERGY_INTERVAL

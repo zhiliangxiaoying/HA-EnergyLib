@@ -446,6 +446,10 @@ class DeviceRuntime:
                 self.values[key] = self.profile.decode_enum(key, values[0])
             elif MEASUREMENTS[key].kind == "connectivity":
                 self.values[key] = values[0] == 1
+            elif MEASUREMENTS[key].kind == "heat":
+                self.values[key] = (
+                    None if values[0] is None else self.profile.decode_binary(key, values[0])
+                )
             else:
                 value = max(values) if all(v is not None for v in values) else None
                 self.values[key] = tidy(key, value)

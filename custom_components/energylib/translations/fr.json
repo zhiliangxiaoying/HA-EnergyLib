@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Allumé"
+      },
+      "battery_heating": {
+        "name": "Chauffage de la batterie"
       }
     },
     "select": {

@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "آن"
+      },
+      "battery_heating": {
+        "name": "بیٹری ہیٹنگ"
       }
     },
     "select": {

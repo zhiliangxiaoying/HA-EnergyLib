@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "電源"
+      },
+      "battery_heating": {
+        "name": "バッテリー加熱"
       }
     },
     "select": {

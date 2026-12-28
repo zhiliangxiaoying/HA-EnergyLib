@@ -165,7 +165,7 @@ SETTINGS = {
     0xA0AC: 0,
     0xA0AD: 0,
 }
-STATE = {"on": True, "alarms": [0] * 8, "force_until": None}
+STATE = {"on": True, "alarms": [0] * 8, "force_until": None, "battery_heating": False}
 READ_ONLY = {0xA10C}
 MODES = {0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 13}  # 0xA034 values of V2.7.1.1
 RANGES = {
@@ -278,6 +278,7 @@ def registers(t=None):
         0xCB4F: round((12.4 + 3.1 * hours) * 10),  # today's PV energy, 0.1 kWh
         **{0xC746 + i: word for i, word in enumerate(text_words(INVERTER_SERIAL, 30))},
         **{0x75A5 + i: word for i, word in enumerate(STATE["alarms"])},
+        0x75B3: int(bool(STATE["battery_heating"])),
         **{a: (s16(v) if a == 0xA109 else v) for a, v in SETTINGS.items()},
     }
     for address, kwh in (

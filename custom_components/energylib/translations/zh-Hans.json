@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "开关状态"
+      },
+      "battery_heating": {
+        "name": "电池加热"
       }
     },
     "select": {

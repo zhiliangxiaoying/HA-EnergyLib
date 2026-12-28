@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Tændt"
+      },
+      "battery_heating": {
+        "name": "Batteriopvarmning"
       }
     },
     "select": {

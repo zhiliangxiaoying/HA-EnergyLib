@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "Включено"
+      },
+      "battery_heating": {
+        "name": "Подогрев батареи"
       }
     },
     "select": {

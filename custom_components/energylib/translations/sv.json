@@ -477,6 +477,9 @@
       },
       "heater_on": {
         "name": "På"
+      },
+      "battery_heating": {
+        "name": "Batteriuppvärmning"
       }
     },
     "select": {
