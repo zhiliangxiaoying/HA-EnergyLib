@@ -126,7 +126,7 @@
     "dayUsed": "Zużyto",
     "dayNoData": "Brak danych z tego dnia",
     "dayPrefix": "Dziś",
-    "tabNow": "Teraz",
+    "tabNow": "Start",
     "tabEnergy": "Energia",
     "tabControl": "Sterowanie",
     "rangeTitle": "Zakres baterii",
@@ -250,7 +250,8 @@
     "detailOff": "Wyłączony",
     "outageNoData": "Brak zapisów, więc nie wiadomo, czy były przerwy w zasilaniu.",
     "outageNonePart": "Brak przerw w zapisanym czasie; przez część tego czasu falownik był offline.",
-    "touUnreadable": "Harmonogramu z falownika nie da się tu pokazać. Zapisanie nowego go zastąpi."
+    "touUnreadable": "Harmonogramu z falownika nie da się tu pokazać. Zapisanie nowego go zastąpi.",
+    "heating": "Podgrzewanie"
   },
   "sankey": {
     "title": "Rozkład mocy na żywo",

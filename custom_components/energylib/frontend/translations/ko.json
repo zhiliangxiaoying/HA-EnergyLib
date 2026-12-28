@@ -126,7 +126,7 @@
     "dayUsed": "사용",
     "dayNoData": "이 날의 기록이 없습니다",
     "dayPrefix": "오늘",
-    "tabNow": "지금",
+    "tabNow": "홈",
     "tabEnergy": "에너지",
     "tabControl": "제어",
     "rangeTitle": "배터리 사용 범위",
@@ -250,7 +250,8 @@
     "detailOff": "꺼짐",
     "outageNoData": "아직 기록이 없어 정전이 있었는지 알 수 없습니다.",
     "outageNonePart": "기록된 시간에는 정전이 없었습니다. 일부 시간 동안 인버터가 오프라인이었습니다.",
-    "touUnreadable": "인버터에 있는 일정을 여기에 표시할 수 없습니다. 새 일정을 저장하면 대체됩니다."
+    "touUnreadable": "인버터에 있는 일정을 여기에 표시할 수 없습니다. 새 일정을 저장하면 대체됩니다.",
+    "heating": "가열 중"
   },
   "sankey": {
     "title": "실시간 전력 분배",

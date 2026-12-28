@@ -126,7 +126,7 @@
     "dayUsed": "Đã dùng",
     "dayNoData": "Không có dữ liệu ngày này",
     "dayPrefix": "Hôm nay",
-    "tabNow": "Hiện tại",
+    "tabNow": "Trang chủ",
     "tabEnergy": "Điện năng",
     "tabControl": "Điều khiển",
     "rangeTitle": "Dải pin",
@@ -250,7 +250,8 @@
     "detailOff": "Đã tắt",
     "outageNoData": "Chưa có dữ liệu nên không biết có mất điện hay không.",
     "outageNonePart": "Không mất điện trong thời gian có dữ liệu; một phần thời gian biến tần ngoại tuyến.",
-    "touUnreadable": "Không thể hiển thị lịch trong biến tần tại đây. Lưu lịch mới sẽ thay thế lịch cũ."
+    "touUnreadable": "Không thể hiển thị lịch trong biến tần tại đây. Lưu lịch mới sẽ thay thế lịch cũ.",
+    "heating": "Đang sưởi"
   },
   "sankey": {
     "title": "Phân bổ công suất trực tiếp",

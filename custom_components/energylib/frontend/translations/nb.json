@@ -126,7 +126,7 @@
     "dayUsed": "Brukt",
     "dayNoData": "Ingen registreringer for denne dagen",
     "dayPrefix": "I dag",
-    "tabNow": "Nå",
+    "tabNow": "Hjem",
     "tabEnergy": "Energi",
     "tabControl": "Styring",
     "rangeTitle": "Batteriets område",
@@ -250,7 +250,8 @@
     "detailOff": "Slått av",
     "outageNoData": "Det finnes ingen registreringer ennå, så det er ukjent om det har vært strømbrudd.",
     "outageNonePart": "Ingen strømbrudd i den registrerte tiden. Vekselretteren var frakoblet en del av tiden.",
-    "touUnreadable": "Planen på vekselretteren kan ikke vises her. Hvis du lagrer en ny, erstattes den."
+    "touUnreadable": "Planen på vekselretteren kan ikke vises her. Hvis du lagrer en ny, erstattes den.",
+    "heating": "Varmer"
   },
   "sankey": {
     "title": "Effektfordeling akkurat nå",

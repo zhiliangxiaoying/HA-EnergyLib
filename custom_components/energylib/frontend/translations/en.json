@@ -126,7 +126,7 @@
     "dayUsed": "Used",
     "dayNoData": "No records for this day",
     "dayPrefix": "Today",
-    "tabNow": "Now",
+    "tabNow": "Home",
     "tabEnergy": "Energy",
     "tabControl": "Control",
     "rangeTitle": "Battery range",
@@ -250,7 +250,8 @@
     "detailOff": "Disabled",
     "outageNoData": "No records yet, so it is not known whether there were power cuts.",
     "outageNonePart": "No power cuts in the recorded time; the inverter was offline for part of it.",
-    "touUnreadable": "The schedule on the inverter cannot be shown here. Saving a new one replaces it."
+    "touUnreadable": "The schedule on the inverter cannot be shown here. Saving a new one replaces it.",
+    "heating": "Heating"
   },
   "sankey": {
     "title": "Live power distribution",

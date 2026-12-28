@@ -126,7 +126,7 @@
     "dayUsed": "Consommé",
     "dayNoData": "Aucune donnée pour ce jour",
     "dayPrefix": "Aujourd’hui",
-    "tabNow": "Direct",
+    "tabNow": "Accueil",
     "tabEnergy": "Énergie",
     "tabControl": "Commande",
     "rangeTitle": "Plage de la batterie",
@@ -250,7 +250,8 @@
     "detailOff": "Désactivé",
     "outageNoData": "Pas encore d'enregistrements : impossible de savoir s'il y a eu des coupures.",
     "outageNonePart": "Aucune coupure pendant la période enregistrée ; l'onduleur a été hors ligne une partie du temps.",
-    "touUnreadable": "Le programme de l'onduleur ne peut pas être affiché ici. Un nouveau programme enregistré le remplace."
+    "touUnreadable": "Le programme de l'onduleur ne peut pas être affiché ici. Un nouveau programme enregistré le remplace.",
+    "heating": "Chauffage"
   },
   "sankey": {
     "title": "Répartition de la puissance en direct",

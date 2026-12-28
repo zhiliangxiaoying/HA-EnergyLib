@@ -126,7 +126,7 @@
     "dayUsed": "Verbruikt",
     "dayNoData": "Geen gegevens voor deze dag",
     "dayPrefix": "Vandaag",
-    "tabNow": "Nu",
+    "tabNow": "Start",
     "tabEnergy": "Energie",
     "tabControl": "Bediening",
     "rangeTitle": "Batterijbereik",
@@ -250,7 +250,8 @@
     "detailOff": "Uitgeschakeld",
     "outageNoData": "Nog geen gegevens, dus het is niet bekend of er stroomuitval was.",
     "outageNonePart": "Geen stroomuitval in de geregistreerde tijd; de omvormer was een deel daarvan offline.",
-    "touUnreadable": "Het schema in de omvormer kan hier niet worden getoond. Een nieuw opgeslagen schema vervangt het."
+    "touUnreadable": "Het schema in de omvormer kan hier niet worden getoond. Een nieuw opgeslagen schema vervangt het.",
+    "heating": "Verwarmt"
   },
   "sankey": {
     "title": "Vermogensverdeling live",

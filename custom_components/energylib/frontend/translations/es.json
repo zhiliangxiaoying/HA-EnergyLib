@@ -126,7 +126,7 @@
     "dayUsed": "Consumido",
     "dayNoData": "Sin datos de este día",
     "dayPrefix": "Hoy",
-    "tabNow": "Ahora",
+    "tabNow": "Inicio",
     "tabEnergy": "Energía",
     "tabControl": "Control",
     "rangeTitle": "Rango de la batería",
@@ -250,7 +250,8 @@
     "detailOff": "Desactivado",
     "outageNoData": "Aún no hay registros, así que no se sabe si hubo apagones.",
     "outageNonePart": "Sin apagones en el tiempo registrado; el inversor estuvo desconectado parte de ese tiempo.",
-    "touUnreadable": "El programa del inversor no se puede mostrar aquí. Si guarda uno nuevo, lo sustituye."
+    "touUnreadable": "El programa del inversor no se puede mostrar aquí. Si guarda uno nuevo, lo sustituye.",
+    "heating": "Calentando"
   },
   "sankey": {
     "title": "Reparto de potencia en directo",

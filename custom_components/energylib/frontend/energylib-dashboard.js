@@ -237,6 +237,19 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     .map((d) => ({ ...deviceEntities(hass, d.id), title: d.name_by_user || d.name }))
     .filter((e) => e["sensor.ev_charger_status"] || e["sensor.ev_charge_power"]);
   const evPowerEntities = chargers.map((ev) => ev["sensor.ev_charge_power"]).filter(Boolean);
+  const evStatusEntities = chargers.map((ev) => ev["sensor.ev_charger_status"]).filter(Boolean);
+  if (chargers.length) {
+    const evGroups = chargers.map((ev) => ({
+      title: chargers.length > 1 ? ev.title : "",
+      rows: [
+        ["sensor.ev_charger_status", "mdi:ev-plug-type2", "ev_charger_status"],
+        ["sensor.ev_charge_power", "mdi:ev-station", "ev_charge_power"],
+        ["sensor.ev_session_energy", "mdi:battery-charging", "ev_session_energy"],
+        ["sensor.ev_charger_energy", "mdi:counter", "ev_charger_energy"],
+      ].map(([k, icon, key]) => ev[k] && { entity: ev[k], icon, key }).filter(Boolean),
+    })).filter((g) => g.rows.length);
+    if (evGroups.length) houseDetails.ev = { title: t.evCharger, icon: "mdi:ev-station", groups: evGroups, hint: t.detailMore };
+  }
 
   // Live flow: the built-in house card. It shows a notice while a power value is missing.
   const flowCards = [heading(t.flow, "mdi:transit-connection-variant")];
@@ -258,12 +271,16 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       ...(ent["number.min_soc"] ? { min_soc_entity: ent["number.min_soc"] } : {}),
       ...(ent["number.export_limit"] ? { export_limit_entity: ent["number.export_limit"] } : {}),
       ...(ent["switch.export_limit_enable"] ? { export_limit_enable_entity: ent["switch.export_limit_enable"] } : {}),
+      ...(ent["binary_sensor.battery_heating"] || s("battery_heating")
+        ? { battery_heating_entity: ent["binary_sensor.battery_heating"] || s("battery_heating") } : {}),
+      ...(s("battery_cell_temperature_min") ? { battery_temp_min_entity: s("battery_cell_temperature_min") } : {}),
       ...(evPowerEntities.length ? { ev_power_entities: evPowerEntities } : {}),
+      ...(evStatusEntities.length ? { ev_status_entities: evStatusEntities } : {}),
       details: houseDetails, device_name: device.name_by_user || device.name,
       device_path: `/config/devices/device/${device.id}`,
       text: {
-        solar: t.solar, grid: t.grid, load: t.load, batteryShort: t.batteryShort,
-        importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging,
+        solar: t.solar, grid: t.grid, load: t.load, batteryShort: t.batteryShort, evCharger: t.evCharger,
+        importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging, heating: t.heating,
         gridMissing: t.gridMissing, batteryMissing: t.batteryMissing, offGrid: t.offGrid,
         negativeLoad: t.negativeLoad, unavailable: t.flowMissing, standby: t.standby, aria: t.houseAria, toDiagram: t.toDiagram, toHouse: t.toHouse,
         segKind: t.segKind, segReason: t.segReason,
@@ -393,13 +410,6 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     : compact([powerTile, ...tileControls(["switch.inverter_power"])]);
   // With more than one charger, each one's tiles sit under its own name.
   const byCharger = (ev) => (chargers.length > 1 ? [heading(ev.title, "mdi:ev-station", "subtitle")] : []);
-  const evCards = titled(heading(t.evCharger, "mdi:ev-station"), chargers.flatMap((ev) => [
-    ...byCharger(ev),
-    tile(ev["sensor.ev_charger_status"], "mdi:ev-plug-type2", "green", { grid_options: { columns: 6 } }),
-    tile(ev["sensor.ev_charge_power"], "mdi:ev-station", "green", { grid_options: { columns: 6 } }),
-    tile(ev["sensor.ev_session_energy"], "mdi:battery-charging", "green", { grid_options: { columns: 6 } }),
-    tile(ev["sensor.ev_charger_energy"], "mdi:counter", "green", { grid_options: { columns: 6 } }),
-  ]));
   const evControlCards = titled(heading(t.evCharger, "mdi:ev-station"), chargers.flatMap((ev) => {
     const tiles = compact([
       ["switch.ev_charger_on", "mdi:ev-station", "green", [{ type: "toggle" }]],
@@ -474,12 +484,18 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       ["battery_charge_energy", "mdi:battery-arrow-up", "green"],
       ["battery_discharge_energy", "mdi:battery-arrow-down", "teal"],
     ].map(([key, icon, color]) => tile(s(key), icon, color, { grid_options: { columns: 6 } })),
+    ...chargers.flatMap((ev) => [
+      tile(ev["sensor.ev_session_energy"], "mdi:battery-charging", "green", { grid_options: { columns: 6 } }),
+      tile(ev["sensor.ev_charger_energy"], "mdi:ev-station", "green", { grid_options: { columns: 6 } }),
+    ]),
   ]);
+  const hasEnergyCounters = ["solar_energy", "load_energy", "grid_import_energy", "grid_export_energy"].some(s);
   const sankey = has(...power) && {
       type: "custom:energylib-sankey",
       solar_entity: power[0], load_entity: power[1],
       battery_entity: power[2], grid_entity: power[3],
       running_entity: s("running_state"), alarm_entity: s("alarm_status"),
+      ...(hasEnergyCounters ? { energy_only: true } : {}),
       ...(s("solar_energy") ? { solar_energy_entity: s("solar_energy") } : {}),
       ...(s("load_energy") ? { load_energy_entity: s("load_energy") } : {}),
       ...(s("battery_charge_energy") ? { charge_energy_entity: s("battery_charge_energy") } : {}),
@@ -531,40 +547,19 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     : [heading(t.tou, "mdi:calendar-clock"),
       { type: "custom:energylib-links", links: [link(t.touEdit, "mdi:calendar-edit", "/config/integrations/integration/energylib")] }];
 
-  // Read-only history stays with the measurements, away from the control column.
-  const logged = compact([s("running_state"), s("alarm_status"), s("work_mode"), ent["switch.grid_charge"]]);
-  const logCards = logged.length ? [heading(t.log, "mdi:history"), { type: "logbook", hours_to_show: 24, entities: logged }] : [];
-
+  // One-tap link to HA's native Energy page (/energy) for week / month / year reports,
+  // avoiding a duplicate today bar chart right beside our day-curve card.
   const energyCards = usesEnergy
-    ? [
-      heading(t.energyHeading, "mdi:chart-areaspline"),
-      { type: "energy-date-selection" },
-      { type: "energy-usage-graph" },
-      { type: "energy-self-sufficiency-gauge", grid_options: { columns: 6 } },
-      { type: "energy-solar-consumed-gauge", grid_options: { columns: 6 } },
-      { type: "energy-sankey" },
-    ]
+    ? [{ type: "custom:energylib-links", links: [link(t.energyHeading, "mdi:chart-areaspline", "/energy")] }]
     : compact([energySetup]);
 
-  // 1. now: the house, the power split, the last 24 h of power and battery level,
-  //    the running state and alarms;
-  // 2. energy, in kWh: today, the totals, HA's energy cards (or our charts);
-  // 3. control: mode and settings, schedule, manual dispatch; then maintenance.
+  // Unified 3-column Web = 3-tab Phone (1:1 correspondence, zero duplicate charts):
+  // 1. Live: house flow + EV live + running status (health, alarms, device links, outages);
+  // 2. Statistics: daily curve & periods + lifetime totals + battery 2 + link to HA Energy;
+  // 3. Control: pure inverter & EV controls (power, mode, battery range, settings, TOU, dispatch).
   const controlCore = compact([...controlSection, ...evControlCards, ...touCards, dispatch || (!hasControls && controllable && controlNote && { type: "markdown", content: controlNote })]);
-  // The last column is control and maintenance (12-04, user: the columns were far apart
-  // in height): the health check, the current alarm, past alarms, the device page and the
-  // power cuts go under "Maintenance" after the controls, and the log of what changed
-  // last (12-04, user: the log belongs to maintenance). Without
-  // controls there is no such column and they stay with "now" and the statistics.
   const maintained = controlCore.length > 0;
-  const maintenanceCards = maintained
-    ? [...titled(heading(t.maintenance, "mdi:wrench-outline"), [health, alarmNow, statusLinks, outages]), ...logCards]
-    : [];
-  // The current alarm's card sits with the health check under "Maintenance" (12-04, user);
-  // on the phone a dot on that page's button says there is one.
-  const statusCards = maintained
-    ? []
-    : compact([heading(t.status, "mdi:information-outline"), health, alarmNow, statusLinks]);
+  const statusCards = titled(heading(t.status, "mdi:information-outline"), [health, alarmNow, statusLinks, outages]);
   // Today's curve (11-23, after a reference app's energy page): one reading at a
   // time, picked with live tiles, its kWh for the day and its power from midnight,
   // with a date switch. Under the house on the phone and on the web.
@@ -615,26 +610,31 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
   // Today's curve carries today's kWh per reading; the today card repeated them (11-23, user:
   // removed; its self-use went to the curve's PV figures, its mode chip onto the house).
   // The 24 h battery level went to statistics, beside the 24 h power (12-04).
-  const nowRest = compact([...statusCards, curve, ...(curve ? [] : dailyCards), sankey, ...evCards,
-    ...(maintained ? [] : logCards)]);
-  // Today's periods fold to the latest three on the phone; the web shows them all (12-04).
-  const phoneNow = [...house, ...nowRest.map((card) => (card === curve ? { ...curve, fold: 3 } : card))];
-  // The note on the signs goes with the 24 h power chart it explains (11-23, user).
-  // The two 24 h charts first, then the running totals (12-04, user).
-  const phoneEnergy = compact([powerChart, powerChart && signs, socChart, ...historyCards, maintained ? null : outages,
-    ...batteryCards, ...energyCards]);
-  // A phone shows one page at a time and today's curve already has these readings, so its
-  // statistics leave the 24 h charts out (12-22, user). The web keeps them: they also keep the
-  // columns about as tall as each other. Without HA's energy cards little else would be left.
-  const phoneStats = curve && usesEnergy
-    ? phoneEnergy.filter((card) => ![powerChart, signs, socChart].includes(card)) : phoneEnergy;
-  // The log right after the controls, to see what a change did (12-04, user).
+  const phoneNow = compact([...house, ...statusCards]);
+  // Today's curve & periods live in Statistics (folded to latest 3 on phone, full on web),
+  // paired with lifetime totals (including EV charger energy when bound) and a link to HA Energy.
+  const statsCards = compact([
+    curve,
+    ...(curve ? [] : dailyCards),
+    ...(!curve && powerChart ? [powerChart, signs, socChart] : []),
+    ...historyCards,
+    ...batteryCards,
+    ...energyCards,
+  ]);
+  const phoneStats = statsCards.map((card) => (card === curve ? { ...curve, fold: 3 } : card));
   const controlPage = maintained ? controlCore : [];
-  // On the web each column starts with a heading so the tops line up; the last one is
-  // control, then maintenance. On the phone maintenance is a page of its own (12-04,
-  // user), so the control page stays short.
-  const wide = [[...flowCards, ...nowRest], phoneEnergy.length ? [heading(t.tabEnergy, "mdi:chart-bar"), ...phoneEnergy] : [],
-    [...controlPage, ...maintenanceCards]].filter((cards) => cards.length);
+  // Web 3 equal columns side-by-side = Phone 3 bottom tabs (1:1 correspondence: Home | Statistics | Control).
+  const offlineBannerSection = banner.entities.length ? [{
+    type: "grid",
+    column_span: 3,
+    visibility: [WIDE, ...banner.entities.map((entity) => ({ condition: "state", entity, state: "unavailable" }))],
+    cards: [{ ...banner, grid_options: { columns: "full" } }],
+  }] : [];
+  const wide = [
+    compact([...flowCards, ...statusCards]),
+    statsCards.length ? [heading(t.tabEnergy, "mdi:chart-bar"), ...statsCards] : [],
+    controlPage,
+  ].filter((cards) => cards.length);
 
   const deviceName = device.name_by_user || device.name;
   return {
@@ -645,9 +645,8 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     type: "sections",
     max_columns: 3,
     sections: [
-      // One topic per column on a wide screen; on a phone the same three as pages
-      // under one switch bar (the last section), so the page is not one long scroll.
-      ...wide.map((cards, i) => ({ type: "grid", visibility: [WIDE], cards: i === 0 ? compact([banner, ...cards]) : cards })),
+      ...offlineBannerSection,
+      ...wide.map((cards) => ({ type: "grid", visibility: [WIDE], cards })),
       {
         type: "grid",
         visibility: [NARROW],
@@ -657,14 +656,12 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
           type: "custom:energylib-tabs",
           // A page with nothing on it (a read-only source has no control page) is left out.
           tabs: [
-            // Without controls the log goes with the live page.
-            { title: t.tabNow, icon: "mdi:flash", cards: phoneNow },
+            { title: t.tabNow, icon: "mdi:home", cards: phoneNow,
+              dot: alarmNow ? alarmNow.visibility[0] : undefined },
             { title: t.tabEnergy, icon: "mdi:chart-bar", cards: phoneStats },
-            // The schedule open on the phone's control page (12-04, user).
+            // 3 phone tabs mirror the 3 web columns 1:1 (Home / Statistics / Control).
             { title: t.tabControl, icon: "mdi:tune",
               cards: controlPage.map((card) => (card.type === "custom:energylib-tou" ? { ...card, unfolded: true } : card)) },
-            { title: t.maintenance, icon: "mdi:wrench-outline", cards: maintenanceCards,
-              dot: alarmNow ? alarmNow.visibility[0] : undefined },
           ].filter((tab) => tab.cards.length),
         }],
       },
@@ -916,7 +913,7 @@ function sankeyModel(hass, config) {
 class EnergyLibSankeyCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
-    this.period = "live";
+    this.period = config?.energy_only && this.hasEnergyCounters() ? "today" : "live";
     this._drawn = null;
     this._energyCache = {};
     this._loading = false;
@@ -956,8 +953,10 @@ class EnergyLibSankeyCard extends HTMLElement {
     const showTabs = this.hasEnergyCounters() && typeof this._hass?.callWS === "function";
     if (tabs) tabs.hidden = !showTabs;
     const t = this._hass ? translate(this._hass, "sankey") : {};
+    const energyOnly = Boolean(this.config?.energy_only && this.hasEnergyCounters());
     root.querySelectorAll?.("[data-period]")?.forEach((btn) => {
       const p = btn.dataset.period;
+      btn.hidden = p === "live" && energyOnly;
       btn.setAttribute("aria-pressed", String(this.period === p));
       btn.textContent = p === "live" ? (t.tabLive || "Live") : p === "today" ? (t.tabToday || "Today") : (t.tabYesterday || "Yesterday");
     });
@@ -965,6 +964,7 @@ class EnergyLibSankeyCard extends HTMLElement {
 
   setPeriod(period) {
     if (!["live", "today", "yesterday"].includes(period) || this.period === period) return;
+    if (period === "live" && this.config?.energy_only && this.hasEnergyCounters()) return;
     this.period = period;
     this._syncTabs();
     if (period !== "live") {
@@ -1513,6 +1513,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     this.text = config.text || {};
     this.speeds = {};
     this.classList.toggle("frameless", Boolean(config.frameless));
+    this.classList.toggle("wide", Boolean(config.wide));
     if (this.diagram) this.diagram.setConfig({ ...config, title: "", embedded: true });
     if (this.shadowRoot) return;
     const root = this.attachShadow({ mode: "open" });
@@ -1542,6 +1543,10 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       :host(.frameless) .stage{max-width:none}
       :host(.frameless) img{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 10%,#000 84%,transparent 100%);
         mask-image:linear-gradient(to bottom,transparent 0,#000 10%,#000 84%,transparent 100%)}
+      :host(.wide) .stage{max-width:480px}
+      :host(.wide) energylib-flow{max-width:480px;margin:0 auto}
+      :host(.wide) img{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%);
+        mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%)}
       .switch{position:absolute;left:8px;top:8px;z-index:3;width:36px;height:36px;padding:0;border:0;border-radius:50%;cursor:pointer;
         display:flex;align-items:center;justify-content:center;color:var(--secondary-text-color);
         background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 65%,transparent);backdrop-filter:blur(6px)}
@@ -1658,6 +1663,15 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .bat-leader{stroke:color-mix(in srgb,var(--primary-text-color) 28%,transparent);stroke-width:1.6;fill:none}
       .bat-anchor{fill:var(--bat-c,#4fd1c5)}
       @keyframes bat-breathe{0%,100%{fill-opacity:.22}50%{fill-opacity:.55}}
+      /* Battery self-heating thermal aura + rising heat waves */
+      .bat-heat{opacity:0;pointer-events:none;transition:opacity .45s ease}
+      .bat-heat.on{opacity:1}
+      .heat-aura{fill:url(#hf-heat-aura);animation:heat-breathe 2.4s ease-in-out infinite}
+      .bat-heat:not(.on) .heat-aura,.bat-heat:not(.on) .heat-wave{animation:none}
+      .heat-wave{fill:none;stroke:url(#hf-heat-wave);stroke-width:3.2;stroke-linecap:round;opacity:0;animation:heat-rise 2.4s ease-out infinite}
+      .heat-wave.w2{animation-delay:.8s} .heat-wave.w3{animation-delay:1.6s}
+      @keyframes heat-breathe{0%,100%{opacity:.55;transform:scale(.96);transform-box:fill-box;transform-origin:center}50%{opacity:1;transform:scale(1.06);transform-box:fill-box;transform-origin:center}}
+      @keyframes heat-rise{0%{opacity:0;transform:translateY(20px)}22%{opacity:.88}78%{opacity:.55}100%{opacity:0;transform:translateY(-36px)}}
       /* PV panel solar shimmer */
       .pv-fx{opacity:0;transition:opacity .6s ease} .pv-fx.on{opacity:var(--pv-o,.85)}
       .pv-tint{fill:url(#hf-pv-grad)}
@@ -1683,13 +1697,21 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       .metric.missing .name{color:#e53935}
       .battery{position:absolute;left:66%;top:79%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
         display:flex;flex-direction:column;gap:2px;text-shadow:0 1px 3px color-mix(in srgb,var(--card-background-color,#000) 80%,transparent)}
-      .battery .state{font-size:13px;color:var(--secondary-text-color)}
+      .battery .state-row{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .battery .state,.ev .state{font-size:13px;color:var(--secondary-text-color)}
+      .heat-pill{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;line-height:1.4;
+        color:#ff8a4c;background:rgba(255,107,53,.18);border:1px solid rgba(255,107,53,.35);white-space:nowrap}
+      :host(.light) .heat-pill{color:#c2410c;background:rgba(255,107,53,.14);border-color:rgba(234,88,12,.35)}
+      .heat-pill::before{content:"";width:5px;height:5px;border-radius:50%;background:#ff6b35;animation:bat-breathe 1.6s ease-in-out infinite}
       .battery.charging .state{color:${ink("#38d39f")}} .battery.discharging .state{color:${ink("#ff9f43")}}
-      .battery .line{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+      .ev.charging .state{color:${ink("#38d39f")}}
+      .battery .line,.ev .line{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
       .battery .soc{font-size:clamp(16px,5cqw,24px);font-weight:600;color:var(--primary-text-color)}
-      .battery .pw{font-size:clamp(14px,4.4cqw,20px);font-weight:600;color:var(--primary-text-color)}
-      .battery small{font-size:12px;font-weight:400;margin-left:1px;color:var(--secondary-text-color)}
+      .battery .pw,.ev .pw{font-size:clamp(14px,4.4cqw,20px);font-weight:600;color:var(--primary-text-color)}
+      .battery small,.ev small{font-size:12px;font-weight:400;margin-left:1px;color:var(--secondary-text-color)}
       .battery.missing .state{color:#e53935}
+      .ev{position:absolute;left:28%;top:71%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
+        display:flex;flex-direction:column;gap:2px;text-shadow:0 1px 3px color-mix(in srgb,var(--card-background-color,#000) 80%,transparent)}
       .notice,.hint{font-size:12px;line-height:1.5;color:var(--secondary-text-color);padding:0 16px 10px}
       .notice{font-size:13px;padding:4px 16px 12px;text-align:center}
       /* The running chip sits bottom left of the card: text under the house starts
@@ -1697,7 +1719,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       :host(.chip-on){--chips-inset:var(--chips-w,96px)}
       :host(.chip-on) .notice,:host(.chip-on) .hint{padding-left:var(--chips-inset)}
       [hidden]{display:none!important}
-      @media (prefers-reduced-motion:reduce){.halo,.pulse,.head,.pv-sheen{display:none;animation:none}.bat-fx.active .bat-glow{animation:none}.tube{opacity:.85}}
+      @media (prefers-reduced-motion:reduce){.halo,.pulse,.head,.pv-sheen{display:none;animation:none}.bat-fx.active .bat-glow,.heat-aura,.heat-wave,.heat-pill::before{animation:none}.tube{opacity:.85}}
     </style>
     <ha-card><button class="switch" id="switch"><ha-icon id="switch-icon"></ha-icon></button>
       <div class="weather" id="weather" hidden><ha-icon id="weather-icon"></ha-icon><span id="weather-temp"></span></div>
@@ -1719,6 +1741,16 @@ class EnergyLibHouseFlowCard extends HTMLElement {
             <linearGradient id="hf-sheen-grad" x1="0" y1="0" x2="1" y2="0.25">
               <stop offset="0%" stop-color="#fff" stop-opacity="0"/><stop offset="50%" stop-color="#fff9db" stop-opacity=".34"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/>
             </linearGradient>
+            <radialGradient id="hf-heat-aura" cx="50%" cy="56%" r="55%">
+              <stop offset="0%" stop-color="#ff6b35" stop-opacity=".62"/>
+              <stop offset="52%" stop-color="#ff9f43" stop-opacity=".28"/>
+              <stop offset="100%" stop-color="#ff6b35" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="hf-heat-wave" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stop-color="#ff5722" stop-opacity=".1"/>
+              <stop offset="45%" stop-color="#ff8a4c" stop-opacity=".95"/>
+              <stop offset="100%" stop-color="#ffd166" stop-opacity=".15"/>
+            </linearGradient>
           </defs>
           <g class="win-fx" id="win-fx"><g class="win-halo" filter="url(#hf-win-glow)">${winPolys}</g><g class="win-glass">${winPolys}</g></g>
           <g class="pv-fx" id="pv-fx" clip-path="url(#hf-pv-clip)">
@@ -1733,13 +1765,21 @@ class EnergyLibHouseFlowCard extends HTMLElement {
             <line class="bat-leader" x1="814" y1="658" x2="814" y2="708"/>
             <circle class="bat-anchor" cx="814" cy="658" r="3"/>
           </g>
+          <g class="bat-heat" id="bat-heat">
+            <ellipse class="heat-aura" cx="820" cy="620" rx="68" ry="60"/>
+            <path class="heat-wave w1" d="M 800 632 Q 794 614 801 598 Q 807 582 800 564"/>
+            <path class="heat-wave w2" d="M 822 636 Q 816 618 823 600 Q 829 584 822 566"/>
+            <path class="heat-wave w3" d="M 844 630 Q 839 612 845 596 Q 851 580 844 562"/>
+          </g>
           <g class="route ev-cable" id="route-ev">
             <path class="tube" d="${HOUSE_EV_CABLE}"/>
             <path class="pulse" d="${HOUSE_EV_CABLE}" pathLength="100" stroke-dasharray="22 200">${anim}</path>
             <path class="head" d="${HOUSE_EV_CABLE}" pathLength="100" stroke-dasharray="4 200">${anim}</path>
           </g>
           <g id="routes">${Object.entries(HOUSE_ROUTES).map(route).join("")}</g></svg>
-        <button class="battery" id="battery"><span class="state" id="bat-state"></span>
+        <button class="ev" id="ev" hidden><span class="state" id="ev-state"></span>
+          <span class="line"><span class="pw" id="ev-pw"></span></span></button>
+        <button class="battery" id="battery"><span class="state-row"><span class="state" id="bat-state"></span><span class="heat-pill" id="bat-heat-pill" hidden></span></span>
           <span class="line"><span class="soc" id="bat-soc"></span><span class="pw" id="bat-pw"></span></span></button></div>
         ${metric("load", 14.9)}${metric("grid", 38.3)}${metric("solar", 61.7)}
       </div>
@@ -1771,6 +1811,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     this.$("metric-grid").addEventListener("click", detail("grid", "grid_entity"));
     this.$("metric-solar").addEventListener("click", detail("solar", "solar_entity"));
     this.$("battery").addEventListener("click", detail("battery", "battery_entity"));
+    this.$("ev").addEventListener("click", () => (this.config.details?.ev ? this.openDetail("ev") : null));
     this.$("chip").addEventListener("click", open("running_entity"));
     this.$("mode").addEventListener("click", open(this.config.mode_select_entity ? "mode_select_entity" : "mode_entity"));
   }
@@ -1956,15 +1997,29 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       this._lastModel = { m, kind, kindText, reason, soc };
     }
 
-    // 2) Live 3D battery cabinet SOC fill.
+    // 2) Live 3D battery cabinet SOC fill + optional self-heating thermal effect.
+    const heatRaw = this.config.battery_heating_entity ? String(hass.states[this.config.battery_heating_entity]?.state || "").toLowerCase() : "";
+    const batHeating = m.battery !== "missing" && ["on", "heating", "true", "1"].includes(heatRaw);
+    const batHeatFx = this.$("bat-heat");
+    batHeatFx.classList.toggle("on", batHeating);
+    const heatPill = this.$("bat-heat-pill");
+    heatPill.hidden = !batHeating;
+    if (batHeating) {
+      const tMinState = this.config.battery_temp_min_entity ? hass.states[this.config.battery_temp_min_entity] : null;
+      const tMinNum = tMinState ? Number(tMinState.state) : NaN;
+      const tMinStr = Number.isFinite(tMinNum) ? ` · ${tMinNum.toFixed(1).replace(/\.0$/, "")}${tMinState.attributes?.unit_of_measurement || "°C"}` : "";
+      heatPill.textContent = `${t.heating || translate(hass, "dashboard").heating || "Heating"}${tMinStr}`;
+    }
     const batFx = this.$("bat-fx");
     const showBat = soc !== null && soc > 0;
     batFx.classList.toggle("on", showBat);
-    batFx.classList.toggle("active", showBat && (m.battery === "charging" || m.battery === "discharging"));
+    batFx.classList.toggle("active", showBat && (m.battery === "charging" || m.battery === "discharging" || batHeating));
     if (showBat) {
       const lowLimit = this.config.min_soc_entity ? Number(hass.states[this.config.min_soc_entity]?.state) : NaN;
       const isLow = soc <= (Number.isFinite(lowLimit) ? Math.max(lowLimit, HOUSE_SOC_LOW) : HOUSE_SOC_LOW);
-      const batColor = isLow ? HOUSE_SOC_COLORS.low : (HOUSE_SOC_COLORS[m.battery] || HOUSE_SOC_COLORS.standby);
+      const batColor = batHeating && m.battery === "standby"
+        ? "#ff6b35"
+        : isLow ? HOUSE_SOC_COLORS.low : (HOUSE_SOC_COLORS[m.battery] || HOUSE_SOC_COLORS.standby);
       batFx.style.setProperty("--bat-c", batColor);
       const face = socFace(Math.max(soc, 4));
       const ptStr = (p) => p.map((q) => q.map((n) => n.toFixed(1)).join(",")).join(" ");
@@ -1990,7 +2045,22 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       const winStrength = Math.min(0.85, (phase === "night" ? 0.42 : 0.28) + Math.min(w.load / 3000, 1) * 0.35);
       winFx.style.setProperty("--win-o", winStrength.toFixed(2));
     }
-    const evWatts = (this.config.ev_power_entities || []).reduce((sum, id) => sum + Math.max(stateWatts(hass, id) || 0, 0), 0);
+    const evPowerIds = this.config.ev_power_entities || [];
+    const evStatusIds = this.config.ev_status_entities || [];
+    const hasEv = evPowerIds.length > 0 || evStatusIds.length > 0;
+    const evWatts = evPowerIds.reduce((sum, id) => sum + Math.max(stateWatts(hass, id) || 0, 0), 0);
+    const evEl = this.$("ev");
+    evEl.hidden = !hasEv;
+    if (hasEv) {
+      const charging = evWatts >= FLOW_TOLERANCE_W;
+      evEl.classList.toggle("charging", charging);
+      const statusEntity = evStatusIds[0] && hass.states[evStatusIds[0]];
+      const statusText = statusEntity && !["unknown", "unavailable"].includes(statusEntity.state) && hass.formatEntityState
+        ? hass.formatEntityState(statusEntity) : (t.evCharger || "");
+      this.$("ev-state").textContent = charging ? (t.charging || statusText) : (statusText || t.evCharger || "");
+      const [evNum, evUnit] = splitWatts(evWatts);
+      this.$("ev-pw").innerHTML = `${evNum}<small>${evUnit}</small>`;
+    }
     const evRoute = this.$("route-ev");
     evRoute.classList.toggle("on", evWatts >= FLOW_TOLERANCE_W);
     if (evWatts >= FLOW_TOLERANCE_W) {
@@ -5241,6 +5311,8 @@ class EnergyLibTabsCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
     this.pages = null;
+    const desktop = Boolean(config.desktop);
+    this.classList.toggle("desktop", desktop);
     // Another page using this card (the gateway's home page) remembers its own.
     this.memoryKey = config.memory ? `${TABS_KEY}.${config.memory}` : TABS_KEY;
     let saved = 0;
@@ -5250,6 +5322,7 @@ class EnergyLibTabsCard extends HTMLElement {
     const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     root.innerHTML = `<style>
       :host{display:block;width:100%;max-width:760px;margin:0 auto}
+      :host(.desktop){max-width:1320px}
       /* HA's own variable also carries what its Android app reports; env() alone is 0 there. */
       /* Bottom navigation like a phone app (user decision 2026-11-23): the top of the
          screen goes to the house. Fixed to the screen bottom, across this card's width
@@ -5259,7 +5332,7 @@ class EnergyLibTabsCard extends HTMLElement {
         background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 94%,transparent);backdrop-filter:blur(8px);
         border-top:1px solid var(--divider-color,#333)}
       .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;min-width:0;padding:0 2px;border:0;border-radius:10px;cursor:pointer;
-        font:inherit;font-size:12px;font-weight:500;color:var(--secondary-text-color);background:none}
+        font:inherit;font-size:12px;font-weight:500;color:var(--secondary-text-color);background:none;transition:background .15s,color .15s}
       .tab .tl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .tab ha-icon{--mdc-icon-size:22px}
       .tab[aria-selected="true"]{color:var(--ink-primary,var(--primary-color))}
@@ -5270,6 +5343,19 @@ class EnergyLibTabsCard extends HTMLElement {
       .tab .dot[hidden]{display:none}
       .page{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;
         padding-bottom:calc(72px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+      /* Desktop top pill switcher + balanced 2-column panes per tab. */
+      :host(.desktop) .bar{position:static;left:auto;bottom:auto;width:fit-content;min-width:320px;margin:0 auto 16px;padding:4px;
+        border-radius:999px;border:1px solid color-mix(in srgb,var(--divider-color,#444) 65%,transparent);
+        background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 90%,transparent);box-shadow:0 2px 10px rgba(0,0,0,.14)}
+      :host(.desktop) .tab{flex-direction:row;gap:7px;min-height:38px;padding:0 22px;border-radius:999px;font-size:14px}
+      :host(.desktop) .tab:hover{color:var(--primary-text-color)}
+      :host(.desktop) .tab ha-icon{--mdc-icon-size:18px}
+      :host(.desktop) .tab[aria-selected="true"]{background:color-mix(in srgb,var(--primary-color,#03a9f4) 16%,transparent);font-weight:600}
+      :host(.desktop) .page{padding-bottom:16px}
+      :host(.desktop) .page.split-2-1{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+      :host(.desktop) .page.split-1-1{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+      :host(.desktop) .page.single{max-width:760px;margin:0 auto}
+      :host(.desktop) .col{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;align-content:start;min-width:0}
       .bar[hidden]{display:none}
       .cell{grid-column:span 12;min-width:0} .cell[hidden]{display:none}
       .cell.half{grid-column:span 6}
@@ -5319,10 +5405,11 @@ class EnergyLibTabsCard extends HTMLElement {
       return el;
     };
     this.pages = (this.config.tabs || []).map((tab) => tab.cards.map((card) => {
+      const { tab_col: tabCol, ...cleanCard } = card;
       const cell = document.createElement("div");
-      cell.className = Number(card.grid_options?.columns) === 6 ? "cell half" : "cell";
-      cell.append(make(card));
-      return { cell, card };
+      cell.className = Number(cleanCard.grid_options?.columns) === 6 ? "cell half" : "cell";
+      cell.append(make(cleanCard));
+      return { cell, card: cleanCard, tabCol };
     }));
     this.show(this.index);
   }
@@ -5369,7 +5456,19 @@ class EnergyLibTabsCard extends HTMLElement {
     if (!this.pages) return;
     const page = this.pages[index] || [];
     for (const p of page) this.update(p);
-    this.shadowRoot.getElementById("page").replaceChildren(...page.map((p) => p.cell));
+    const pageEl = this.shadowRoot.getElementById("page");
+    const tab = (this.config.tabs || [])[index] || {};
+    const right = page.filter((p) => p.tabCol === 1);
+    if (this.config.desktop && tab.split && right.length) {
+      const left = page.filter((p) => p.tabCol !== 1);
+      pageEl.className = `page ${tab.split === "2+1" ? "split-2-1" : "split-1-1"}`;
+      const colA = document.createElement("div"); colA.className = "col"; colA.append(...left.map((p) => p.cell));
+      const colB = document.createElement("div"); colB.className = "col"; colB.append(...right.map((p) => p.cell));
+      pageEl.replaceChildren(colA, colB);
+    } else {
+      pageEl.className = this.config.desktop ? "page single" : "page";
+      pageEl.replaceChildren(...page.map((p) => p.cell));
+    }
     window.scrollTo?.({ top: 0 });
   }
 

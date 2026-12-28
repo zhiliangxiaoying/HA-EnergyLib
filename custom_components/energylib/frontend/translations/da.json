@@ -126,7 +126,7 @@
     "dayUsed": "Brugt",
     "dayNoData": "Ingen registreringer for denne dag",
     "dayPrefix": "I dag",
-    "tabNow": "Nu",
+    "tabNow": "Hjem",
     "tabEnergy": "Energi",
     "tabControl": "Styring",
     "rangeTitle": "Batteriets område",
@@ -250,7 +250,8 @@
     "detailOff": "Slået fra",
     "outageNoData": "Der er endnu ingen registreringer, så det vides ikke, om der har været strømafbrydelser.",
     "outageNonePart": "Ingen strømafbrydelser i den registrerede tid. Inverteren var offline en del af tiden.",
-    "touUnreadable": "Planen på inverteren kan ikke vises her. Hvis du gemmer en ny, erstattes den."
+    "touUnreadable": "Planen på inverteren kan ikke vises her. Hvis du gemmer en ny, erstattes den.",
+    "heating": "Opvarmer"
   },
   "sankey": {
     "title": "Effektfordeling lige nu",

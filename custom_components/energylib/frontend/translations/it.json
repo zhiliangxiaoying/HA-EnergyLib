@@ -126,7 +126,7 @@
     "dayUsed": "Consumato",
     "dayNoData": "Nessun dato per questo giorno",
     "dayPrefix": "Oggi",
-    "tabNow": "Ora",
+    "tabNow": "Home",
     "tabEnergy": "Energia",
     "tabControl": "Controllo",
     "rangeTitle": "Intervallo batteria",
@@ -250,7 +250,8 @@
     "detailOff": "Disattivato",
     "outageNoData": "Ancora nessuna registrazione: non si sa se ci sono stati blackout.",
     "outageNonePart": "Nessun blackout nel tempo registrato; per una parte l'inverter era offline.",
-    "touUnreadable": "Il programma nell'inverter non può essere mostrato qui. Salvandone uno nuovo viene sostituito."
+    "touUnreadable": "Il programma nell'inverter non può essere mostrato qui. Salvandone uno nuovo viene sostituito.",
+    "heating": "Riscaldamento"
   },
   "sankey": {
     "title": "Ripartizione della potenza in tempo reale",

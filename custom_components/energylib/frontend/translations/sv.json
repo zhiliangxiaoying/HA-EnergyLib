@@ -126,7 +126,7 @@
     "dayUsed": "Använt",
     "dayNoData": "Inga uppgifter för den här dagen",
     "dayPrefix": "I dag",
-    "tabNow": "Nu",
+    "tabNow": "Hem",
     "tabEnergy": "Energi",
     "tabControl": "Styrning",
     "rangeTitle": "Batteriets område",
@@ -250,7 +250,8 @@
     "detailOff": "Avstängd",
     "outageNoData": "Det finns inga uppgifter ännu, så det är okänt om det har varit strömavbrott.",
     "outageNonePart": "Inga strömavbrott under den registrerade tiden. Växelriktaren var offline en del av tiden.",
-    "touUnreadable": "Växelriktarens schema kan inte visas här. Om du sparar ett nytt ersätts det."
+    "touUnreadable": "Växelriktarens schema kan inte visas här. Om du sparar ett nytt ersätts det.",
+    "heating": "Värmer"
   },
   "sankey": {
     "title": "Effektfördelning just nu",

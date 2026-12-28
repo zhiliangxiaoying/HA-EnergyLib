@@ -16,12 +16,19 @@ const defined = new Map();
 globalThis.HTMLElement = class {
   attachShadow() {
     const elements = new Map();
+    const periodBtns = ["live", "today", "yesterday"].map((period) => {
+      const btn = new Element();
+      btn.dataset = { period };
+      elements.set(`[data-period="${period}"]`, btn);
+      return btn;
+    });
     this.shadowRoot = {
       innerHTML: "",
       querySelector: (key) => {
         if (!elements.has(key)) elements.set(key, new Element());
         return elements.get(key);
       },
+      querySelectorAll: (key) => (key === "[data-period]" ? periodBtns : []),
     };
     return this.shadowRoot;
   }
@@ -122,20 +129,17 @@ card.setConfig(config);
 next({});
 assert.equal(draws, 5);
 
-// Strategy uses this device's renamed entities. With power readings only (no
-// counters, no controls) the live cards are spread over the columns: the power
-// split heads the second one, above the 24 h power chart.
+// Strategy uses this device's renamed entities: live house flow in Col 1,
+// daily curve in Col 2 (Statistics) with zero duplicate Sankey.
 const registry = { ...hass(0, 0, 0, 0), entities: {}, devices: {} };
 for (const [key, id] of Object.entries({ solar_power: "sensor.pv", battery_power: "sensor.bat", grid_power: "sensor.grid", load_power: "sensor.load" })) {
   registry.entities[id] = { platform: "energylib", device_id: "dev", entity_id: id, translation_key: key };
 }
 const view = buildView(registry, { id: "dev", name: "Inverter" }, translate(registry, "dashboard"), false);
-const cards = view.sections[0].cards;
-const index = cards.findIndex((c) => c.type === "custom:energylib-sankey");
-assert.ok(view.sections[0].cards.some((c) => c.type === "custom:energylib-house-flow"));
-// The live power split stays with "now", under the house and today's curve (11-23).
-assert.ok(index > cards.findIndex((c) => c.type === "custom:energylib-day-curve"));
-assert.equal(cards[index].solar_entity, "sensor.pv");
+assert.equal(view.sections[0].column_span, 3);
+assert.ok(view.sections[1].cards.some((c) => c.type === "custom:energylib-house-flow"));
+assert.equal(view.sections[2].cards[1].type, "custom:energylib-day-curve");
+assert.equal(JSON.stringify(view.sections).includes("custom:energylib-sankey"), false);
 
 // Energy period switching ("live" / "today" / "yesterday") via device energy counters.
 const { sankeyEnergyModel } = globalThis.window.energyLibDashboard;
@@ -201,12 +205,25 @@ energyCard.setPeriod("live");
 assert.equal(energyCard.shadowRoot.querySelector("h2").textContent, "实时功率分配 · 桑基图");
 assert.match(energySvg.attributes["aria-label"], /3\.00 kW/);
 
-// buildView passes energy counter entities when present on the device.
-registry.entities["sensor.pv_e"] = { platform: "energylib", device_id: "dev", entity_id: "sensor.pv_e", translation_key: "solar_energy" };
-registry.entities["sensor.load_e"] = { platform: "energylib", device_id: "dev", entity_id: "sensor.load_e", translation_key: "load_energy" };
-const viewWithEnergy = buildView(registry, { id: "dev", name: "Inverter" }, translate(registry, "dashboard"), false);
-const sankeyWithEnergy = viewWithEnergy.sections[0].cards.find((c) => c.type === "custom:energylib-sankey");
-assert.equal(sankeyWithEnergy.solar_energy_entity, "sensor.pv_e");
-assert.equal(sankeyWithEnergy.load_energy_entity, "sensor.load_e");
+// energy_only defaults to "today", hides the "live" tab, and refuses switching to "live".
+const energyOnlyCard = new Card();
+energyOnlyCard.setConfig({
+  ...config,
+  energy_only: true,
+  solar_energy_entity: "sensor.pv_e",
+  load_energy_entity: "sensor.load_e",
+});
+energyOnlyCard.hass = {
+  ...hass(3, -2, 0, 1),
+  async callWS(msg) {
+    return { change: wsData[msg.statistic_id] ?? 0 };
+  },
+};
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(energyOnlyCard.period, "today");
+assert.equal(energyOnlyCard.shadowRoot.querySelector('[data-period="live"]').hidden, true);
+assert.equal(energyOnlyCard.shadowRoot.querySelector("h2").textContent, "电量流向 · 桑基图");
+energyOnlyCard.setPeriod("live");
+assert.equal(energyOnlyCard.period, "today");
 
 process.stdout.write(JSON.stringify({ result: "passed" }));
