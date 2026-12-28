@@ -351,7 +351,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ["number.export_limit", "mdi:transmission-tower-export", "blue", [{ type: "numeric-input", style: "slider" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
     // Grid purchase limit sits beside grid charging (0 kW = unlimited).
-    ["number.grid_import_limit", "mdi:transmission-tower-import", "purple", [{ type: "numeric-input", style: "buttons" }]],
+    ["number.grid_import_limit", "mdi:transmission-tower-import", "cyan", [{ type: "numeric-input", style: "slider" }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "cyan", [{ type: "numeric-input", style: "slider" }]],
     ["number.max_charge_current", "mdi:current-dc", "light-blue", [{ type: "numeric-input", style: "slider" }]],
