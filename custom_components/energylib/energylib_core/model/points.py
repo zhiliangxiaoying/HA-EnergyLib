@@ -365,8 +365,8 @@ CONTROLS = (
     Control("ev_battery_charging", "switch", maximum=1, advanced=True),
     # 0 kW turns the limit off (protocol range 0-1000 kW).
     Control("ev_grid_max_power", "number", maximum=1000, step=0.1, advanced=True),
-    # Grid purchase limit of an inverter behind an EMS (kW; device default 1 kW).
-    Control("grid_import_limit", "number", maximum=65.5, step=0.1, advanced=True),
+    # Grid purchase limit (kW; 0 = unlimited; Sinexcel 0x31CA/0x31CC, Shenggerui 0xA108).
+    Control("grid_import_limit", "number", maximum=65.5, step=0.1),
 )
 DRAFTS = (
     Control("remote_target_power", "number", step=0.1, power_range="unipolar"),

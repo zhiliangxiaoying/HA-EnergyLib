@@ -350,12 +350,12 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ["switch.export_limit_enable", "mdi:transmission-tower-off", "indigo", [{ type: "toggle" }]],
     ["number.export_limit", "mdi:transmission-tower-export", "blue", [{ type: "numeric-input", style: "slider" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
+    // Grid purchase limit sits beside grid charging (0 kW = unlimited).
+    ["number.grid_import_limit", "mdi:transmission-tower-import", "purple", [{ type: "numeric-input", style: "buttons" }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "cyan", [{ type: "numeric-input", style: "slider" }]],
     ["number.max_charge_current", "mdi:current-dc", "light-blue", [{ type: "numeric-input", style: "slider" }]],
     ["number.max_discharge_current", "mdi:current-dc", "deep-purple", [{ type: "numeric-input", style: "slider" }]],
-    // Grid purchase limit of an inverter behind an EMS (advanced, starts disabled).
-    ["number.grid_import_limit", "mdi:transmission-tower-import", "purple", [{ type: "numeric-input", style: "buttons" }]],
   ].filter(([key]) => !skip.includes(key)).flatMap(([key, icon, color, features]) => {
     // Settings are half width, so two sit side by side on the phone pages as in a
     // section on the web (the mode selector stays full width).
