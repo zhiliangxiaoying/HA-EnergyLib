@@ -2000,27 +2000,61 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     this.style.removeProperty("--bleed-top");
     this.style.removeProperty("--bleed-left");
     this.style.removeProperty("--bleed-right");
+    this.style.removeProperty("margin-top");
     const r = this.getBoundingClientRect();
     const right = window.innerWidth - r.right;
-    if (!r.width || window.innerWidth >= 768 || r.left > 24 || right > 24) return;
+    if (!r.width || window.innerWidth >= 768 || r.left > 32 || right > 32) return;
     this.style.setProperty("--bleed-left", `${Math.max(r.left, 0)}px`);
     this.style.setProperty("--bleed-right", `${Math.max(right, 0)}px`);
-    // Pull flush against HA's actual .header bottom edge (covers all view/section/grid top padding).
+    // Pull <ha-card> flush against HA's top .header bottom edge using closed-loop measurement.
     let cur = this, header = null, scrolled = (window.scrollY || 0) > 2;
     while (cur) {
       if (cur.scrollTop > 2) scrolled = true;
       if (cur.tagName === "HUI-ROOT") {
-        header = cur.shadowRoot?.querySelector(".header");
+        header = cur.shadowRoot?.querySelector(".toolbar") || cur.shadowRoot?.querySelector(".header");
         break;
       }
       cur = cur.parentElement || cur.getRootNode?.()?.host;
     }
-    if (header && !scrolled) {
-      const topGap = Math.ceil(r.top - header.getBoundingClientRect().bottom);
-      if (topGap > 0 && topGap <= 56) this._bleedTop = topGap;
-      else this._bleedTop = 0; // offline banner visible above us or already flush
+    if (!header && typeof document !== "undefined") {
+      const hr = document.querySelector("home-assistant")
+        ?.shadowRoot?.querySelector("home-assistant-main")
+        ?.shadowRoot?.querySelector("partial-panel-resolver")
+        ?.querySelector("ha-panel-lovelace")
+        ?.shadowRoot?.querySelector("hui-root");
+      header = hr?.shadowRoot?.querySelector(".toolbar") || hr?.shadowRoot?.querySelector(".header") || null;
     }
-    if (this._bleedTop > 0) this.style.setProperty("--bleed-top", `${this._bleedTop}px`);
+    const card = this.shadowRoot?.querySelector("ha-card") || this;
+    if (header && !scrolled) {
+      const hdrBot = header.getBoundingClientRect().bottom;
+      const gap = Math.ceil(card.getBoundingClientRect().top - hdrBot);
+      if (gap > 0 && gap <= 72) {
+        this._bleedTop = gap;
+        this.style.setProperty("--bleed-top", `${gap}px`);
+        // Closed-loop check: if negative margin on ha-card didn't close the full gap, compensate.
+        const rem = Math.ceil(card.getBoundingClientRect().top - hdrBot);
+        if (rem > 0 && gap + rem <= 72) {
+          this._bleedTop = gap + rem;
+          this.style.setProperty("--bleed-top", `${this._bleedTop}px`);
+          if (Math.ceil(card.getBoundingClientRect().top - hdrBot) > 0) {
+            this.style.removeProperty("--bleed-top");
+            this.style.marginTop = `-${gap}px`;
+            this._bleedHost = gap;
+          } else {
+            this._bleedHost = 0;
+          }
+        } else {
+          this._bleedHost = 0;
+        }
+      } else {
+        this._bleedTop = 0;
+        this._bleedHost = 0;
+      }
+    } else if (this._bleedHost > 0) {
+      this.style.marginTop = `-${this._bleedHost}px`;
+    } else if (this._bleedTop > 0) {
+      this.style.setProperty("--bleed-top", `${this._bleedTop}px`);
+    }
   }
 
   connectedCallback() {
@@ -2031,11 +2065,13 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       this._bleedRo.observe(this);
     }
     requestAnimationFrame(() => this.bleed());
+    this._bleedTimer = setTimeout(() => this.bleed(), 250);
   }
 
   disconnectedCallback() {
     window.removeEventListener("resize", this.onResize);
     this._bleedRo?.disconnect();
+    if (this._bleedTimer) { clearTimeout(this._bleedTimer); this._bleedTimer = null; }
     this.closeWhatHappening(false);
   }
 
