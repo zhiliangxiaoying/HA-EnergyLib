@@ -1946,20 +1946,22 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     if (!r.width || window.innerWidth >= 768 || r.left > 24 || right > 24) return;
     this.style.setProperty("--bleed-left", `${Math.max(r.left, 0)}px`);
     this.style.setProperty("--bleed-right", `${Math.max(right, 0)}px`);
-    // Pull flush against HA's top bar by cancelling hui-sections-view .container padding-top (~24px)
-    // when no offline banner sits above us (scroll- and safe-area-independent).
-    let cur = this, container = null;
+    // Pull flush against HA's actual .header bottom edge (covers all view/section/grid top padding).
+    let cur = this, header = null, scrolled = (window.scrollY || 0) > 2;
     while (cur) {
-      if (cur.tagName === "HUI-SECTIONS-VIEW") {
-        container = cur.shadowRoot?.querySelector(".container");
+      if (cur.scrollTop > 2) scrolled = true;
+      if (cur.tagName === "HUI-ROOT") {
+        header = cur.shadowRoot?.querySelector(".header");
         break;
       }
       cur = cur.parentElement || cur.getRootNode?.()?.host;
     }
-    if (container) {
-      const topGap = Math.round(r.top - container.getBoundingClientRect().top);
-      if (topGap > 0 && topGap <= 40) this.style.setProperty("--bleed-top", `${topGap}px`);
+    if (header && !scrolled) {
+      const topGap = Math.ceil(r.top - header.getBoundingClientRect().bottom);
+      if (topGap > 0 && topGap <= 56) this._bleedTop = topGap;
+      else this._bleedTop = 0; // offline banner visible above us or already flush
     }
+    if (this._bleedTop > 0) this.style.setProperty("--bleed-top", `${this._bleedTop}px`);
   }
 
   connectedCallback() {
