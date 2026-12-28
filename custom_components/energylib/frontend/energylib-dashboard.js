@@ -694,7 +694,11 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
 
 class EnergyLibDashboardStrategy extends HTMLElement {
   static async generate(config, hass) {
-    await loadLanguage(language(hass));
+    const withTimeout = (promise, ms) => Promise.race([
+      promise,
+      new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+    ]);
+    await withTimeout(loadLanguage(language(hass)), 5000);
     const t = translate(hass, "dashboard");
     const devices = energyLibDevices(hass);
     if (!devices.length) {
@@ -704,9 +708,12 @@ class EnergyLibDashboardStrategy extends HTMLElement {
       };
     }
     // HA's Energy page settings: its cards are used where they cover this inverter.
+    // Bounded with a short timeout so a reconnecting WS during HA restart never hangs the spinner.
     let energyPrefs = null;
     try {
-      energyPrefs = hass.callWS ? await hass.callWS({ type: "energy/get_prefs" }) : null;
+      energyPrefs = hass.callWS
+        ? await withTimeout(hass.callWS({ type: "energy/get_prefs" }), 2500)
+        : null;
     } catch (e) { /* not set up, or not allowed: our own charts */ }
     return {
       title: "EnergyLIB",
@@ -748,6 +755,58 @@ if (typeof window !== "undefined") {
   window.customCardFeatures = window.customCardFeatures || [];
   if (!window.customCardFeatures.some((f) => f.type === "energylib-number-input")) {
     window.customCardFeatures.push({ type: "energylib-number-input", name: "EnergyLIB Number Input" });
+  }
+  // Recover automatically if an open browser tab stays stuck on <hass-loading-screen>
+  // after Home Assistant restarts and reconnects its WebSocket.
+  if (!window.__energylibReconnectGuard && typeof document !== "undefined" && typeof window.addEventListener === "function") {
+    window.__energylibReconnectGuard = true;
+    const RELOAD_KEY = "energylib.reconnectReloadAt";
+    let wasDisconnected = false;
+    let timer = null;
+    const inspectSpinner = () => {
+      const ha = document.querySelector("home-assistant");
+      const main = ha?.shadowRoot?.querySelector("home-assistant-main");
+      const resolver = main?.shadowRoot?.querySelector("partial-panel-resolver");
+      if (!resolver) return { stuck: false, panel: null };
+      if (resolver.querySelector("hass-loading-screen")) return { stuck: true, panel: null };
+      const panel = resolver.querySelector("ha-panel-lovelace");
+      if (panel?.shadowRoot?.querySelector("hass-loading-screen")) return { stuck: true, panel };
+      return { stuck: false, panel };
+    };
+    const safeReload = () => {
+      try {
+        const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+        if (Date.now() - last < 30000) return;
+        sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+      } catch { /* storage unavailable */ }
+      window.location?.reload?.();
+    };
+    const checkAndRecover = () => {
+      const first = inspectSpinner();
+      if (!first.stuck) return;
+      if (first.panel && typeof first.panel._fetchConfig === "function") {
+        try { first.panel._fetchConfig(false); } catch { /* fall through to reload */ }
+      }
+      timer = setTimeout(() => {
+        if (inspectSpinner().stuck) safeReload();
+      }, 3000);
+    };
+    window.addEventListener("connection-status", (ev) => {
+      const status = ev?.detail;
+      if (status === "disconnected") {
+        wasDisconnected = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+        return;
+      }
+      if (status !== "connected" || !wasDisconnected) return;
+      wasDisconnected = false;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(checkAndRecover, 2500);
+    });
+    // Also recover if the page itself was opened mid-restart and got stuck on the spinner.
+    setTimeout(() => {
+      if (!wasDisconnected && inspectSpinner().stuck) checkAndRecover();
+    }, 8000);
   }
 }
 window.customStrategies = window.customStrategies || [];

@@ -43,6 +43,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config) -> bool:
     await async_register_dashboard(hass)
+    if hass.config_entries.async_entries(DOMAIN):
+        await async_register_panel(hass)
     return True
 
 
