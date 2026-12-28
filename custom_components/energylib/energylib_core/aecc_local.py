@@ -91,6 +91,7 @@ KEYS = (
 TS_DEVICE_TYPE = 131
 TS_SLAVE = 1  # protocol default (0xA032 sets 1-254)
 TS_ENERGY_INTERVAL = 60  # seconds between energy counter reads
+TS_ALARM_START, TS_ALARM_COUNT, TS_ALARM_HEAT_COUNT = 0x75A5, 8, 15
 # Live blocks, read every poll: (first address, register count), at most 32 words each.
 TS_LIVE_BLOCKS = (
     (0x7530, 23),  # battery V/I/SOC, PV1-PV4
@@ -98,7 +99,7 @@ TS_LIVE_BLOCKS = (
     (0x756A, 3),  # grid voltage A, frequency
     (0x7584, 3),  # grid-side CT power per phase
     (0x7594, 2),  # startup and output state
-    (0x75A5, 15),  # alarm bits (0x75A5-0x75AC) .. BMS heating film status (0x75B3)
+    (TS_ALARM_START, TS_ALARM_HEAT_COUNT),  # alarms (0x75A5-0x75AC) .. BMS heat (0x75B3)
 )
 TS_ENERGY_BLOCKS = (
     (0xCB4F, 1),  # today's PV generation (0.1 kWh, U16)
@@ -685,6 +686,7 @@ class AeccLocalRuntime:
         self._mode_words = None
         self._startup = None
         self._tou_enabled = {}
+        self._alarm_block_count = TS_ALARM_HEAT_COUNT
         # Devices the EMS manages (from EnergyParameter).
         self.accessories = {}  # (kind, serial) -> {"values": ..., "attributes": ...}
         self._accessory_keys = frozenset()
@@ -773,8 +775,20 @@ class AeccLocalRuntime:
             try:
                 values[start] = await self.client.read_registers(TS_SLAVE, start, count)
             except AeccLocalError as err:
+                last_err = err
+                # Older pre-V2.7.0 firmware may not expose 0x75B3: fall back to the
+                # 8 alarm registers so alarms never go missing on those inverters.
+                if start == TS_ALARM_START and count == TS_ALARM_HEAT_COUNT:
+                    try:
+                        values[start] = await self.client.read_registers(
+                            TS_SLAVE, TS_ALARM_START, TS_ALARM_COUNT
+                        )
+                        self._alarm_block_count = TS_ALARM_COUNT
+                        continue
+                    except AeccLocalError as fallback_err:
+                        last_err = fallback_err
                 values[start] = None  # this block unknown, the others still shown
-                error = str(err)
+                error = str(last_err)
         read = sum(v is not None for v in values.values())
         if not read:
             raise AeccLocalError(error or "No register answers")
@@ -787,8 +801,12 @@ class AeccLocalRuntime:
     async def _refresh(self, enabled, *, force=False):
         now = time.monotonic()
         if self.registers:
+            live_blocks = tuple(
+                (start, self._alarm_block_count if start == TS_ALARM_START else count)
+                for start, count in TS_LIVE_BLOCKS
+            )
             try:
-                blocks, frames, error = await self._read_blocks(TS_LIVE_BLOCKS)
+                blocks, frames, error = await self._read_blocks(live_blocks)
             except AeccLocalError as err:
                 self.register_error = str(err)
                 # Offline: the alarms are unknown, not the last "normal".

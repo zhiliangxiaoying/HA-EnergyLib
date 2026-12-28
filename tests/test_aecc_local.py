@@ -446,6 +446,19 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             data = await runtime.refresh(set(keys) - set(aecc_local.PHASE_KEYS))
             self.assertEqual(runtime.last_frame_count, live)
             self.assertGreater(data["solar_energy"], 2000)
+            # Pre-V2.7.0 firmware rejecting 0x75A5..0x75B3 falls back to 8 alarm words cleanly.
+            original_read = runtime.client.read_registers
+
+            async def reject_extended(slave, start, count):
+                if start == aecc_local.TS_ALARM_START and count == aecc_local.TS_ALARM_HEAT_COUNT:
+                    raise AeccLocalError("Illegal address")
+                return await original_read(slave, start, count)
+
+            runtime.client.read_registers = reject_extended
+            fallback = await runtime.refresh({"alarm_status", "battery_heating"})
+            self.assertEqual(fallback["alarm_status"], "normal")
+            self.assertIsNone(fallback["battery_heating"])
+            self.assertEqual(runtime._alarm_block_count, aecc_local.TS_ALARM_COUNT)
         finally:
             await runtime.close()
 
