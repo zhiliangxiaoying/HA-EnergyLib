@@ -1946,21 +1946,35 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     if (!r.width || window.innerWidth >= 768 || r.left > 24 || right > 24) return;
     this.style.setProperty("--bleed-left", `${Math.max(r.left, 0)}px`);
     this.style.setProperty("--bleed-right", `${Math.max(right, 0)}px`);
-    const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")) || 56;
-    const topGap = r.top - headerH;
-    if ((window.scrollY || 0) === 0 && topGap > 0 && topGap <= 24) {
-      this.style.setProperty("--bleed-top", `${topGap}px`);
+    // Pull flush against HA's top bar by cancelling hui-sections-view .container padding-top (~24px)
+    // when no offline banner sits above us (scroll- and safe-area-independent).
+    let cur = this, container = null;
+    while (cur) {
+      if (cur.tagName === "HUI-SECTIONS-VIEW") {
+        container = cur.shadowRoot?.querySelector(".container");
+        break;
+      }
+      cur = cur.parentElement || cur.getRootNode?.()?.host;
+    }
+    if (container) {
+      const topGap = Math.round(r.top - container.getBoundingClientRect().top);
+      if (topGap > 0 && topGap <= 40) this.style.setProperty("--bleed-top", `${topGap}px`);
     }
   }
 
   connectedCallback() {
     this.onResize = this.onResize || (() => this.bleed());
     window.addEventListener("resize", this.onResize);
+    if (typeof ResizeObserver !== "undefined") {
+      this._bleedRo = this._bleedRo || new ResizeObserver(() => this.bleed());
+      this._bleedRo.observe(this);
+    }
     requestAnimationFrame(() => this.bleed());
   }
 
   disconnectedCallback() {
     window.removeEventListener("resize", this.onResize);
+    this._bleedRo?.disconnect();
     this.closeWhatHappening(false);
   }
 
