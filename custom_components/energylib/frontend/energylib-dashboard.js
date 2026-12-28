@@ -671,8 +671,12 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
         visibility: [NARROW],
         // Across the whole width where HA has two columns (a tablet).
         column_span: 3,
-        cards: [banner, {
-          type: "custom:energylib-tabs",
+        cards: [
+          banner.entities.length
+            ? { ...banner, visibility: banner.entities.map((entity) => ({ condition: "state", entity, state: "unavailable" })) }
+            : banner,
+          {
+            type: "custom:energylib-tabs",
           // A page with nothing on it (a read-only source has no control page) is left out.
           tabs: [
             { title: t.tabNow, icon: "mdi:home", cards: phoneNow,
@@ -1631,7 +1635,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
       :host(.light.sky-night){--sky:linear-gradient(180deg,rgba(68,98,158,.36) 0%,rgba(114,138,186,.18) 52%,transparent 84%)}
       ha-card{overflow:hidden;position:relative;border-color:color-mix(in srgb,var(--divider-color,#fff) 14%,transparent)}
       :host(.frameless) ha-card{background:none;border:none;box-shadow:none;border-radius:0;
-        margin:0 calc(-1 * var(--bleed-right,0px)) 0 calc(-1 * var(--bleed-left,0px))}
+        margin:calc(-1 * var(--bleed-top,0px)) calc(-1 * var(--bleed-right,0px)) 0 calc(-1 * var(--bleed-left,0px))}
       /* Edge to edge on a phone: the picture's own dark backdrop fades into the page at
          the top and bottom, and the sides are the screen's edges. */
       :host(.frameless) .stage{max-width:none}
@@ -1934,6 +1938,7 @@ class EnergyLibHouseFlowCard extends HTMLElement {
   // Only on a phone-width page; on a tablet the column stays centred.
   bleed() {
     if (!this.config?.frameless) return;
+    this.style.removeProperty("--bleed-top");
     this.style.removeProperty("--bleed-left");
     this.style.removeProperty("--bleed-right");
     const r = this.getBoundingClientRect();
@@ -1941,6 +1946,11 @@ class EnergyLibHouseFlowCard extends HTMLElement {
     if (!r.width || window.innerWidth >= 768 || r.left > 24 || right > 24) return;
     this.style.setProperty("--bleed-left", `${Math.max(r.left, 0)}px`);
     this.style.setProperty("--bleed-right", `${Math.max(right, 0)}px`);
+    const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")) || 56;
+    const topGap = r.top - headerH;
+    if ((window.scrollY || 0) === 0 && topGap > 0 && topGap <= 24) {
+      this.style.setProperty("--bleed-top", `${topGap}px`);
+    }
   }
 
   connectedCallback() {
@@ -5569,7 +5579,7 @@ class EnergyLibTabsCard extends HTMLElement {
 
   update({ cell, card }) {
     cell.firstElementChild.hass = this._hass;
-    cell.hidden = !(card.visibility || []).every((c) => this.holds(c));
+    cell.hidden = Boolean(cell.firstElementChild.hidden) || !(card.visibility || []).every((c) => this.holds(c));
   }
 
   show(index) {
