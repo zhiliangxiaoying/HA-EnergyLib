@@ -365,10 +365,10 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     // Custom grid icons: energylib:grid-export = →塔 (export/feed-in),
     // energylib:grid-import = ←塔 (import/purchase).
     ["switch.export_limit_enable", "mdi:transmission-tower-off", "blue", [{ type: "toggle" }]],
-    ["number.export_limit", "energylib:grid-export", "blue", [{ type: "numeric-input", style: "buttons" }]],
+    ["number.export_limit", "energylib:grid-export", "blue", [{ type: "custom:energylib-number-input" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
     // Grid purchase limit sits beside grid charging (0 kW = unlimited).
-    ["number.grid_import_limit", "energylib:grid-import", "deep-orange", [{ type: "numeric-input", style: "buttons" }]],
+    ["number.grid_import_limit", "energylib:grid-import", "deep-orange", [{ type: "custom:energylib-number-input" }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "indigo", [{ type: "numeric-input", style: "slider" }]],
     ["number.max_charge_current", "mdi:current-dc", "light-green", [{ type: "numeric-input", style: "slider" }]],
@@ -435,7 +435,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       ["switch.ev_green_priority", "mdi:leaf", "green", [{ type: "toggle" }]],
       ["switch.ev_plug_and_charge", "mdi:power-plug", "teal", [{ type: "toggle" }]],
       ["switch.ev_battery_charging", "mdi:home-battery", "cyan", [{ type: "toggle" }]],
-      ["number.ev_grid_max_power", "energylib:grid-import", "purple", [{ type: "numeric-input", style: "buttons" }]],
+      ["number.ev_grid_max_power", "energylib:grid-import", "purple", [{ type: "custom:energylib-number-input" }]],
     ].map(([key, icon, color, features]) => tile(ev[key], icon, color,
       { features, ...(key === "select.ev_charge_mode" ? {} : { grid_options: { columns: 6 } }) })));
     // A charger without settings (an EMS's charger is read only) adds nothing here.
@@ -737,7 +737,15 @@ customElements.whenDefined("home-assistant").then(() => {
   if (!customElements.get("energylib-detail-list")) customElements.define("energylib-detail-list", EnergyLibDetailList);
   if (!customElements.get("energylib-dispatch-entry")) customElements.define("energylib-dispatch-entry", EnergyLibDispatchEntry);
   if (!customElements.get("energylib-outages")) customElements.define("energylib-outages", EnergyLibOutageCard);
+  if (!customElements.get("energylib-number-input")) customElements.define("energylib-number-input", EnergyLibNumberInputFeature);
 });
+
+if (typeof window !== "undefined") {
+  window.customCardFeatures = window.customCardFeatures || [];
+  if (!window.customCardFeatures.some((f) => f.type === "energylib-number-input")) {
+    window.customCardFeatures.push({ type: "energylib-number-input", name: "EnergyLIB Number Input" });
+  }
+}
 window.customStrategies = window.customStrategies || [];
 if (!window.customStrategies.some((s) => s.type === "energylib")) {
   window.customStrategies.push({
@@ -5888,5 +5896,185 @@ class EnergyLibDispatchCard extends HTMLElement {
     const remaining = Number.isFinite(end) ? Math.max(0, Math.ceil((end - Date.now()) / 1000)) : 0;
     text("remaining", running && Number.isFinite(end) ? remaining ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}` : t.pending : "");
     text("end", `${t.until}: ${Number.isFinite(end) && stoppable ? new Date(end).toLocaleString() : stoppable ? t.noEnd : ["idle", "stopped", "completed"].includes(status) ? t.noTask : t.unknown}`);
+  }
+}
+
+// Editable numeric stepper feature for HA native tile cards: keeps the exact
+// look of ha-control-number-buttons (- value +) while letting the user click
+// the center value to type an exact number directly.
+class EnergyLibNumberInputFeature extends HTMLElement {
+  setConfig(config) {
+    this._config = config || {};
+    this._editing = false;
+    if (this.shadowRoot) return;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host { display: block; width: 100%; }
+      .bar {
+        display: flex; align-items: center; width: 100%; box-sizing: border-box;
+        height: var(--feature-height, 42px); border-radius: var(--feature-border-radius, 12px);
+        background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
+        border: 1px solid transparent; overflow: hidden;
+        transition: border-color .15s ease, background .15s ease;
+      }
+      .bar:focus-within {
+        border-color: var(--primary-color, #03a9f4);
+        background: color-mix(in srgb, var(--secondary-text-color) 20%, transparent);
+      }
+      .bar.disabled { opacity: .45; pointer-events: none; }
+      button.step {
+        flex: 0 0 42px; height: 100%; border: 0; background: none; padding: 0;
+        color: var(--primary-text-color); font: inherit; font-size: 20px; line-height: 1;
+        cursor: pointer; display: flex; align-items: center; justify-content: center;
+        user-select: none; transition: background .12s ease;
+      }
+      button.step:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+      }
+      button.step:disabled { opacity: .3; cursor: default; }
+      .mid {
+        flex: 1 1 0; min-width: 0; height: 100%; padding: 0 4px; cursor: text;
+        display: flex; align-items: center; justify-content: center; gap: 3px;
+      }
+      input {
+        border: 0; outline: none; background: transparent; padding: 0; margin: 0;
+        color: var(--primary-text-color); font: inherit; font-size: 14px; font-weight: 500;
+        text-align: right; font-variant-numeric: tabular-nums; min-width: 2.4ch; max-width: 100%;
+      }
+      .mid.no-unit input { text-align: center; }
+      .unit { font-size: 13px; color: var(--secondary-text-color); user-select: none; white-space: nowrap; }
+    </style>
+    <div class="bar" id="bar">
+      <button type="button" class="step" id="dec" aria-label="-">−</button>
+      <div class="mid" id="mid">
+        <input id="val" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" />
+        <span class="unit" id="unit"></span>
+      </div>
+      <button type="button" class="step" id="inc" aria-label="+">+</button>
+    </div>`;
+    const bar = root.getElementById("bar");
+    const inp = root.getElementById("val");
+    const stop = (e) => e.stopPropagation();
+    bar.addEventListener("click", stop);
+    bar.addEventListener("pointerdown", stop);
+    root.getElementById("dec").addEventListener("click", () => this._nudge(-1));
+    root.getElementById("inc").addEventListener("click", () => this._nudge(1));
+    root.getElementById("mid").addEventListener("click", (e) => {
+      if (e.target !== inp) { inp.focus(); inp.select(); }
+    });
+    inp.addEventListener("focus", () => {
+      this._editing = true;
+      inp.select();
+    });
+    inp.addEventListener("input", () => this._resizeInput());
+    inp.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") { e.preventDefault(); this._commit(); inp.blur(); }
+      else if (e.key === "Escape") { e.preventDefault(); this._editing = false; this._render(); inp.blur(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); this._nudge(1); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); this._nudge(-1); }
+    });
+    inp.addEventListener("blur", () => {
+      if (this._editing) this._commit();
+    });
+  }
+
+  set hass(hass) { this._hass = hass; this._render(); }
+  set context(ctx) { this._context = ctx; this._render(); }
+  set stateObj(obj) { this._stateObj = obj; this._render(); }
+
+  _entity() {
+    const id = this._context?.entity_id || this._stateObj?.entity_id || this._config?.entity;
+    const obj = (id && this._hass?.states?.[id]) || this._stateObj || null;
+    return { id, obj };
+  }
+
+  _meta(obj) {
+    const a = obj?.attributes || {};
+    const step = Number(a.step) > 0 ? Number(a.step) : 1;
+    const stepStr = String(step);
+    const decimals = stepStr.includes(".") ? stepStr.split(".")[1].length : 0;
+    const min = Number.isFinite(Number(a.min)) ? Number(a.min) : -Infinity;
+    const max = Number.isFinite(Number(a.max)) ? Number(a.max) : Infinity;
+    const cur = Number(obj?.state);
+    return { step, decimals, min, max, cur, unit: a.unit_of_measurement || "" };
+  }
+
+  _fmt(val, decimals) {
+    if (!Number.isFinite(val)) return "";
+    return decimals > 0 ? Number(val.toFixed(decimals)).toString() : String(Math.round(val));
+  }
+
+  _clamp(val, { min, max, decimals }) {
+    const clamped = Math.min(max, Math.max(min, val));
+    const factor = 10 ** decimals;
+    return Math.round(clamped * factor) / factor;
+  }
+
+  _resizeInput() {
+    const inp = this.shadowRoot?.getElementById("val");
+    if (!inp) return;
+    inp.style.width = `${Math.max(2.4, inp.value.length + 0.6)}ch`;
+  }
+
+  _write(value) {
+    const { id, obj } = this._entity();
+    if (!id || !obj || !this._hass?.callService) return;
+    const m = this._meta(obj);
+    const next = this._clamp(value, m);
+    if (!Number.isFinite(next)) return;
+    const domain = id.split(".")[0];
+    this._hass.callService(domain, "set_value", { entity_id: id, value: next });
+  }
+
+  _nudge(dir) {
+    const { obj } = this._entity();
+    if (!obj) return;
+    const m = this._meta(obj);
+    if (!Number.isFinite(m.cur)) return;
+    this._editing = false;
+    const next = this._clamp(m.cur + dir * m.step, m);
+    const inp = this.shadowRoot?.getElementById("val");
+    if (inp) { inp.value = this._fmt(next, m.decimals); this._resizeInput(); }
+    if (next !== m.cur) this._write(next);
+  }
+
+  _commit() {
+    this._editing = false;
+    const { obj } = this._entity();
+    const inp = this.shadowRoot?.getElementById("val");
+    if (!obj || !inp) return;
+    const m = this._meta(obj);
+    const parsed = Number(inp.value.trim().replace(",", "."));
+    if (!Number.isFinite(parsed)) { this._render(); return; }
+    const next = this._clamp(parsed, m);
+    inp.value = this._fmt(next, m.decimals);
+    this._resizeInput();
+    if (next !== m.cur) this._write(next);
+  }
+
+  _render() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const { obj } = this._entity();
+    const bar = root.getElementById("bar");
+    const mid = root.getElementById("mid");
+    const inp = root.getElementById("val");
+    const unitEl = root.getElementById("unit");
+    const dec = root.getElementById("dec");
+    const inc = root.getElementById("inc");
+    const unavailable = !obj || ["unavailable", "unknown"].includes(obj.state);
+    bar.classList.toggle("disabled", unavailable);
+    const m = this._meta(obj);
+    unitEl.textContent = m.unit;
+    unitEl.hidden = !m.unit;
+    mid.classList.toggle("no-unit", !m.unit);
+    if (!this._editing) {
+      inp.value = unavailable ? "—" : this._fmt(m.cur, m.decimals);
+      this._resizeInput();
+    }
+    inp.disabled = unavailable;
+    dec.disabled = unavailable || (Number.isFinite(m.cur) && m.cur <= m.min);
+    inc.disabled = unavailable || (Number.isFinite(m.cur) && m.cur >= m.max);
   }
 }
