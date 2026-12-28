@@ -1,6 +1,6 @@
 # EnergyLIB user guide
 
-For version `0.8.43.dev1` and EnergyLIB inverters connected through a data logger.
+For version `0.8.43` and EnergyLIB inverters connected through a data logger.
 [中文使用手册](USER_GUIDE.zh-Hans.md)
 
 The pages follow Home Assistant's language. Entity names use the system language

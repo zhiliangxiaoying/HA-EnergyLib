@@ -4,10 +4,17 @@
   "after_dependencies": [
     "lovelace"
   ],
+  "categories": [
+    "energy.solar_batteries",
+    "energy.ev_charging"
+  ],
   "codeowners": [
     "@zhiliangxiaoying"
   ],
   "config_flow": true,
+  "connectivity": [
+    "modbus"
+  ],
   "dependencies": [
     "frontend",
     "http",
@@ -18,7 +25,7 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/zhiliangxiaoying/HA-EnergyLib/issues",
   "requirements": [],
-  "version": "0.8.43.dev1",
+  "version": "0.8.43",
   "zeroconf": [
     "_energylib._tcp.local.",
     {

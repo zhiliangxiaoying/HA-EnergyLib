@@ -1,7 +1,12 @@
 # Changelog
 
-## 0.8.43.dev1
+## 0.8.43 (2026-12-28)
 
+- Manifest metadata ready for Home Assistant Marketplace (`categories`, `connectivity`) and first formal release (`0.8.43`).
+- New optional diagnostic sensors (disabled by default): six daily energy counters (solar, grid import/export, battery charge/discharge, load; daily solar also on local-interface pass-through devices) and per-string PV1–PV4 voltage and current (PV1–PV3 on local-interface pass-through devices; night dark-current drift clamps to 0).
+- New advanced control (disabled by default): Modbus grid purchase limit (`grid_import_limit`, automatically toggling its enable register; 0 disables the limit), matching local-interface devices.
+- Local-interface pass-through devices: added maximum SOC limit (`max_soc`, 50–100 %, checked against min/backup SOC) and controllable switches for EMS-managed smart plugs and water heaters (when control access is enabled).
+- Overview polish: separate inverter power status indicator and confirmed power action button, inverter detail sheet, narrow-phone 4-tab layout fix, ghost-click guard on sheets, and proper back navigation state.
 - Negative daily energy changes from Home Assistant's statistics (after a counter dip or reset) now clamp to 0 everywhere on the EnergyLIB page, so the curve's summary matches its tiles instead of showing negative import/export and a made-up net figure.
 - A local-interface device can be added by its address when it is not found on the network: only the IP address is needed. It starts read-only, is identified by its inverter's serial number, and is not offered a second time when it is found later. Not yet tested on such a device.
 - Adding by address with the form's own port (502) also finds a data logger, which answers on 8888. An address that cannot be one ("a..b") reads as unreachable instead of a server error.

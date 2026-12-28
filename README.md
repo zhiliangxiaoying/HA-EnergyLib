@@ -47,6 +47,7 @@ Single inverter only; parallel systems are not supported.
 
 - Home Assistant **2026.8.2** or newer
 - An inverter dongle reachable over the LAN that serves Modbus TCP (port and unit ID as configured on the device)
+- One local client per dongle (do not connect both Home Assistant and Homey to the same dongle at the same time)
 - Multicast (mDNS) between HA and the device for automatic discovery; otherwise add it manually
 
 ## Installation
