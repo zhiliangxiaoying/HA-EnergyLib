@@ -425,15 +425,16 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             requests = runtime.client.requests
             data = await runtime.refresh(set(keys))
             live, energy = len(aecc_local.TS_LIVE_BLOCKS), len(aecc_local.TS_ENERGY_BLOCKS)
-            # Registers, the EMS mode block, one summary to look for accessories (none
-            # here) and the control parameters.
+            # Registers, battery capacity (0xC794 + BPSP node 0), EMS mode block, one summary
+            # to look for accessories (none here) and the control parameters.
             phases = len(aecc_local.TS_PHASE_BLOCKS)
-            self.assertEqual(runtime.client.requests - requests, live + energy + phases + 3)
-            self.assertEqual(runtime.last_frame_count, live + energy + phases + 3)
+            self.assertEqual(runtime.client.requests - requests, live + energy + phases + 5)
+            self.assertEqual(runtime.last_frame_count, live + energy + phases + 5)
             self.assertEqual(data["grid_voltage_b"], 230.5)
             self.assertEqual(data["work_mode"], "other")
             self.assertGreater(data["solar_energy"], 2000)
             self.assertEqual(data["battery_voltage"], 53.2)
+            self.assertEqual(data["battery_capacity"], 16.0)
             self.assertEqual(data["running_state"], "on_grid")
             self.assertIs(data["battery_heating"], False)
             self.assertLess(data["battery_power"], 0)
@@ -452,19 +453,31 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             data = await runtime.refresh(set(keys) - set(aecc_local.PHASE_KEYS))
             self.assertEqual(runtime.last_frame_count, live)
             self.assertGreater(data["solar_energy"], 2000)
-            # Pre-V2.7.0 firmware rejecting 0x75A5..0x75B3 falls back to 8 alarm words cleanly.
+            self.assertEqual(data["battery_capacity"], 16.0)
+            # Pre-V2.7.0 firmware rejecting 0x75A5..0x75B3 falls back to 8 alarm words cleanly,
+            # and V3.0-V3.6 BPSP rejecting 92 words falls back to 62 words over slave 0xFF.
             original_read = runtime.client.read_registers
+            seen_slaves = set()
 
             async def reject_extended(slave, start, count):
+                seen_slaves.add(slave)
                 if start == aecc_local.TS_ALARM_START and count == aecc_local.TS_ALARM_HEAT_COUNT:
                     raise AeccLocalError("Illegal address")
+                if start == aecc_local.TS_BPSP_BASE and count == aecc_local.TS_BPSP_WORDS_V37:
+                    raise AeccLocalError("Illegal length")
                 return await original_read(slave, start, count)
 
             runtime.client.read_registers = reject_extended
-            fallback = await runtime.refresh({"alarm_status", "battery_heating"})
+            runtime._next_capacity = 0.0
+            fallback = await runtime.refresh(
+                {"alarm_status", "battery_heating", "battery_capacity"}
+            )
+            self.assertEqual(seen_slaves, {0xFF})
             self.assertEqual(fallback["alarm_status"], "normal")
             self.assertIsNone(fallback["battery_heating"])
+            self.assertEqual(fallback["battery_capacity"], 16.0)
             self.assertEqual(runtime._alarm_block_count, aecc_local.TS_ALARM_COUNT)
+            self.assertEqual(runtime._bpsp_words, aecc_local.TS_BPSP_WORDS_V30)
         finally:
             await runtime.close()
 

@@ -89,9 +89,14 @@ KEYS = (
 
 # Shenggerui inverter behind the EMS (device type 131 in AECC's tables).
 TS_DEVICE_TYPE = 131
-TS_SLAVE = 1  # protocol default (0xA032 sets 1-254)
+TS_SLAVE = 0xFF  # Shenggerui universal address FFH (V2.7.1.3 p3 + optimizer BPSP)
 TS_ENERGY_INTERVAL = 60  # seconds between energy counter reads
 TS_ALARM_START, TS_ALARM_COUNT, TS_ALARM_HEAT_COUNT = 0x75A5, 8, 15
+# Battery optimizer BPSP passport (V3.7: 92 words; V3.0-V3.6: 62 words) forwarded by PCS.
+TS_PACK_NUM_ADDR = 0xC794
+TS_BPSP_BASE, TS_BPSP_STRIDE, TS_BPSP_MAX_NODES = 0x1000, 0x100, 6
+TS_BPSP_WORDS_V37, TS_BPSP_WORDS_V30 = 92, 62
+TS_BPSP_OFF_RATE_AH, TS_BPSP_OFF_RATE_KWH, TS_BPSP_OFF_RATE_V = 0x29, 0x2B, 0x2F
 # Live blocks, read every poll: (first address, register count), at most 32 words each.
 TS_LIVE_BLOCKS = (
     (0x7530, 23),  # battery V/I/SOC, PV1-PV4
@@ -136,6 +141,7 @@ TS_KEYS = (
     "grid_export_energy",
     "running_state",
     "battery_heating",
+    "battery_capacity",
     "battery_voltage",
     "battery_current",
     "pv1_power",
@@ -715,6 +721,9 @@ class AeccLocalRuntime:
         self._startup = None
         self._tou_enabled = {}
         self._alarm_block_count = TS_ALARM_HEAT_COUNT
+        self._bpsp_words = TS_BPSP_WORDS_V37
+        self._battery_capacity = None
+        self._next_capacity = 0.0
         # Devices the EMS manages (from EnergyParameter).
         self.accessories = {}  # (kind, serial) -> {"values": ..., "attributes": ...}
         self._accessory_keys = frozenset()
@@ -873,6 +882,12 @@ class AeccLocalRuntime:
                 except AeccLocalError as err:
                     error = error or str(err)
             values = decode_ts({**blocks, **self._energy})
+            if "battery_capacity" in enabled and (force or now >= self._next_capacity):
+                self._next_capacity = now + CONTROL_INTERVAL
+                cap, cap_frames = await self._read_battery_capacity()
+                self._battery_capacity = cap
+                frames += cap_frames
+            values["battery_capacity"] = self._battery_capacity
             values.update(self._alarm_values())
             if self.allow_control and (force or now >= self._next_settings):
                 self._next_settings = self._next_mode = now + TS_CONTROL_INTERVAL
@@ -939,6 +954,51 @@ class AeccLocalRuntime:
                 else {k: attributes[k] for k in ("complete", "unknown_count", "info_count")}
             )
         return values
+
+    async def _read_battery_capacity(self):
+        """Read total rated battery capacity (kWh) from optimizer BPSP blocks (0x1000+n*0x100).
+
+        Uses slave TS_SLAVE (0xFF). Tries V3.7 92-word whole-block reads first and falls
+        back to V3.0-V3.6 62-word reads; returns (None, frames) silently if unsupported.
+        """
+        frames = 0
+        pack_count = 1
+        try:
+            (num,) = await self.client.read_registers(TS_SLAVE, TS_PACK_NUM_ADDR, 1)
+            frames += 1
+            if 1 <= num <= TS_BPSP_MAX_NODES:
+                pack_count = num
+        except AeccLocalError:
+            pass
+        total_kwh = 0.0
+        for node in range(pack_count):
+            base = TS_BPSP_BASE + node * TS_BPSP_STRIDE
+            words = None
+            for length in (
+                (self._bpsp_words, TS_BPSP_WORDS_V30)
+                if self._bpsp_words == TS_BPSP_WORDS_V37
+                else (self._bpsp_words,)
+            ):
+                try:
+                    words = await self.client.read_registers(TS_SLAVE, base, length)
+                    frames += 1
+                    self._bpsp_words = length
+                    break
+                except AeccLocalError:
+                    continue
+            if not words or len(words) <= TS_BPSP_OFF_RATE_V:
+                if node == 0:
+                    return None, frames
+                break
+            rate_kwh = words[TS_BPSP_OFF_RATE_KWH] * 0.1
+            if rate_kwh <= 0:
+                rate_ah = words[TS_BPSP_OFF_RATE_AH]
+                rate_v = words[TS_BPSP_OFF_RATE_V] * 0.1
+                if rate_ah > 0 and rate_v >= 10.0:
+                    rate_kwh = rate_ah * rate_v / 1000.0
+            if 0 < rate_kwh <= 100.0:
+                total_kwh += rate_kwh
+        return (round(total_kwh, 2) if total_kwh > 0 else None), frames
 
     def _mode(self):
         """The EMS mode from 0xA034 (other values: "other"); None while unknown."""

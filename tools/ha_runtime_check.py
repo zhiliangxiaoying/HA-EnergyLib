@@ -182,7 +182,7 @@ async def check():
         assert lab.state is ConfigEntryState.LOADED
         entities = er.async_entries_for_config_entry(registry, lab.entry_id)
         enabled = [e for e in entities if e.disabled_by is None]
-        assert len(enabled) == 15, [(e.entity_id, e.disabled_by) for e in entities]
+        assert len(enabled) == 16, [(e.entity_id, e.disabled_by) for e in entities]
         assert not any(e.domain in ("number", "switch", "select") for e in entities)
         read_mode = next(e for e in entities if e.translation_key == "work_mode")
         assert hass.states.get(read_mode.entity_id).attributes["control_access_enabled"] is False

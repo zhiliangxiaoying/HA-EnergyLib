@@ -522,7 +522,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_capacity_sensors_need_a_reported_capacity(self):
         self.assertIn("battery_capacity", {p.key for p in self.runtime.points()})
-        # The first real BMS reports 0 kWh: no misleading 0 kWh capacity entities.
+        # The first real BMS reports 0 kWh and no setting registers: no misleading 0 kWh entity.
         self.model.set_float(0xB15C, 0)
         self.now += 600
         await self.runtime.refresh(set())
@@ -530,6 +530,19 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("battery_capacity", keys)
         self.assertNotIn("battery_remaining_energy", keys)
         self.assertIn("battery_cell_voltage_max", keys)
+        # When 0xB15C is 0 but settings 0x303E (Ah) & 0x3044 (V) exist with live battery voltage,
+        # compute battery_capacity (ignoring disconnected battery 2 with floating 0.5 V noise).
+        self.model.set_float(0x303E, 314.0)
+        self.model.set_float(0x3044, 48.0)
+        self.model.set_float(0x30B0, 314.0)
+        self.model.set_float(0x30B6, 48.0)
+        self.model.set_float(0x1216, 0.5)
+        self.now += 600
+        values = await self.runtime.refresh({"battery_capacity"})
+        keys = {p.key for p in self.runtime.points()}
+        self.assertIn("battery_capacity", keys)
+        self.assertNotIn("battery_remaining_energy", keys)
+        self.assertAlmostEqual(values["battery_capacity"], 15.072, places=3)
 
     async def test_hardware_change_without_reconnect_is_detected_every_10_min(self):
         self.model.set_float(0xB000, 0)  # e.g. BMS cable unplugged

@@ -142,13 +142,27 @@ OPTIONAL = (
         Measurement("battery_2_voltage", "voltage", "V", False, frozenset({"battery_2_present"})),
         Measurement("battery_2_current", "current", "A", False, frozenset({"battery_2_present"})),
     )
-    # Battery cabinet 1 as reported by the BMS (0xB10A-0xB15E). Created only for a
-    # device that reports a BMS; floats in engineering units like the other points.
-    + tuple(
+    # Battery cabinet 1 as reported by the BMS (0xB10A-0xB15E) or battery settings/passport.
+    # battery_capacity is enabled by default when available so forecasting can simulate SOC/grid.
+    + (
         Measurement(
-            key, "energy_storage", "kWh", False, frozenset({"bms", "bms_capacity"}), digits=1
-        )
-        for key in ("battery_capacity", "battery_remaining_energy")
+            "battery_capacity",
+            "energy_storage",
+            "kWh",
+            True,
+            frozenset({"bms", "bms_capacity"}),
+            interval=60,
+            digits=1,
+        ),
+        Measurement(
+            "battery_remaining_energy",
+            "energy_storage",
+            "kWh",
+            False,
+            frozenset({"bms", "bms_remaining_energy"}),
+            interval=60,
+            digits=1,
+        ),
     )
     + tuple(
         Measurement(key, kind, unit, False, frozenset({"bms"}), digits=digits)

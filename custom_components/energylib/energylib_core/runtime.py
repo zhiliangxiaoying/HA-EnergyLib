@@ -451,7 +451,11 @@ class DeviceRuntime:
                     None if values[0] is None else self.profile.decode_binary(key, values[0])
                 )
             else:
-                value = max(values) if all(v is not None for v in values) else None
+                decoder = getattr(self.profile, "decode_value", None)
+                if decoder is not None and len(values) > 1:
+                    value = decoder(key, values)
+                else:
+                    value = max(values) if all(v is not None for v in values) else None
                 self.values[key] = tidy(key, value)
 
     def control_options(self, definition, *, restoring=False):

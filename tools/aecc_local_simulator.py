@@ -28,6 +28,7 @@ import time
 
 SERVICE = "_http._tcp.local."
 SLAVE = 1
+UNIVERSAL_SLAVE = 0xFF
 START = time.time()
 
 
@@ -275,6 +276,10 @@ def registers(t=None):
         0x7594: 3 if STATE["on"] else 1,
         0x7595: 1 if STATE["on"] else 0,  # grid output / no output (standby)
         0xC738: 54,
+        0xC794: 1,  # 1 battery pack connected
+        0x1029: 314,  # BPSP node 0: rated Ah
+        0x102B: 160,  # BPSP node 0: certified energy 16.0 kWh (0.1 kWh)
+        0x102F: 512,  # BPSP node 0: nominal voltage 51.2 V (0.1 V)
         0xCB4F: round((12.4 + 3.1 * hours) * 10),  # today's PV energy, 0.1 kWh
         **{0xC746 + i: word for i, word in enumerate(text_words(INVERTER_SERIAL, 30))},
         **{0x75A5 + i: word for i, word in enumerate(STATE["alarms"])},
@@ -309,22 +314,27 @@ def pass_through(command):
         frame = bytes.fromhex(str(command.get("TransmittedData", "")))
     except ValueError:
         return failed
-    if len(frame) < 8 or crc16(frame[:-2]) != frame[-2:] or frame[0] != SLAVE:
+    if (
+        len(frame) < 8
+        or crc16(frame[:-2]) != frame[-2:]
+        or frame[0] not in (SLAVE, UNIVERSAL_SLAVE)
+    ):
         return failed  # nobody answers: the EMS reports a failed pass-through
+    slave = frame[0]
     function, address = frame[1], int.from_bytes(frame[2:4], "big")
     if function == 3 and len(frame) == 8:
         count = int.from_bytes(frame[4:6], "big")
         regs = registers()
         data = b"".join(int(regs.get(address + i, 0)).to_bytes(2, "big") for i in range(count))
-        body = bytes((SLAVE, 3, 2 * count)) + data
+        body = bytes((slave, 3, 2 * count)) + data
     elif function == 6 and len(frame) == 8:
         error = write(address, [int.from_bytes(frame[4:6], "big")])
-        body = frame[:6] if error is None else bytes((SLAVE, 0x86, error))
+        body = frame[:6] if error is None else bytes((slave, 0x86, error))
     elif function == 0x10 and len(frame) == 9 + frame[6]:
         count = int.from_bytes(frame[4:6], "big")
         values = [int.from_bytes(frame[7 + 2 * i : 9 + 2 * i], "big") for i in range(count)]
         error = write(address, values)
-        body = frame[:6] if error is None else bytes((SLAVE, 0x90, error))
+        body = frame[:6] if error is None else bytes((slave, 0x90, error))
     else:
         return failed
     answer = body + crc16(body)

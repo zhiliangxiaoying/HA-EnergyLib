@@ -411,8 +411,9 @@ class SinexcelProfile:
         self.single_battery_confirmed = probes["battery_2"] == 0 or probes["battery_2_voltage"] == 0
         if probes["bms"] == 1:
             self.capabilities.add("bms")
-            # A BMS may not report cabinet capacity (the first real one reads 0 kWh);
-            # a 0 kWh sensor would mislead, so the capacity pair needs a real value.
+            # Prefer BMS-reported cabinet installed kWh (0xB15C); when 0 (e.g. a BMS that
+            # omits kWh), fall back to configured battery capacity (0x303E Ah * 0x3044 V / 1000)
+            # when a real battery is connected (never floating-noise 0.5 V on an empty channel).
             try:
                 capacity = decode_float(
                     await client.read_holding_registers(0xB15C, 2), kind="capability"
@@ -422,7 +423,16 @@ class SinexcelProfile:
                     raise
                 capacity = None
             if capacity is not None and capacity > 0:
-                self.capabilities.add("bms_capacity")
+                self._capacity_from_settings = False
+                self._capacity_include_battery_2 = False
+                self.capabilities.update({"bms_capacity", "bms_remaining_energy"})
+            else:
+                (
+                    self._capacity_from_settings,
+                    self._capacity_include_battery_2,
+                ) = await self._probe_settings_capacity(client, probes)
+                if self._capacity_from_settings:
+                    self.capabilities.add("bms_capacity")
         if probes["meter"] is not None:
             self.capabilities.add("meter")
         if probes["port_use"] in (1, 2):
@@ -507,6 +517,17 @@ class SinexcelProfile:
         self.mappings["inverter_temperature"] = tuple(
             Mapping(f"temperature_{i}", 0x10DE + i * 2, unit=client.unit_id) for i in range(5)
         )
+        if getattr(self, "_capacity_from_settings", False):
+            cap_maps = [
+                Mapping("battery_1_ah", 0x303E, unit=client.unit_id),
+                Mapping("battery_1_nominal_v", 0x3044, unit=client.unit_id),
+            ]
+            if getattr(self, "_capacity_include_battery_2", False):
+                cap_maps += [
+                    Mapping("battery_2_ah", 0x30B0, unit=client.unit_id),
+                    Mapping("battery_2_nominal_v", 0x30B6, unit=client.unit_id),
+                ]
+            self.mappings["battery_capacity"] = tuple(cap_maps)
         if "battery_heating" in self.capabilities:
             self.mappings["battery_heating"] = (
                 Mapping("battery_heating", MONITOR_ALARMS, unit=client.unit_id, encoding="u32"),
@@ -671,6 +692,45 @@ class SinexcelProfile:
                 return None
             return CHARGE_MODE_CODES.get(int(raw))
         return None
+
+    async def _probe_settings_capacity(self, client, probes):
+        """Fallback capacity probe when 0xB15C reads 0: 0x303E (Ah) * 0x3044 (nominal V)."""
+
+        async def read_f(address):
+            try:
+                return decode_float(
+                    await client.read_holding_registers(address, 2), kind="capability"
+                )
+            except DeviceException as err:
+                if err.code not in UNSUPPORTED_CODES:
+                    raise
+                return None
+
+        ah1, v1 = await read_f(0x303E), await read_f(0x3044)
+        if not (ah1 and v1 and ah1 > 0 and v1 >= 10.0):
+            return False, False
+        # Confirm battery 1 is actually connected (voltage >= 10 V or BMS remaining Ah > 0).
+        v1_live, rem1 = await read_f(0x120C), await read_f(0xB158)
+        if not ((v1_live is not None and v1_live >= 10.0) or (rem1 is not None and rem1 > 0)):
+            return False, False
+        include_b2 = False
+        b2_v = probes.get("battery_2_voltage")
+        if "battery_2_present" in self.capabilities and b2_v is not None and b2_v >= 10.0:
+            ah2, v2 = await read_f(0x30B0), await read_f(0x30B6)
+            include_b2 = bool(ah2 and v2 and ah2 > 0 and v2 >= 10.0)
+        return True, include_b2
+
+    def decode_value(self, key, values):
+        if key == "battery_capacity" and getattr(self, "_capacity_from_settings", False):
+            if any(v is None for v in values) or len(values) % 2 != 0:
+                return None
+            total = sum(
+                values[i] * values[i + 1] / 1000.0
+                for i in range(0, len(values), 2)
+                if values[i] > 0 and values[i + 1] >= 10.0
+            )
+            return round(total, 3) if total > 0 else None
+        return max(values) if all(v is not None for v in values) else None
 
     def decode_binary(self, key, raw):
         if key == "battery_heating":
