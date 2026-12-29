@@ -387,4 +387,63 @@ assert.equal(tabsOf({}).index, 3);
   assert.match(dipSum, /0\.0<small>kWh<\/small><\/b><span>买电<\/span>.*0\.0<small>kWh<\/small><\/b><span>卖电<\/span>.*0\.0<small>kWh<\/small><\/b><span>净值<\/span>/);
 }
 
+// Time-axis zoom, pan, pinch, wheel, and reset on EnergyLibDayCurveCard.
+{
+  store.set("energylib.curveTab", "solar");
+  const zCard = new Card(); zCard.setConfig(config); zCard.hass = hass; await settle();
+  const zSvg = zCard.shadowRoot.getElementById("svg");
+  const xTicks = () => zSvg.children
+    .filter((n) => n.tagName === "text" && n.attrs.class === "axis" && n.textContent.includes(":"))
+    .map((n) => n.textContent);
+  assert.equal(zCard.isZoomed(), false);
+  assert.deepEqual(xTicks(), ["0:00", "6:00", "12:00", "18:00", "24:00"]);
+  assert.equal(zCard.shadowRoot.getElementById("zoom-out").disabled, true);
+  assert.equal(zCard.shadowRoot.getElementById("zoom-reset").hidden, true);
+  assert.equal(zCard.shadowRoot.getElementById("zoom-range").hidden, true);
+
+  // Zoom in 2x (centered on noon -> 6:00-18:00)
+  zCard.shadowRoot.getElementById("zoom-in").listeners.click();
+  assert.equal(zCard.isZoomed(), true);
+  assert.equal(zCard.shadowRoot.getElementById("zoom-range").textContent, "6:00–18:00");
+  assert.equal(zCard.shadowRoot.getElementById("zoom-out").disabled, false);
+  assert.equal(zCard.shadowRoot.getElementById("zoom-reset").hidden, false);
+  assert.ok(xTicks().includes("8:00") && xTicks().includes("10:00"), `2h ticks expected, got ${xTicks()}`);
+
+  // Drag left to pan right (toward later hours)
+  const startBefore = zCard.viewStart;
+  zSvg.listeners.pointerdown({ pointerId: 1, button: 0, pointerType: "mouse", clientX: 200, clientY: 80 });
+  zSvg.listeners.pointermove({ pointerId: 1, clientX: 140, clientY: 80 });
+  zSvg.listeners.pointerup({ pointerId: 1, type: "pointerup", clientX: 140, clientY: 80 });
+  assert.ok(zCard.viewStart > startBefore, "dragging left pans forward in time");
+
+  // Wheel zoom in & double-click reset
+  const spanBefore = zCard.viewEnd - zCard.viewStart;
+  let prevented = false;
+  zSvg.listeners.wheel({ deltaY: -100, clientX: 180, preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.ok((zCard.viewEnd - zCard.viewStart) < spanBefore, "wheel up zooms in");
+
+  // Double-click while zoomed resets to 0:00-24:00
+  zSvg.listeners.dblclick({ clientX: 180 });
+  assert.equal(zCard.isZoomed(), false);
+  assert.deepEqual(xTicks(), ["0:00", "6:00", "12:00", "18:00", "24:00"]);
+
+  // Wheel down at 1x does NOT hijack page scroll
+  let preventedAt1x = false;
+  zSvg.listeners.wheel({ deltaY: 100, clientX: 180, preventDefault: () => { preventedAt1x = true; } });
+  assert.equal(preventedAt1x, false);
+
+  // Two-finger pinch zoom in
+  zSvg.listeners.pointerdown({ pointerId: 10, clientX: 150, clientY: 80 });
+  zSvg.listeners.pointerdown({ pointerId: 11, clientX: 210, clientY: 80 });
+  zSvg.listeners.pointermove({ pointerId: 11, clientX: 270, clientY: 80 });
+  assert.equal(zCard.isZoomed(), true, "spreading 2 fingers zooms in");
+  zSvg.listeners.pointerup({ pointerId: 10, type: "pointerup" });
+  zSvg.listeners.pointerup({ pointerId: 11, type: "pointerup" });
+
+  // Reset button restores full day
+  zCard.shadowRoot.getElementById("zoom-reset").listeners.click();
+  assert.equal(zCard.isZoomed(), false);
+}
+
 console.log(JSON.stringify({ result: "passed" }));

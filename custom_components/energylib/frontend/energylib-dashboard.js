@@ -2723,6 +2723,8 @@ const CURVE_W = 360;
 const CURVE_H = 157;
 const CURVE_PAD = { left: 30, right: 8, top: 17, bottom: 20 };
 const CURVE_BUCKET_MS = 5 * 60 * 1000;
+const CURVE_DAY_MS = 24 * 3600 * 1000;
+const CURVE_MIN_SPAN = 60 * 60 * 1000; // 1 h minimum zoom window
 // Days the date switch goes back (HA keeps ten days of history by default).
 const CURVE_DAYS = 10;
 
@@ -3073,6 +3075,12 @@ class EnergyLibDayCurveCard extends HTMLElement {
     this.hours = {};
     this.forecast = null;
     this.forecastAt = 0;
+    this.viewStart = 0;
+    this.viewEnd = CURVE_DAY_MS;
+    this._ptrs = new Map();
+    this._drag = null;
+    this._pinch = null;
+    this._lastRight = CURVE_PAD.right;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{display:block}
@@ -3136,8 +3144,21 @@ class EnergyLibDayCurveCard extends HTMLElement {
       /* A finger needs about 44 px: these answer around themselves too, looking the same (12-22). */
       @media (max-width:767px),(pointer:coarse){
         .soc-btn,.date button{position:relative} .soc-btn::after,.date button::after{content:"";position:absolute}
-        .soc-btn::after{inset:-11px -3px} .date button::after{inset:-8px -7px}}
-      svg{display:block;width:100%;height:auto;touch-action:pan-y}
+        .soc-btn::after{inset:-11px -3px} .date button::after{inset:-8px -7px}
+        .zoom-btns button{padding:4px 7px}}
+      .zoom-bar{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:2px 0 -2px;min-height:22px}
+      .zoom-range{margin-right:auto;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;
+        padding:1px 7px;border-radius:999px;color:var(--ink-primary,var(--primary-color));
+        background:color-mix(in srgb,var(--primary-color,#38bdf8) 14%,transparent)}
+      .zoom-btns{display:flex;align-items:center;gap:2px}
+      .zoom-btns button{display:flex;align-items:center;justify-content:center;border:0;border-radius:7px;padding:3px 5px;
+        background:color-mix(in srgb,var(--secondary-text-color) 11%,transparent);color:var(--secondary-text-color);cursor:pointer}
+      .zoom-btns button:hover:not(:disabled){color:var(--primary-text-color);background:color-mix(in srgb,var(--secondary-text-color) 20%,transparent)}
+      .zoom-btns button:disabled{opacity:.3;cursor:default}
+      .zoom-btns ha-icon{--mdc-icon-size:16px}
+      svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+      svg.zoomed{cursor:grab;touch-action:none}
+      svg.zoomed.panning{cursor:grabbing}
       .axis{font-size:10px;fill:var(--secondary-text-color)}
       .gridline{stroke:var(--divider-color,#444);stroke-dasharray:2 3}
       .zero{stroke:var(--secondary-text-color);opacity:.5}
@@ -3176,6 +3197,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
           <button id="next"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div></div></div>
       <div class="sum" id="sum"></div>
       <div class="recap" id="recap" hidden></div>
+      <div class="zoom-bar" id="zoom-bar">
+        <span class="zoom-range" id="zoom-range" hidden></span>
+        <div class="zoom-btns">
+          <button id="zoom-out" type="button" aria-label="Zoom out" disabled><ha-icon icon="mdi:magnify-minus-outline"></ha-icon></button>
+          <button id="zoom-in" type="button" aria-label="Zoom in"><ha-icon icon="mdi:magnify-plus-outline"></ha-icon></button>
+          <button id="zoom-reset" type="button" aria-label="Reset zoom" hidden><ha-icon icon="mdi:restore"></ha-icon></button>
+        </div>
+      </div>
       <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg>
       <div class="fnote" id="fnote" hidden></div>
       <div class="segs" id="segs" hidden></div></ha-card>`;
@@ -3183,11 +3212,104 @@ class EnergyLibDayCurveCard extends HTMLElement {
     root.getElementById("soc-btn").addEventListener("click", () => this.toggleSoc());
     root.getElementById("prev").addEventListener("click", () => this.go(-1));
     root.getElementById("next").addEventListener("click", () => this.go(1));
+    root.getElementById("zoom-in").addEventListener("click", () => this.zoomBy(0.5, 0.5));
+    root.getElementById("zoom-out").addEventListener("click", () => this.zoomBy(2, 0.5));
+    root.getElementById("zoom-reset").addEventListener("click", () => this.resetZoom());
     const svg = root.getElementById("svg");
-    svg.addEventListener("pointermove", (e) => this.pointAt(e));
-    svg.addEventListener("pointerdown", (e) => this.pointAt(e));
-    svg.addEventListener("pointerleave", () => { this.tip = null; this.draw(); });
+    svg.addEventListener("wheel", (e) => {
+      if (!e.deltaY) return;
+      if (e.deltaY > 0 && !this.isZoomed()) return;
+      e.preventDefault?.();
+      const { fracAt } = this.plotMetrics(svg);
+      this.zoomBy(e.deltaY < 0 ? 0.78 : 1 / 0.78, fracAt(e.clientX));
+    }, { passive: false });
+    svg.addEventListener("dblclick", (e) => {
+      if (this.isZoomed()) { this.resetZoom(); return; }
+      const { fracAt } = this.plotMetrics(svg);
+      this.zoomBy(1 / 3, fracAt(e.clientX));
+    });
+    svg.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+      const pid = e.pointerId ?? 0;
+      this._ptrs.set(pid, { x: e.clientX, y: e.clientY });
+      if (this._ptrs.size === 2) {
+        this._drag = null;
+        svg.classList?.remove("panning");
+        const [a, b] = [...this._ptrs.values()];
+        const dist = Math.max(10, Math.hypot(b.x - a.x, b.y - a.y));
+        const midX = (a.x + b.x) / 2;
+        const { fracAt, plotPxW } = this.plotMetrics(svg);
+        this._pinch = { dist, midX, anchorFrac: Math.max(0, Math.min(1, fracAt(midX))),
+          start: this.viewStart, end: this.viewEnd, plotPxW };
+        this.tip = null;
+        this.draw();
+        return;
+      }
+      if (this.isZoomed()) {
+        const { plotPxW } = this.plotMetrics(svg);
+        this._drag = { id: pid, x: e.clientX, start: this.viewStart, end: this.viewEnd, plotPxW, moved: false };
+        try { svg.setPointerCapture?.(pid); } catch (_) { /* ignore */ }
+      } else {
+        this.pointAt(e);
+      }
+    });
+    svg.addEventListener("pointermove", (e) => {
+      const pid = e.pointerId ?? 0;
+      if (this._ptrs.has(pid)) this._ptrs.set(pid, { x: e.clientX, y: e.clientY });
+      if (this._pinch && this._ptrs.size >= 2) {
+        const [a, b] = [...this._ptrs.values()];
+        const dist = Math.max(10, Math.hypot(b.x - a.x, b.y - a.y));
+        const midX = (a.x + b.x) / 2;
+        const p = this._pinch;
+        const origSpan = p.end - p.start;
+        const nextSpan = Math.max(CURVE_MIN_SPAN, Math.min(CURVE_DAY_MS, origSpan * (p.dist / dist)));
+        const anchorMs = p.start + p.anchorFrac * origSpan;
+        const dxFrac = p.plotPxW > 0 ? (midX - p.midX) / p.plotPxW : 0;
+        const nextStart = anchorMs - (p.anchorFrac + dxFrac) * nextSpan;
+        this.tip = null;
+        this.setView(nextStart, nextStart + nextSpan);
+        return;
+      }
+      if (this._drag && this._drag.id === pid) {
+        const dx = e.clientX - this._drag.x;
+        if (!this._drag.moved && Math.abs(dx) > 4) {
+          this._drag.moved = true;
+          svg.classList?.add("panning");
+        }
+        if (this._drag.moved && this._drag.plotPxW > 0) {
+          const span = this._drag.end - this._drag.start;
+          const shiftMs = -(dx / this._drag.plotPxW) * span;
+          this.tip = null;
+          this.setView(this._drag.start + shiftMs, this._drag.end + shiftMs);
+        }
+        return;
+      }
+      this.pointAt(e);
+    });
+    const endPointer = (e) => {
+      const pid = e.pointerId ?? 0;
+      this._ptrs.delete(pid);
+      if (this._ptrs.size < 2) this._pinch = null;
+      if (this._drag && this._drag.id === pid) {
+        const wasMoved = this._drag.moved;
+        this._drag = null;
+        svg.classList?.remove("panning");
+        try { svg.releasePointerCapture?.(pid); } catch (_) { /* ignore */ }
+        if (!wasMoved && e.type === "pointerup") this.pointAt(e);
+      }
+    };
+    svg.addEventListener("pointerup", endPointer);
+    svg.addEventListener("pointercancel", endPointer);
+    svg.addEventListener("pointerleave", () => {
+      if (this._drag || this._pinch) return;
+      this.tip = null;
+      this.draw();
+    });
+    svg.addEventListener("touchmove", (e) => {
+      if (e.touches && (e.touches.length >= 2 || (this.isZoomed() && this._drag))) e.preventDefault?.();
+    }, { passive: false });
     this.mark();
+    this.syncZoomUi();
   }
 
   toggle(key) {
@@ -3256,9 +3378,81 @@ class EnergyLibDayCurveCard extends HTMLElement {
   go(step) {
     const maxOff = this.hasTomorrow() ? 1 : 0;
     this.offset = Math.min(maxOff, Math.max(-CURVE_DAYS + 1, this.offset + step));
-    this.tip = null;
+    this.resetZoom(false);
     this.syncBattery();
     this.refresh();
+  }
+
+  isZoomed() {
+    return (this.viewEnd - this.viewStart) < CURVE_DAY_MS - 1000;
+  }
+
+  plotMetrics(svg) {
+    const rect = svg.getBoundingClientRect();
+    const left = CURVE_PAD.left;
+    const right = this._lastRight ?? CURVE_PAD.right;
+    const plotW = CURVE_W - left - right;
+    const scale = rect.width ? rect.width / CURVE_W : 1;
+    const plotPxLeft = rect.left + left * scale;
+    const plotPxW = plotW * scale;
+    const fracAt = (clientX) => (plotPxW > 0 ? Math.max(0, Math.min(1, (clientX - plotPxLeft) / plotPxW)) : 0.5);
+    return { rect, plotPxLeft, plotPxW, fracAt };
+  }
+
+  setView(start, end, redraw = true) {
+    const span = Math.max(CURVE_MIN_SPAN, Math.min(CURVE_DAY_MS, end - start));
+    const s = Math.max(0, Math.min(CURVE_DAY_MS - span, start));
+    const e = s + span;
+    if (Math.abs(s - this.viewStart) < 1000 && Math.abs(e - this.viewEnd) < 1000) return false;
+    this.viewStart = s;
+    this.viewEnd = e;
+    this.syncZoomUi();
+    if (redraw) this.draw();
+    return true;
+  }
+
+  zoomBy(factor, anchorFrac = 0.5) {
+    const span = this.viewEnd - this.viewStart;
+    const nextSpan = Math.max(CURVE_MIN_SPAN, Math.min(CURVE_DAY_MS, span * factor));
+    const f = Math.max(0, Math.min(1, anchorFrac));
+    const anchor = this.viewStart + f * span;
+    this.tip = null;
+    this.setView(anchor - f * nextSpan, anchor - f * nextSpan + nextSpan);
+  }
+
+  resetZoom(redraw = true) {
+    this.viewStart = 0;
+    this.viewEnd = CURVE_DAY_MS;
+    this.tip = null;
+    this.syncZoomUi();
+    if (redraw) this.draw();
+  }
+
+  syncZoomUi() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const zoomed = this.isZoomed();
+    const atMin = (this.viewEnd - this.viewStart) <= CURVE_MIN_SPAN + 1000;
+    const svg = root.getElementById("svg");
+    svg?.classList?.toggle("zoomed", zoomed);
+    if (!zoomed) svg?.classList?.remove("panning");
+    const outBtn = root.getElementById("zoom-out");
+    const inBtn = root.getElementById("zoom-in");
+    const resetBtn = root.getElementById("zoom-reset");
+    const rangeEl = root.getElementById("zoom-range");
+    if (outBtn) outBtn.disabled = !zoomed;
+    if (inBtn) inBtn.disabled = atMin;
+    if (resetBtn) resetBtn.hidden = !zoomed;
+    if (rangeEl) {
+      rangeEl.hidden = !zoomed;
+      if (zoomed) {
+        const fmtHm = (ms) => {
+          const m = Math.round(ms / 60000);
+          return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+        };
+        rangeEl.textContent = `${fmtHm(this.viewStart)}–${fmtHm(this.viewEnd)}`;
+      }
+    }
   }
 
   connectedCallback() {
@@ -3742,11 +3936,29 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const drawSoc = showSoc && (socReal.length + socForecast.length > 0);
     const { left, top, bottom } = CURVE_PAD;
     const right = drawSoc ? 28 : CURVE_PAD.right;
+    this._lastRight = right;
     const plotW = CURVE_W - left - right;
     const plotH = CURVE_H - top - bottom;
-    const x = (ms) => left + (ms / dayMs) * plotW;
-    for (const hour of [0, 6, 12, 18, 24]) {
-      svg.append(el("text", { x: x(hour * 3600000), y: CURVE_H - 5, class: "axis", "text-anchor": hour === 0 ? "start" : hour === 24 ? "end" : "middle" }, `${hour}:00`));
+    const vStart = this.viewStart ?? 0;
+    const vEnd = this.viewEnd ?? dayMs;
+    const vSpan = Math.max(1, vEnd - vStart);
+    const zoomed = this.isZoomed();
+    const x = (ms) => left + ((ms - vStart) / vSpan) * plotW;
+    const tickStep = vSpan > 12 * 3600000 ? 6 * 3600000
+      : vSpan > 6 * 3600000 ? 2 * 3600000
+      : vSpan > 3 * 3600000 ? 3600000
+      : vSpan > 1.5 * 3600000 ? 1800000
+      : 900000;
+    const firstTick = Math.ceil(vStart / tickStep) * tickStep;
+    let lastLabelX = -1e9;
+    for (let ms = firstTick; ms <= vEnd + 1; ms += tickStep) {
+      const px = x(ms);
+      if (px - lastLabelX < 34) continue;
+      const mins = Math.round(ms / 60000);
+      const lbl = `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
+      const anchor = px - left < 16 ? "start" : (left + plotW - px < 16 ? "end" : "middle");
+      svg.append(el("text", { x: px, y: CURVE_H - 5, class: "axis", "text-anchor": anchor }, lbl));
+      lastLabelX = px;
     }
     if (!tomorrow && series.some((sr) => !sr.points)) return; // still loading
     const drawn = series.filter((sr) => (sr.points?.length || 0) + (sr.fPoints?.length || 0) > 0);
@@ -3762,8 +3974,18 @@ class EnergyLibDayCurveCard extends HTMLElement {
       const v = Number(this._hass?.states?.[this.config.export_limit_entity]?.state);
       return Number.isFinite(v) && v > 0 ? v : null;
     })();
-    // One scale for all real + forecast lines shown (include export limit when export approaches it).
-    const scalePts = drawn.flatMap((sr) => [...(sr.points || []), ...(sr.fPoints || [])]);
+    // One scale for all real + forecast lines shown (rescale to visible time window when zoomed).
+    const visibleSlice = (pts) => {
+      if (!pts?.length) return [];
+      if (!zoomed) return pts;
+      let lo = 0, hi = pts.length - 1;
+      while (lo < pts.length && pts[lo].t < vStart) lo++;
+      while (hi >= 0 && pts[hi].t > vEnd) hi--;
+      const a = Math.max(0, lo - 1), b = Math.min(pts.length - 1, hi + 1);
+      return a <= b ? pts.slice(a, b + 1) : [];
+    };
+    const visPts = drawn.flatMap((sr) => [...visibleSlice(sr.points), ...visibleSlice(sr.fPoints)]);
+    const scalePts = visPts.length ? visPts : drawn.flatMap((sr) => [...(sr.points || []), ...(sr.fPoints || [])]);
     if (expLimitKw !== null && scalePts.some((p) => p.v <= -expLimitKw * 0.5)) {
       scalePts.push({ t: 0, v: -expLimitKw });
     }
@@ -3797,15 +4019,18 @@ class EnergyLibDayCurveCard extends HTMLElement {
       }
       return smoothSplinePath(coords);
     }).join(" ");
+    const id = `c${Math.random().toString(36).slice(2, 8)}`;
+    const defs = el("defs", {});
+    const plotClip = el("clipPath", { id: `${id}-plot` });
+    plotClip.append(el("rect", { x: left, y: top - 4, width: plotW, height: plotH + 8 }));
+    defs.append(plotClip);
     if (!multi && drawn.length) {
       // Above zero in one colour, below in the other (import / export, discharge / charge).
       const points = drawn[0].points || [];
       const fPoints = drawn[0].fPoints || [];
-      const id = `c${Math.random().toString(36).slice(2, 8)}`;
-      const defs = el("defs", {});
       const clip = (name, y1, y2) => {
         const c = el("clipPath", { id: `${id}-${name}` });
-        c.append(el("rect", { x: 0, y: y1, width: CURVE_W, height: Math.max(y2 - y1, 0) }));
+        c.append(el("rect", { x: left, y: y1, width: plotW, height: Math.max(y2 - y1, 0) }));
         defs.append(c);
       };
       clip("up", 0, y(0));
@@ -3841,13 +4066,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
         }
       }
     } else {
+      svg.append(defs);
       // Several readings: a line each in its tile's colour, no fill (one would hide another).
       for (const sr of drawn) {
         if (sr.points?.length) {
-          svg.append(el("path", { d: lineOf(sr.points), fill: "none", stroke: sr.color, "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+          svg.append(el("path", { d: lineOf(sr.points), fill: "none", stroke: sr.color, "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "clip-path": `url(#${id}-plot)` }));
         }
         if (sr.fPoints?.length > 1) {
-          svg.append(el("path", { d: lineOf(sr.fPoints, true), fill: "none", stroke: sr.color, "stroke-width": 1.5, "stroke-dasharray": "4 3", "stroke-opacity": 0.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+          svg.append(el("path", { d: lineOf(sr.fPoints, true), fill: "none", stroke: sr.color, "stroke-width": 1.5, "stroke-dasharray": "4 3", "stroke-opacity": 0.8, "stroke-linecap": "round", "stroke-linejoin": "round", "clip-path": `url(#${id}-plot)` }));
         }
       }
     }
@@ -3856,6 +4082,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
       for (const sr of drawn) {
         if (!sr.points?.length) continue;
         const last = sr.points[sr.points.length - 1];
+        if (last.t < vStart || last.t > vEnd) continue;
         svg.append(el("circle", { cx: x(last.t), cy: y(last.v), r: 3.5, fill: dotColor(sr, last.v), stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.5 }));
       }
     }
@@ -3866,52 +4093,64 @@ class EnergyLibDayCurveCard extends HTMLElement {
       }
       const socLineOf = (pts) => pointRuns(pts).map((run) => smoothSplinePath(smoothSocRun(run).map((p) => [x(p.t), ySoc(p.v)]))).join(" ");
       if (socReal.length > 1) {
-        svg.append(el("path", { d: socLineOf(socReal), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.8, "stroke-opacity": 0.92, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+        svg.append(el("path", { d: socLineOf(socReal), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.8, "stroke-opacity": 0.92, "stroke-linecap": "round", "stroke-linejoin": "round", "clip-path": `url(#${id}-plot)` }));
       }
       if (socForecast.length > 1) {
-        svg.append(el("path", { d: socLineOf(socForecast), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.6, "stroke-dasharray": "3 3", "stroke-opacity": 0.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+        svg.append(el("path", { d: socLineOf(socForecast), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.6, "stroke-dasharray": "3 3", "stroke-opacity": 0.8, "stroke-linecap": "round", "stroke-linejoin": "round", "clip-path": `url(#${id}-plot)` }));
       }
       if (this.offset === 0 && socReal.length) {
         const lastS = socReal[socReal.length - 1];
-        svg.append(el("circle", { cx: x(lastS.t), cy: ySoc(lastS.v), r: 3, fill: CURVE_SOC_COLOR, stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.2 }));
+        if (lastS.t >= vStart && lastS.t <= vEnd) {
+          svg.append(el("circle", { cx: x(lastS.t), cy: ySoc(lastS.v), r: 3, fill: CURVE_SOC_COLOR, stroke: "var(--card-background-color,#1c1c1c)", "stroke-width": 1.2 }));
+        }
       }
     }
     // Tap or hover: the readings at that time (spans both real history and dashed forecast!).
     if (this.tip !== null && this.tip !== undefined && (drawn.length || drawSoc)) {
-      const ms = ((this.tip - left) / plotW) * dayMs;
-      const near = drawn.map((sr) => {
-        const all = [...(sr.points || []), ...(sr.fPoints || [])];
-        return { sr, p: all.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a)) };
-      });
+      const ms = Math.max(vStart, Math.min(vEnd, vStart + ((this.tip - left) / plotW) * vSpan));
+      const pickNear = (all) => {
+        const inView = zoomed ? all.filter((p) => p.t >= vStart && p.t <= vEnd) : all;
+        const pool = inView.length ? inView : all;
+        return pool.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a));
+      };
+      const near = drawn.map((sr) => ({ sr, p: pickNear([...(sr.points || []), ...(sr.fPoints || [])]) }));
       const allSoc = drawSoc ? [...socReal, ...socForecast] : [];
-      const nearSoc = allSoc.length ? allSoc.reduce((a, b) => (Math.abs(b.t - ms) < Math.abs(a.t - ms) ? b : a)) : null;
+      const nearSoc = allSoc.length ? pickNear(allSoc) : null;
       const refPt = near[0]?.p || nearSoc;
       const at = refPt.t;
       const isFc = Boolean(refPt.forecast);
       const px = x(at);
-      const hm = `${Math.floor(at / 3600000)}:${String(Math.floor((at % 3600000) / 60000)).padStart(2, "0")}`;
-      const hmLabel = isFc ? `${hm} ${t.dayForecastShort}` : hm;
-      svg.append(el("line", { x1: px, x2: px, y1: top, y2: top + plotH, stroke: "var(--secondary-text-color)", "stroke-width": 1, ...(isFc ? { "stroke-dasharray": "2 2" } : {}) }));
-      for (const { sr, p } of near) svg.append(el("circle", { cx: x(p.t), cy: y(p.v), r: 3.5, fill: dotColor(sr, p.v) }));
-      if (nearSoc) svg.append(el("circle", { cx: x(nearSoc.t), cy: ySoc(nearSoc.v), r: 3.2, fill: CURVE_SOC_COLOR }));
-      if (!multi && near.length) {
-        const socText = nearSoc ? `  ·  ${t.socLine || "SOC"} ${Math.round(nearSoc.v)}%` : "";
-        svg.append(el("text", { x: Math.min(Math.max(px, left + 54), CURVE_W - right - 54), y: top + 8, class: "tip", "text-anchor": "middle" },
-          `${hmLabel}  ${near[0].p.v.toFixed(2)} kW${socText}`));
-      } else {
-        // The time, then one line per reading in its colour, beside the cursor.
-        const onLeft = px > left + plotW / 2;
-        const tx = onLeft ? px - 6 : px + 6;
-        const anchor = onLeft ? "end" : "start";
-        const lines = [
-          [hmLabel, "var(--primary-text-color)"],
-          ...near.map(({ sr, p }) => [`${sr.tab.label} ${p.v.toFixed(2)} kW`, sr.color]),
-          ...(nearSoc ? [[`${t.socLine || "SOC"} ${Math.round(nearSoc.v)}%`, CURVE_SOC_COLOR]] : []),
-        ];
-        const box = el("rect", { x: onLeft ? tx - 98 : tx - 3, y: top, width: 101, height: lines.length * 11 + 4, rx: 4,
-          fill: "var(--card-background-color,#1c1c1c)", "fill-opacity": 0.85 });
-        svg.append(box);
-        lines.forEach(([text, color], i) => svg.append(el("text", { x: tx, y: top + 11 + i * 11, class: "tip", "text-anchor": anchor, style: `fill:${ink(color)}` }, text)));
+      if (px >= left - 2 && px <= left + plotW + 2) {
+        const hm = `${Math.floor(at / 3600000)}:${String(Math.floor((at % 3600000) / 60000)).padStart(2, "0")}`;
+        const hmLabel = isFc ? `${hm} ${t.dayForecastShort}` : hm;
+        svg.append(el("line", { x1: px, x2: px, y1: top, y2: top + plotH, stroke: "var(--secondary-text-color)", "stroke-width": 1, ...(isFc ? { "stroke-dasharray": "2 2" } : {}) }));
+        for (const { sr, p } of near) {
+          const cx = x(p.t);
+          if (cx >= left - 2 && cx <= left + plotW + 2) svg.append(el("circle", { cx, cy: y(p.v), r: 3.5, fill: dotColor(sr, p.v) }));
+        }
+        if (nearSoc) {
+          const cx = x(nearSoc.t);
+          if (cx >= left - 2 && cx <= left + plotW + 2) svg.append(el("circle", { cx, cy: ySoc(nearSoc.v), r: 3.2, fill: CURVE_SOC_COLOR }));
+        }
+        if (!multi && near.length) {
+          const socText = nearSoc ? `  ·  ${t.socLine || "SOC"} ${Math.round(nearSoc.v)}%` : "";
+          svg.append(el("text", { x: Math.min(Math.max(px, left + 54), CURVE_W - right - 54), y: top + 8, class: "tip", "text-anchor": "middle" },
+            `${hmLabel}  ${near[0].p.v.toFixed(2)} kW${socText}`));
+        } else {
+          // The time, then one line per reading in its colour, beside the cursor.
+          const onLeft = px > left + plotW / 2;
+          const tx = onLeft ? px - 6 : px + 6;
+          const anchor = onLeft ? "end" : "start";
+          const lines = [
+            [hmLabel, "var(--primary-text-color)"],
+            ...near.map(({ sr, p }) => [`${sr.tab.label} ${p.v.toFixed(2)} kW`, sr.color]),
+            ...(nearSoc ? [[`${t.socLine || "SOC"} ${Math.round(nearSoc.v)}%`, CURVE_SOC_COLOR]] : []),
+          ];
+          const box = el("rect", { x: onLeft ? tx - 98 : tx - 3, y: top, width: 101, height: lines.length * 11 + 4, rx: 4,
+            fill: "var(--card-background-color,#1c1c1c)", "fill-opacity": 0.85 });
+          svg.append(box);
+          lines.forEach(([text, color], i) => svg.append(el("text", { x: tx, y: top + 11 + i * 11, class: "tip", "text-anchor": anchor, style: `fill:${ink(color)}` }, text)));
+        }
       }
     }
   }
