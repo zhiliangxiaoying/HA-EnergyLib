@@ -80,6 +80,8 @@
     "powerUnavailable": "Không khả dụng",
     "exportLimitIdle": "Giới hạn xuất tắt",
     "exportNoFeed": "Không bán điện",
+    "importLimitIdle": "Tắt giới hạn mua điện",
+    "importUnlimited": "Không giới hạn",
     "offlineTitle": "Biến tần ngoại tuyến",
     "offlineSince": "Trực tuyến lần cuối {time}",
     "offlineLong": "Hơn 2 ngày không có dữ liệu",

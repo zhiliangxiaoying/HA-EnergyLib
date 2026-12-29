@@ -80,6 +80,8 @@
     "powerUnavailable": "利用不可",
     "exportLimitIdle": "出力制限は無効",
     "exportNoFeed": "売電しない",
+    "importLimitIdle": "買電上限オフ",
+    "importUnlimited": "無制限",
     "offlineTitle": "インバーターがオフラインです",
     "offlineSince": "最終オンライン {time}",
     "offlineLong": "2 日以上データがありません",

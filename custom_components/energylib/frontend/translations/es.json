@@ -80,6 +80,8 @@
     "powerUnavailable": "No disponible",
     "exportLimitIdle": "Límite de exportación inactivo",
     "exportNoFeed": "Sin exportación",
+    "importLimitIdle": "Límite de compra desactivado",
+    "importUnlimited": "Sin límite",
     "offlineTitle": "Inversor sin conexión",
     "offlineSince": "Última conexión {time}",
     "offlineLong": "Sin datos desde hace más de 2 días",

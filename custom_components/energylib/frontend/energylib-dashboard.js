@@ -368,7 +368,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     ["number.export_limit", "energylib:grid-export", "blue", [{ type: "custom:energylib-number-input" }]],
     ["switch.grid_charge", "mdi:battery-charging-wireless", "purple", [{ type: "toggle" }]],
     // Grid purchase limit sits beside grid charging (0 kW = unlimited).
-    ["number.grid_import_limit", "energylib:grid-import", "deep-orange", [{ type: "custom:energylib-number-input" }]],
+    ["number.grid_import_limit", "energylib:grid-import", "deep-orange", [{ type: "custom:energylib-number-input", zero_label: t.importUnlimited }]],
     // Advanced battery limits start disabled; they appear once enabled on the device page.
     ["number.max_soc", "mdi:battery-arrow-up", "indigo", [{ type: "numeric-input", style: "slider" }]],
     ["number.max_charge_current", "mdi:current-dc", "light-green", [{ type: "numeric-input", style: "slider" }]],
@@ -397,6 +397,15 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
         { ...card, name: t.exportNoFeed, color: "orange",
           visibility: [{ condition: "state", entity: limitOn, state_not: ["off"] },
             { condition: "state", entity: card.entity, state: zero }] },
+      ];
+    }
+    if (key === "number.grid_import_limit") {
+      // 0 kW disables grid-purchase limiting (not "zero import"); show grey "off" state.
+      const zero = ["0", "0.0"];
+      return [
+        { ...card, visibility: [{ condition: "state", entity: card.entity, state_not: zero }] },
+        { ...card, name: t.importLimitIdle, color: "grey",
+          visibility: [{ condition: "state", entity: card.entity, state: zero }] },
       ];
     }
     if (key !== "select.home_mode" || !s("work_mode")) return [card];
@@ -6063,6 +6072,7 @@ class EnergyLibNumberInputFeature extends HTMLElement {
         text-align: right; font-variant-numeric: tabular-nums; min-width: 2.4ch; max-width: 100%;
       }
       .mid.no-unit input { text-align: center; }
+      .mid.zero input { color: var(--secondary-text-color); font-size: 13px; }
       .unit { font-size: 13px; color: var(--secondary-text-color); user-select: none; white-space: nowrap; }
     </style>
     <div class="bar" id="bar">
@@ -6085,6 +6095,17 @@ class EnergyLibNumberInputFeature extends HTMLElement {
     });
     inp.addEventListener("focus", () => {
       this._editing = true;
+      const { obj } = this._entity();
+      if (this._config?.zero_label && obj) {
+        const m = this._meta(obj);
+        if (m.cur === 0) {
+          root.getElementById("mid").classList.remove("zero", "no-unit");
+          const unitEl = root.getElementById("unit");
+          if (unitEl) unitEl.hidden = !m.unit;
+          inp.value = "0";
+          this._resizeInput();
+        }
+      }
       inp.select();
     });
     inp.addEventListener("input", () => this._resizeInput());
@@ -6135,7 +6156,8 @@ class EnergyLibNumberInputFeature extends HTMLElement {
   _resizeInput() {
     const inp = this.shadowRoot?.getElementById("val");
     if (!inp) return;
-    inp.style.width = `${Math.max(2.4, inp.value.length + 0.6)}ch`;
+    const cols = [...inp.value].reduce((n, ch) => n + (/[^\x00-\xff]/.test(ch) ? 2 : 1), 0);
+    inp.style.width = `${Math.max(2.4, cols + 0.6)}ch`;
   }
 
   _write(value) {
@@ -6187,11 +6209,13 @@ class EnergyLibNumberInputFeature extends HTMLElement {
     const unavailable = !obj || ["unavailable", "unknown"].includes(obj.state);
     bar.classList.toggle("disabled", unavailable);
     const m = this._meta(obj);
+    const showZero = Boolean(!unavailable && !this._editing && this._config?.zero_label && m.cur === 0);
     unitEl.textContent = m.unit;
-    unitEl.hidden = !m.unit;
-    mid.classList.toggle("no-unit", !m.unit);
+    unitEl.hidden = !m.unit || showZero;
+    mid.classList.toggle("no-unit", !m.unit || showZero);
+    mid.classList.toggle("zero", showZero);
     if (!this._editing) {
-      inp.value = unavailable ? "—" : this._fmt(m.cur, m.decimals);
+      inp.value = unavailable ? "—" : showZero ? this._config.zero_label : this._fmt(m.cur, m.decimals);
       this._resizeInput();
     }
     inp.disabled = unavailable;

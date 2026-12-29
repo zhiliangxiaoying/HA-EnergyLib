@@ -80,6 +80,8 @@
     "powerUnavailable": "Non disponibile",
     "exportLimitIdle": "Limite immissione disattivo",
     "exportNoFeed": "Nessuna immissione",
+    "importLimitIdle": "Limite acquisto disattivo",
+    "importUnlimited": "Illimitato",
     "offlineTitle": "Inverter offline",
     "offlineSince": "Ultima volta online {time}",
     "offlineLong": "Nessun dato da oltre 2 giorni",

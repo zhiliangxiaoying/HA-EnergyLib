@@ -80,6 +80,8 @@
     "powerUnavailable": "Недоступно",
     "exportLimitIdle": "Ограничение отдачи выкл.",
     "exportNoFeed": "Без отдачи в сеть",
+    "importLimitIdle": "Лимит покупки выкл.",
+    "importUnlimited": "Без лимита",
     "offlineTitle": "Инвертор не в сети",
     "offlineSince": "Был в сети {time}",
     "offlineLong": "Нет данных более 2 дней",

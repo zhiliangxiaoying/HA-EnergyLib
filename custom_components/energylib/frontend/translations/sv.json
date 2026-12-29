@@ -80,6 +80,8 @@
     "powerUnavailable": "Ej tillgänglig",
     "exportLimitIdle": "Exportgräns av",
     "exportNoFeed": "Ingen export",
+    "importLimitIdle": "Köpgräns av",
+    "importUnlimited": "Obegränsad",
     "offlineTitle": "Växelriktaren är offline",
     "offlineSince": "Senast online {time}",
     "offlineLong": "Inga data på över 2 dagar",

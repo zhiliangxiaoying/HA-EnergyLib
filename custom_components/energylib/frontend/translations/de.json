@@ -80,6 +80,8 @@
     "powerUnavailable": "Nicht verfügbar",
     "exportLimitIdle": "Einspeiselimit aus",
     "exportNoFeed": "Keine Einspeisung",
+    "importLimitIdle": "Bezugslimit aus",
+    "importUnlimited": "Unbegrenzt",
     "offlineTitle": "Wechselrichter offline",
     "offlineSince": "Zuletzt online {time}",
     "offlineLong": "Seit über 2 Tagen keine Daten",

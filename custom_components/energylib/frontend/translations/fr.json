@@ -80,6 +80,8 @@
     "powerUnavailable": "Indisponible",
     "exportLimitIdle": "Limite d'injection inactive",
     "exportNoFeed": "Aucune injection",
+    "importLimitIdle": "Limite d’achat désactivée",
+    "importUnlimited": "Illimité",
     "offlineTitle": "Onduleur hors ligne",
     "offlineSince": "Dernière connexion {time}",
     "offlineLong": "Aucune donnée depuis plus de 2 jours",

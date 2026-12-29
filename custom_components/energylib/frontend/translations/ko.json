@@ -80,6 +80,8 @@
     "powerUnavailable": "사용 불가",
     "exportLimitIdle": "송전 제한 꺼짐",
     "exportNoFeed": "송전 안 함",
+    "importLimitIdle": "구매 한도 꺼짐",
+    "importUnlimited": "제한 없음",
     "offlineTitle": "인버터 오프라인",
     "offlineSince": "마지막 온라인 {time}",
     "offlineLong": "2일 넘게 데이터 없음",

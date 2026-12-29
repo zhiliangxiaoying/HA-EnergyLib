@@ -80,6 +80,8 @@
     "powerUnavailable": "غير متاح",
     "exportLimitIdle": "حد التصدير متوقف",
     "exportNoFeed": "بدون تصدير",
+    "importLimitIdle": "لا حد للشراء",
+    "importUnlimited": "غير محدود",
     "offlineTitle": "العاكس غير متصل",
     "offlineSince": "آخر اتصال {time}",
     "offlineLong": "لا بيانات منذ أكثر من يومين",

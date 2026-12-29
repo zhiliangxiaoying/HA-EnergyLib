@@ -80,6 +80,8 @@
     "powerUnavailable": "不可用",
     "exportLimitIdle": "出口限制未生效",
     "exportNoFeed": "禁止卖电",
+    "importLimitIdle": "购电未限制",
+    "importUnlimited": "不限制",
     "offlineTitle": "逆变器已离线",
     "offlineSince": "最后在线 {time}",
     "offlineLong": "超过 2 天没有收到数据",

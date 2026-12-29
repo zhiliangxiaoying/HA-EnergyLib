@@ -80,6 +80,8 @@
     "powerUnavailable": "Utilgængelig",
     "exportLimitIdle": "Eksportgrænse fra",
     "exportNoFeed": "Ingen eksport",
+    "importLimitIdle": "Købsgrænse fra",
+    "importUnlimited": "Ubegrænset",
     "offlineTitle": "Inverteren er offline",
     "offlineSince": "Sidst online {time}",
     "offlineLong": "Ingen data i over 2 dage",

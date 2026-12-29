@@ -80,6 +80,8 @@
     "powerUnavailable": "Utilgjengelig",
     "exportLimitIdle": "Eksportgrense av",
     "exportNoFeed": "Ingen eksport",
+    "importLimitIdle": "Kjøpsgrense av",
+    "importUnlimited": "Ubegrenset",
     "offlineTitle": "Vekselretteren er frakoblet",
     "offlineSince": "Sist tilkoblet {time}",
     "offlineLong": "Ingen data på over 2 dager",

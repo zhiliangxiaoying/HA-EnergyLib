@@ -80,6 +80,8 @@
     "powerUnavailable": "Niet beschikbaar",
     "exportLimitIdle": "Terugleverlimiet uit",
     "exportNoFeed": "Geen teruglevering",
+    "importLimitIdle": "Inkooplimiet uit",
+    "importUnlimited": "Onbeperkt",
     "offlineTitle": "Omvormer offline",
     "offlineSince": "Laatst online {time}",
     "offlineLong": "Al meer dan 2 dagen geen gegevens",

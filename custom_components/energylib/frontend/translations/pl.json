@@ -80,6 +80,8 @@
     "powerUnavailable": "Niedostępne",
     "exportLimitIdle": "Limit oddawania wyłączony",
     "exportNoFeed": "Brak oddawania",
+    "importLimitIdle": "Limit poboru wył.",
+    "importUnlimited": "Bez limitu",
     "offlineTitle": "Falownik offline",
     "offlineSince": "Ostatnio online {time}",
     "offlineLong": "Brak danych od ponad 2 dni",

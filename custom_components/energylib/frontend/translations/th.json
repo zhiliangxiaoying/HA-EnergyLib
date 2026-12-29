@@ -80,6 +80,8 @@
     "powerUnavailable": "ไม่พร้อมใช้งาน",
     "exportLimitIdle": "ปิดการจำกัดส่งออก",
     "exportNoFeed": "ไม่ขายไฟ",
+    "importLimitIdle": "ปิดจำกัดการซื้อไฟ",
+    "importUnlimited": "ไม่จำกัด",
     "offlineTitle": "อินเวอร์เตอร์ออฟไลน์",
     "offlineSince": "ออนไลน์ล่าสุด {time}",
     "offlineLong": "ไม่มีข้อมูลเกิน 2 วัน",

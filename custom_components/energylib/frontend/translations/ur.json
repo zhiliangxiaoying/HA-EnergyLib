@@ -80,6 +80,8 @@
     "powerUnavailable": "دستیاب نہیں",
     "exportLimitIdle": "ایکسپورٹ حد بند",
     "exportNoFeed": "ایکسپورٹ نہیں",
+    "importLimitIdle": "خریداری حد بند",
+    "importUnlimited": "لامحدود",
     "offlineTitle": "انورٹر آف لائن",
     "offlineSince": "آخری بار آن لائن {time}",
     "offlineLong": "2 دن سے زیادہ سے ڈیٹا نہیں",
