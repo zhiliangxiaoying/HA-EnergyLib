@@ -295,7 +295,11 @@ async def check():
             )
 
             await press("start_charge")
-            assert model.get_float(0xC648) == -2 and model.get_float(0xC646) == 1
+            assert (
+                model.get_float(0x300C) == 4
+                and model.get_float(0x304A) == 1
+                and model.get_float(0x304C) == 2
+            )
             assert state("remote_status").state == "charging"
             assert state("remote_end_time").state not in ("unknown", "unavailable")
             deadline = runtime.remote_deadline
@@ -307,7 +311,11 @@ async def check():
             assert peer.write_count == writes and runtime.remote_deadline == deadline
             assert runtime.remote_target == -2
             await press("start_discharge")
-            assert model.get_float(0xC648) == 3 and state("remote_status").state == "discharging"
+            assert (
+                model.get_float(0x304A) == 2
+                and model.get_float(0x304C) == 3
+                and state("remote_status").state == "discharging"
+            )
             peer.fault = "mismatch"
             try:
                 await access_switch(False)
@@ -318,7 +326,11 @@ async def check():
             assert hass.states.get(access.entity_id).state == "on"
             peer.fault = "normal"
             await access_switch(False)
-            assert model.get_float(0xC646) == 0 and hass.states.get(access.entity_id).state == "off"
+            assert (
+                model.get_float(0x300C) == 0
+                and model.get_float(0x304A) == 0
+                and hass.states.get(access.entity_id).state == "off"
+            )
             assert state("remote_status").state == "stopped"
             before = peer.write_count
             try:
@@ -341,7 +353,7 @@ async def check():
             await hass.services.async_call(
                 "energylib", "stop_battery_power", {"device_id": device_id}, blocking=True
             )
-            assert state("remote_status").state == "stopped" and model.get_float(0xC646) == 0
+            assert state("remote_status").state == "stopped" and model.get_float(0x300C) == 0
             checks.append(
                 "charge/discharge snapshot sign, end timestamp, immutable running task, shared stop action"
             )
@@ -398,7 +410,7 @@ async def check():
             await asyncio.wait_for(asyncio.shield(runtime._lease_task), 2)
             await hass.async_block_till_done()
             assert state("remote_status").state == "completed"
-            assert model.get_float(0xC646) == 0
+            assert model.get_float(0x300C) == 0 and model.get_float(0x304A) == 0
             peer.fault = "mismatch"
             try:
                 await press("start_charge")
@@ -418,7 +430,7 @@ async def check():
                 and entry.runtime_data.device.remote_deadline is None
             )
             assert state("remote_target_power").state in ("2.0", "2")
-            assert model.get_float(0xC646) == 0
+            assert model.get_float(0x300C) == 0 and model.get_float(0x304A) == 0
             checks.append(
                 "expiration publishes without polling; refused start returns to idle; reload exits without task resume"
             )

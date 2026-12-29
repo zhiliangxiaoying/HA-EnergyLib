@@ -61,6 +61,11 @@ WORK_MODE_CODES = {
 }
 EXPORT_LIMIT_ENABLE = 0x3002
 IMPORT_LIMIT_ENABLE = 0x31CA  # 0 disable, 1 enable (PDF p82)
+# Manual charge/discharge decision (0 stop, 1 charge, 2 discharge) and non-negative
+# power setpoint [0, 50] kW paired with work mode 0x300C = 4. Verified on ARM V8.13
+# (2026-12-29): exact read-back, no EEPROM wear, works with 0xC068-0xC06C watchdog.
+REMOTE_DECISION = 0x304A
+REMOTE_POWER = 0x304C
 BMS_ONLINE = 0xB000  # 0 offline, 1 online
 # Monitor alarm bitmask (PDF p140 & p230, U32 big-endian):
 # bit 10 = Battery 1 heating, bit 11 = Battery 2 heating.
@@ -73,8 +78,8 @@ CONTROL_ADDRESSES = {
     "grid_charge": 0x322A,
     "export_limit": 0x3004,
     "export_limit_enable": EXPORT_LIMIT_ENABLE,
-    "remote_control": 0xC646,
-    "remote_power": 0xC648,
+    "remote_control": REMOTE_DECISION,
+    "remote_power": REMOTE_POWER,
 }
 # Advanced limits (PDF p68/p72/p81-82): offered per key only when readable.
 ADVANCED_CONTROL_ADDRESSES = {
@@ -150,8 +155,8 @@ FAR_FUTURE = int(datetime(2099, 12, 31, 23, 59, 59, tzinfo=timezone.utc).timesta
 REMOTE_TIMEOUT_S, REMOTE_ESCAPE = 60, 1  # escape 1 = self-consumption
 # Vendor "Working Mode" note: peak shaving (0x300C = 8) exists on 30/50 kW models only.
 PEAK_SHAVING_MIN_KW = 30
-REMOTE_MODE_CODE = 4  # 0x300C while manual control (0xC646) is or was enabled
-# Explicit level parameters only. Heartbeats, remote enable/disable and TOU table
+REMOTE_MODE_CODE = 4  # 0x300C manual control mode (paired with 0x304A/0x304C)
+# Explicit level parameters only. Heartbeats, remote decision/mode entry and TOU table
 # blocks retain single-send semantics until their repeated-write behavior is verified.
 RETRY_SAFE_ADDRESSES = frozenset(
     {v for k, v in CONTROL_ADDRESSES.items() if k != "remote_control"}
@@ -829,7 +834,46 @@ class SinexcelProfile:
             value = self._decode_charger_control(key, words, encoding)
             if value is not None:
                 result[key] = value
+        want_mode = keys is None or "work_mode" in keys or "remote_control" in keys
+        want_remote_power = keys is None or "remote_power" in keys
+        mode_raw = None
+        if want_mode:
+            try:
+                words = await client.read_holding_registers(addresses["work_mode"], 2)
+            except DeviceException as err:
+                if strict or err.code not in UNSUPPORTED_CODES:
+                    raise
+            else:
+                mode_raw = decode_float(words, kind="control")
+                if keys is None or "work_mode" in keys:
+                    result["work_mode"] = self.decode_enum("work_mode", mode_raw)
+                if keys is None or "remote_control" in keys:
+                    result["remote_control"] = (
+                        float(mode_raw == REMOTE_MODE_CODE)
+                        if mode_raw is not None and mode_raw.is_integer()
+                        else None
+                    )
+        if want_remote_power:
+            try:
+                dec_words = await client.read_holding_registers(REMOTE_DECISION, 2)
+                pow_words = await client.read_holding_registers(REMOTE_POWER, 2)
+            except DeviceException as err:
+                if strict or err.code not in UNSUPPORTED_CODES:
+                    raise
+            else:
+                decision = decode_float(dec_words, kind="control")
+                magnitude = decode_float(pow_words, kind="control")
+                if decision == 0 and magnitude is not None:
+                    result["remote_power"] = 0.0
+                elif decision == 1 and magnitude is not None:
+                    result["remote_power"] = -abs(magnitude)
+                elif decision == 2 and magnitude is not None:
+                    result["remote_power"] = abs(magnitude)
+                else:
+                    result["remote_power"] = None
         for key, address in addresses.items():
+            if key in ("work_mode", "remote_control", "remote_power"):
+                continue
             if keys is not None and key not in keys:
                 continue
             try:
@@ -842,7 +886,7 @@ class SinexcelProfile:
             raw = decode_float(
                 words, kind="soc" if key in ("min_soc_2", "backup_soc_2") else "control"
             )
-            result[key] = self.decode_enum(key, raw) if key == "work_mode" else raw
+            result[key] = raw
         if power:
             bit = (await self.read_discrete_inputs(client, DCAC_STATE, 1))[0]
             result["inverter_power"] = float(bool(bit))
@@ -951,10 +995,10 @@ class SinexcelProfile:
             ):
                 raise InvalidResponse("Retry target conflicts with current battery SOC limits")
         if key == "work_mode":
-            remote = decode_float(await client.read_holding_registers(0xC646, 2), kind="control")
-            if remote != 0:
+            mode = decode_float(await client.read_holding_registers(0x300C, 2), kind="control")
+            if mode == REMOTE_MODE_CODE and not remote_owned:
                 raise InvalidResponse("Remote session prevents mode write retry")
-        if address in (0xC648, HEARTBEAT_TIMEOUT, ESCAPE_MODE):
+        if address in (REMOTE_POWER, HEARTBEAT_TIMEOUT, ESCAPE_MODE):
             mode = decode_float(await client.read_holding_registers(0x300C, 2), kind="control")
             if (
                 mode is None
@@ -963,8 +1007,7 @@ class SinexcelProfile:
                 or self.decode_enum("work_mode", mode) == "time_of_use"
             ):
                 raise InvalidResponse("Current mode prevents remote parameter retry")
-            remote = decode_float(await client.read_holding_registers(0xC646, 2), kind="control")
-            if remote not in (0, 1) or (remote == 1 and not remote_owned):
+            if mode == REMOTE_MODE_CODE and not remote_owned:
                 raise InvalidResponse("Unowned remote session prevents parameter retry")
         if address == EXPORT_LIMIT_ENABLE and value not in (0, 1):
             raise InvalidResponse("Invalid export-enable retry value")
@@ -1064,53 +1107,50 @@ class SinexcelProfile:
         """Modes a user may select; smaller models only report peak shaving."""
         return mode != "peak_shaving" or (self.max_power_kw or 0) >= PEAK_SHAVING_MIN_KW
 
-    async def enter_remote(self, client, power, restore_mode="self_consumption"):
-        """Enable manual control first, then set its power.
+    async def _write_single_float(self, client, address, value):
+        """Write a single-send float register (never retried) and verify read-back."""
+        words = floats([value])
+        await client.write_registers(address, words, retry_safe=False)
+        actual = await client.read_holding_registers(address, 2)
+        if actual != words:
+            raise InvalidResponse("Write read-back differs")
+        return decode_float(actual, kind="control")
 
-        Verified on hardware (2026-10-26): 0xC648 is accepted only while 0xC646 = 1
-        (otherwise it reads back unchanged or answers exception 3), and enabling
-        switches the work mode to 4 (manual), which leave_remote undoes.
+    async def enter_remote(self, client, power, restore_mode="self_consumption"):
+        """Enter manual mode (0x300C = 4) and apply decision (0x304A) + power (0x304C).
+
+        Verified on ARM V8.13 (2026-12-29): 0x304A (0 stop, 1 charge, 2 discharge) and
+        0x304C ([0, 50] kW) execute live charge/discharge/pause with exact read-back,
+        do not write EEPROM, and work with the independent 0xC068-0xC06C watchdog.
         """
         if self._saved_watchdog is None:
             self._saved_watchdog = {
                 a: await client.read_holding_registers(a, 2)
                 for a in (HEARTBEAT_TIMEOUT, ESCAPE_MODE)
             }
+        decision = 1.0 if power < 0 else 2.0 if power > 0 else 0.0
+        magnitude = abs(float(power))
         try:
             for address, value in (
                 (HEARTBEAT_TIMEOUT, REMOTE_TIMEOUT_S),
                 (ESCAPE_MODE, REMOTE_ESCAPE),
             ):
                 await self.write_float(client, address, value)
-            # Arm Alive before enabling manual mode: on ARM V8.13, enabling 0xC646
-            # while 0xC068 is still Dead (0) lets the watchdog snap 0x300C back to 0.
             await client.write_registers(HEARTBEAT, floats([1.0]))
-            await self.write_float(client, CONTROL_ADDRESSES["remote_control"], 1)
-            power_addr = CONTROL_ADDRESSES["remote_power"]
-            power_words = floats([power])
-            await client.write_registers(
-                power_addr, power_words, retry_safe=power_addr in RETRY_SAFE_ADDRESSES
-            )
-            actual = await client.read_holding_registers(power_addr, 2)
-            if actual != power_words:
-                # Verified on ARM V8.13 (2026-12-29): 0xC648 accepts the write and
-                # executes the power setpoint, but always reads back 0.0. Confirm
-                # the manual session is still active; any other value is a mismatch.
-                if actual != floats([0.0]):
-                    raise InvalidResponse("Write read-back differs")
-                remote = decode_float(
-                    await client.read_holding_registers(CONTROL_ADDRESSES["remote_control"], 2),
-                    kind="control",
-                )
-                if remote != 1:
-                    raise InvalidResponse("Write read-back differs")
+            await self._write_single_float(client, CONTROL_ADDRESSES["work_mode"], REMOTE_MODE_CODE)
+            if decision == 0.0:
+                await self._write_single_float(client, REMOTE_DECISION, 0.0)
+                await self.write_float(client, REMOTE_POWER, 0.0)
+            else:
+                await self.write_float(client, REMOTE_POWER, magnitude)
+                await self._write_single_float(client, REMOTE_DECISION, decision)
         except EnergyLibError:
             # Undo a refused start: leave manual mode if it was entered, then give
             # the device back its own watchdog settings. If the exit cannot be
             # confirmed the session may be active and the watchdog stays as written.
             with contextlib.suppress(EnergyLibError):
-                remote = await client.read_holding_registers(CONTROL_ADDRESSES["remote_control"], 2)
-                if decode_float(remote, kind="control") != 0:
+                mode = await client.read_holding_registers(CONTROL_ADDRESSES["work_mode"], 2)
+                if decode_float(mode, kind="control") == REMOTE_MODE_CODE:
                     await self.leave_remote(client, restore_mode)
                 else:
                     await self._restore_watchdog(client)
@@ -1137,28 +1177,23 @@ class SinexcelProfile:
             await self.write_float(client, ESCAPE_MODE, 0)
 
     async def heartbeat(self, client, value):
-        # Assumption (Q3): writing 1.0 (Alive) to 0xC068 refreshes the EMS watchdog.
+        # Writing 1.0 (Alive) to 0xC068 refreshes the independent EMS watchdog.
         words = floats([1.0])
         await client.write_registers(HEARTBEAT, words)
         if await client.read_holding_registers(HEARTBEAT, 2) == words:
             return
         # Firmware may consume the Alive flag at once (it reads 0 at rest); then the
-        # still-active session is the evidence that the keepalive was accepted.
-        remote = await client.read_holding_registers(CONTROL_ADDRESSES["remote_control"], 2)
-        if decode_float(remote, kind="control") != 1:
+        # still-active manual mode (0x300C = 4) is evidence that keepalive was accepted.
+        mode = await client.read_holding_registers(CONTROL_ADDRESSES["work_mode"], 2)
+        if decode_float(mode, kind="control") != REMOTE_MODE_CODE:
             raise InvalidResponse("Heartbeat not confirmed")
 
     async def leave_remote(self, client, restore_mode="self_consumption"):
-        """Clear the setpoint, leave manual control and restore the previous mode.
-
-        0xC648 can only be written while manual control is on, so it is cleared
-        first. Firmware may keep manual mode or switch to self-consumption when
-        manual control is disabled; both require restoration for our own session.
-        """
+        """Clear decision & setpoint (0x304A/0x304C), leave manual mode, restore mode."""
         owned = self._saved_watchdog is not None
-        with contextlib.suppress(DeviceException):
-            await client.write_registers(CONTROL_ADDRESSES["remote_power"], floats([0.0]))
-        await self.write_float(client, CONTROL_ADDRESSES["remote_control"], 0)
+        await self._write_single_float(client, REMOTE_DECISION, 0.0)
+        with contextlib.suppress(EnergyLibError):
+            await client.write_registers(REMOTE_POWER, floats([0.0]))
         mode = decode_float(
             await client.read_holding_registers(CONTROL_ADDRESSES["work_mode"], 2), kind="control"
         )

@@ -49,8 +49,9 @@ class BenchModelTests(unittest.TestCase):
                         (0x322A, 1),
                         (0x3002, 1),
                         (0x3004, limit),
-                        (0xC648, -2),
-                        (0xC646, 1),
+                        (0x300C, 4),
+                        (0x304A, 1),
+                        (0x304C, 2),
                     ):
                         model.set_float(address, value)
                     model.last_heartbeat = model.clock()
@@ -132,9 +133,11 @@ class BenchModelTests(unittest.TestCase):
         model = BenchModel(config)
         model.tick(datetime(2026, 10, 19, 12), 0)
         model.set_float(0x314A, 40)
-        model.set_float(0xC646, 1)
-        model.set_float(0xC648, 3)
+        model.set_float(0x300C, 4)
+        model.set_float(0x304A, 2)
+        model.set_float(0x304C, 3)
         restored = BenchModel(config, state=model.state())
         self.assertEqual(restored.get_float(0x314A), 40)
-        self.assertEqual(restored.get_float(0xC646), 0)
-        self.assertEqual(restored.get_float(0xC648), 0)
+        self.assertEqual(restored.get_float(0x300C), 0)
+        self.assertEqual(restored.get_float(0x304A), 0)
+        self.assertEqual(restored.get_float(0x304C), 0)

@@ -616,10 +616,10 @@ async def check():
             {"device_id": lab_device.id, "power_kw": -1, "duration": 30},
             blocking=True,
         )
-        assert lab_model.get_float(0xC646) == 1
+        assert lab_model.get_float(0x300C) == 4 and lab_model.get_float(0x304A) == 1
         old_runtime = lab.runtime_data.device
         assert await hass.config_entries.async_unload(lab.entry_id)
-        assert lab_model.get_float(0xC646) == 0
+        assert lab_model.get_float(0x300C) == 0 and lab_model.get_float(0x304A) == 0
         from custom_components.energylib.energylib_core.runtime import ControlError
 
         requests = old_runtime.client.requests

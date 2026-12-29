@@ -164,8 +164,10 @@ class BenchModel:
                 self.registers.update({address + i: w for i, w in enumerate(words)})
             self.schedule()  # Reject damaged plans before serving any connection.
             # A restarted bench never resumes a previous remote lease or setpoint.
-            self.set_float(0xC646, 0)
-            self.set_float(0xC648, 0)
+            if self.get_float(0x300C) == _sx.REMOTE_MODE_CODE:
+                self.set_float(0x300C, 0)
+            self.set_float(_sx.REMOTE_DECISION, 0)
+            self.set_float(_sx.REMOTE_POWER, 0)
 
     def set_power(self, on):
         """DCDC/DCAC state bits and the running state (standby when off)."""
@@ -254,7 +256,7 @@ class BenchModel:
         timeout = self.get_float(HEARTBEAT_TIMEOUT)
         # Like the real device (2026-10-26) the watchdog stays armed once an EMS has
         # sent a heartbeat, even after manual control is off: it fires once.
-        if (self.get_float(0xC646) and self.last_heartbeat is None) or (
+        if (self.get_float(0x300C) == _sx.REMOTE_MODE_CODE and self.last_heartbeat is None) or (
             self.last_heartbeat is not None
             and timeout > 0
             and self.clock() - self.last_heartbeat >= timeout
@@ -262,17 +264,18 @@ class BenchModel:
             self.last_heartbeat = None
             self.set_float(HEARTBEAT, 0)  # Dead
             escape = self.get_float(ESCAPE_MODE)
-            if escape in (1, 2):  # 1: self-consumption, 2: stop; 0 keeps running
-                self.set_float(0xC646, 0)
-                if escape == 1:
-                    self.set_float(0x300C, 0)
-                else:
-                    self.set_float(0xC648, 0)
+            if escape == 1:  # 1: self-consumption
+                self.set_float(0x300C, 0)
+            elif escape == 2:  # 2: stop
+                self.set_float(_sx.REMOTE_DECISION, 0)
+                self.set_float(_sx.REMOTE_POWER, 0)
         values = self.base.step(now, 0)
         solar, load = values["solar_power"], values["load_power"]
         battery = values["battery_power"]
-        if self.get_float(0xC646):
-            battery = self.get_float(0xC648)
+        if self.get_float(0x300C) == _sx.REMOTE_MODE_CODE:
+            decision = self.get_float(_sx.REMOTE_DECISION)
+            power = self.get_float(_sx.REMOTE_POWER)
+            battery = -power if decision == 1 else power if decision == 2 else 0.0
         elif self.get_float(0x300C) == 1:
             try:
                 schedule = self.schedule()
@@ -465,17 +468,17 @@ class BenchModel:
                 # One-shot commands: nothing is stored, the state bits change.
                 self.set_power(address == POWER_ON)
                 return 0
-            # Real V001B031 (2026-10-26): the manual-control power is writable only
-            # while manual control is enabled.
-            if address == 0xC648 and not self.get_float(0xC646):
+            if address == _sx.REMOTE_DECISION and value not in (0, 1, 2):
+                return 3
+            if address == _sx.REMOTE_POWER and not 0 <= value <= _sx.PROTOCOL_MAX_KW:
                 return 3
         self.registers.update({address + i: w for i, w in enumerate(words)})
-        if address in (HEARTBEAT, 0xC646):
+        if address == HEARTBEAT or (
+            address == 0x300C and self.get_float(0x300C) == _sx.REMOTE_MODE_CODE
+        ):
             self.last_heartbeat = self.clock()
         if address == HEARTBEAT:
             self.set_float(HEARTBEAT, 0)  # The device consumes the Alive flag at once.
-        if address == 0xC646 and self.get_float(0xC646):
-            self.set_float(0x300C, 4)  # Enabling switches to manual mode, kept after exit.
         return 0
 
 

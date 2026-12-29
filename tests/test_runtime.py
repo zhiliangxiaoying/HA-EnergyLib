@@ -174,7 +174,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_heartbeat_and_remote_enable_never_repeat_uncertain_writes(self):
         self.peer.fault = "disconnect"
-        for address in (0xC068, 0xC646):
+        for address in (0xC068, 0x304A):
             await self.runtime._identity()
             before = self.peer.write_count
             with self.subTest(address=address), self.assertRaises(EnergyLibError):
@@ -237,7 +237,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unowned_remote_session_is_not_reported_idle_or_resumed(self):
         self.runtime.allow_control = True
-        self.model.set_float(0xC646, 1)
+        self.model.set_float(0x300C, 4)
         values = await self.runtime.refresh({"remote_status"})
         self.assertEqual(values["remote_status"], "unconfirmed")
         self.assertIsNone(self.runtime.remote_deadline)
@@ -270,7 +270,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.set_battery_power(1, 1)
         task = self.runtime._lease_task
         await asyncio.wait_for(asyncio.shield(task), 2)
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
+        self.assertEqual(self.model.get_float(0x304A), 0)
         self.assertEqual(changes, ["discharging", "completed"])
         self.assertIsNone(self.runtime.remote_end_time)
 
@@ -298,7 +299,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             await self.runtime.refresh({"remote_status"}, force=True)
         self.peer.fault = "normal"
         await asyncio.wait_for(asyncio.shield(task), 3)
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
+        self.assertEqual(self.model.get_float(0x304A), 0)
         self.assertEqual(self.runtime.remote_status, "completed")
         self.assertEqual(self.runtime.last_command, "confirmed")
 
@@ -310,7 +312,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         def refuse_power(address, words):
             # A device that refuses the setpoint answers Modbus exception 3.
-            if address == 0xC648:
+            if address == 0x304C:
                 return 3
             return original(address, words)
 
@@ -362,7 +364,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         def lost_enable(address, words):
             result = original(address, words)
-            if address == 0xC646:
+            if address == 0x300C:
                 raise ConnectionError  # session may be active; outcome unknown
             return result
 
@@ -746,8 +748,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_reconnect_can_revoke_control_capabilities_before_writing(self):
         self.runtime.allow_control = True
-        self.model.registers.pop(0xC646)
-        self.model.registers.pop(0xC647)
+        self.model.registers.pop(0x304A)
+        self.model.registers.pop(0x304B)
         await self.client.close()
         before = self.peer.write_count
         with self.assertRaises(ControlError):
@@ -783,7 +785,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await closing
         with self.assertRaises(ControlError):
             await command
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
+        self.assertEqual(self.model.get_float(0x304A), 0)
         self.assertIsNone(self.runtime._lease_task)
         self.assertIsNone(self.runtime.remote_deadline)
         requests = self.client.requests
@@ -1203,14 +1206,14 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mode_change_checks_remote_session_from_cache_or_one_read(self):
         self.runtime.allow_control = True
-        self.model.set_float(0xC646, 1)  # session started from the App
+        self.model.set_float(0x300C, 4)  # session started from the App
         self.runtime.controls = {}
         requests = self.client.requests
         with self.assertRaises(ControlError):
             await self.runtime.set_control("work_mode", "backup")
         self.assertEqual(self.client.requests - requests, 1)  # one read, no write
-        self.assertEqual(self.model.get_float(0x300C), 0)
-        self.model.set_float(0xC646, 0)
+        self.assertEqual(self.model.get_float(0x300C), 4)
+        self.model.set_float(0x300C, 0)
         await self.runtime.refresh(set(), force=True)
         requests = self.client.requests
         await self.runtime.set_control("work_mode", "backup")
@@ -1338,12 +1341,14 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ControlError):
                 await self.runtime.set_battery_power(power, duration)
         await self.runtime.set_battery_power(-2, 1)
-        self.assertEqual(self.model.get_float(0xC646), 1)
+        self.assertEqual(self.model.get_float(0x300C), 4)
+        self.assertEqual(self.model.get_float(0x304A), 1)
         with self.assertRaises(ControlError):
             await self.runtime.set_schedule({"periods": []})
         self.now += 2
         await asyncio.sleep(1.05)
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
+        self.assertEqual(self.model.get_float(0x304A), 0)
         self.assertIsNone(self.runtime.remote_deadline)
 
     async def test_watchdog_independent_of_ha_and_no_automatic_resume(self):
@@ -1351,7 +1356,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.set_battery_power(2, 300)
         self.now += 61
         self.model.tick(datetime(2026, 10, 19, 12), 1)
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
         other = DeviceRuntime(self.client, "sinexcel_v2")
         await other.initialize()
         self.assertIsNone(other.remote_deadline)
@@ -1373,8 +1378,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.runtime._lock.release()
         await renewal
         await asyncio.gather(old_task, return_exceptions=True)
-        self.assertEqual(self.model.get_float(0xC646), 1)
-        self.assertEqual(self.model.get_float(0xC648), 2)
+        self.assertEqual(self.model.get_float(0x300C), 4)
+        self.assertEqual((self.model.get_float(0x304A), self.model.get_float(0x304C)), (2, 2))
         self.assertEqual(self.runtime.remote_deadline, self.now + 300)
         self.assertFalse(self.runtime._lease_task.done())
         self.assertEqual(self.runtime.last_command, "confirmed")
@@ -1386,7 +1391,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         await asyncio.gather(self.runtime.stop_remote(), self.runtime.set_battery_power(2, 300))
         await asyncio.gather(old_task, return_exceptions=True)
-        self.assertEqual(self.model.get_float(0xC646), 1)
+        self.assertEqual(self.model.get_float(0x300C), 4)
+        self.assertEqual(self.model.get_float(0x304A), 2)
         self.assertEqual(self.runtime.remote_deadline, self.now + 300)
         self.assertFalse(self.runtime._lease_task.done())
 
@@ -1398,7 +1404,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_sinexcel_power_signs_become_standard(self):
         self.runtime.allow_control = True
-        await self.runtime.set_battery_power(-2, 300)  # 0xC648: negative = charge
+        await self.runtime.set_battery_power(-2, 300)  # 0x304A=1 (charge), 0x304C=2
         self.model.tick(datetime(2026, 10, 19, 12), 1)
         raw = self.model.get_float(0x1272)
         self.assertGreater(raw, 0)  # device: + = charging
@@ -1415,7 +1421,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.runtime.profile.power_direction_verified)
 
     async def test_device_without_control_registers_gets_no_controls(self):
-        for address in (0xC646, 0xC647):  # e.g. firmware without EMS remote control
+        for address in (0x304A, 0x304B):  # e.g. firmware without EMS remote control
             self.model.registers.pop(address)
         await self.client.close()  # capabilities are re-probed after reconnect
         await self.runtime.refresh({"solar_power"})
@@ -1499,26 +1505,26 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.allow_control = True
         await self.runtime.set_battery_power(-1, 300)
         # Like the real device, the Alive flag is consumed at once (reads 0); the
-        # heartbeat counts because the session is still on.
+        # heartbeat counts because manual mode (0x300C = 4) is still active.
         self.assertEqual(self.model.last_heartbeat, self.now)
-        self.assertEqual(self.model.get_float(0xC646), 1)
+        self.assertEqual(self.model.get_float(0x300C), 4)
         self.assertEqual(self.model.get_float(0xC06C), 1)  # escape: self-consumption
         self.now += 61
         self.model.tick(datetime(2026, 10, 19, 12), 1)
         self.assertEqual(self.model.get_float(0xC068), 0)  # Dead after timeout
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
 
     async def test_remote_enables_manual_mode_first_and_restores_the_mode(self):
         self.runtime.allow_control = True
         await self.runtime.set_control("work_mode", "backup")
         await self.runtime.set_battery_power(1.5, 300)
-        # 0xC648 is accepted only once 0xC646 = 1; the device is now in mode 4.
-        self.assertEqual((self.model.get_float(0xC646), self.model.get_float(0xC648)), (1, 1.5))
+        # Manual mode 0x300C = 4 paired with 0x304A (2 = discharge) and 0x304C (1.5 kW).
+        self.assertEqual((self.model.get_float(0x304A), self.model.get_float(0x304C)), (2, 1.5))
         self.assertEqual(self.model.get_float(0x300C), 4)
         self.assertEqual(self.runtime.remote_status, "discharging")
         await self.runtime.stop_remote()
-        # Exit clears the setpoint and gives back the mode used before the session.
-        self.assertEqual((self.model.get_float(0xC646), self.model.get_float(0xC648)), (0, 0))
+        # Exit clears decision/setpoint and gives back the mode used before the session.
+        self.assertEqual((self.model.get_float(0x304A), self.model.get_float(0x304C)), (0, 0))
         self.assertEqual(self.model.get_float(0x300C), 3)  # backup
         self.assertEqual(self.runtime.controls["work_mode"], "backup")
         # Expiry restores it too; a renewal keeps the mode recorded at the start.
@@ -1545,15 +1551,15 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.model.get_float(0x300C), 6)  # not forced back to 0
 
     async def test_firmware_self_consumption_on_remote_exit_restores_original_mode(self):
-        # Hardware can switch 4 -> 0 itself when manual control is disabled.
-        # A stop and an expiry must still restore the mode captured at entry.
+        # Even if firmware switches 4 -> 0 when decision is cleared, a stop and an
+        # expiry must still restore the mode captured at entry.
         self.runtime.allow_control = True
         self.model.set_float(0x300C, 8)  # peak shaving, set from the App
         original = self.model.apply_write
 
         def firmware_exit(address, words):
             result = original(address, words)
-            if address == 0xC646 and not self.model.get_float(0xC646):
+            if address == 0x304A and not self.model.get_float(0x304A):
                 self.model.set_float(0x300C, 0)
             return result
 
@@ -1568,8 +1574,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                         await asyncio.wait_for(asyncio.shield(self.runtime._lease_task), 15)
                     self.assertEqual(self.model.get_float(0x300C), 8)
                     self.assertEqual(self.runtime.controls["work_mode"], "peak_shaving")
-                    self.assertEqual(self.model.get_float(0xC646), 0)
-                    self.assertEqual(self.model.get_float(0xC648), 0)
+                    self.assertEqual(self.model.get_float(0x304A), 0)
+                    self.assertEqual(self.model.get_float(0x304C), 0)
 
     async def test_remote_exit_preserves_a_different_external_nonmanual_mode(self):
         self.runtime.allow_control = True
@@ -1585,9 +1591,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.allow_control = True
         self.model.set_float(0xC06A, 60)
         self.model.set_float(0xC06C, 1)
-        self.model.set_float(0xC646, 1)  # unowned session left from before the restart
+        self.model.set_float(0x300C, 4)  # unowned session left from before the restart
         await self.runtime.stop_remote()
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
+        self.assertEqual(self.model.get_float(0x304A), 0)
         self.assertEqual(self.model.get_float(0xC06C), 0)
 
     async def test_failed_power_write_leaves_manual_mode_and_restores(self):
@@ -1595,37 +1602,56 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         original = self.model.apply_write
 
         def refuse_power(address, words):
-            if address == 0xC648 and self.model.get_float(0xC646):
+            if address == 0x304C and self.model.get_float(0x300C) == 4:
                 # Acknowledged, but read-back holds a different setpoint.
-                self.model.set_float(0xC648, 0.5)
+                self.model.set_float(0x304C, 0.5)
                 return 0
             return original(address, words)
 
         with patch.object(self.model, "apply_write", refuse_power):
             with self.assertRaises(ControlError):
                 await self.runtime.set_battery_power(1, 60)
-        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x304A), 0)
         self.assertEqual(self.model.get_float(0x300C), 0)  # back to self-consumption
         self.assertEqual(self.runtime.remote_status, "idle")
 
-    async def test_enter_remote_accepts_zero_power_readback_while_manual_active(self):
-        # ARM V8.13 executes 0xC648 while always reading back 0.0.
+    async def test_manual_decision_charge_discharge_pause_registers(self):
+        # Verified on ARM V8.13 (2026-12-29): 0x300C=4 + 0x304A(1/2/0) + 0x304C(kW).
         self.runtime.allow_control = True
-        original = self.model.apply_write
-
-        def consumed_power(address, words):
-            if address == 0xC648 and self.model.get_float(0xC646):
-                self.model.set_float(0xC648, 0.0)
-                return 0
-            return original(address, words)
-
-        with patch.object(self.model, "apply_write", consumed_power):
-            await self.runtime.set_battery_power(-2.0, 60)
+        await self.runtime.set_battery_power(-2.5, 60)
         self.assertEqual(self.runtime.remote_status, "charging")
-        self.assertEqual(self.model.get_float(0xC646), 1)
+        self.assertEqual(
+            (
+                self.model.get_float(0x300C),
+                self.model.get_float(0x304A),
+                self.model.get_float(0x304C),
+            ),
+            (4, 1, 2.5),
+        )
+        self.assertEqual(self.runtime.controls["remote_power"], -2.5)
+        await self.runtime.set_battery_power(2.0, 60)
+        self.assertEqual(self.runtime.remote_status, "discharging")
+        self.assertEqual(
+            (
+                self.model.get_float(0x300C),
+                self.model.get_float(0x304A),
+                self.model.get_float(0x304C),
+            ),
+            (4, 2, 2.0),
+        )
+        self.assertEqual(self.runtime.controls["remote_power"], 2.0)
+        await self.runtime.set_battery_power(0.0, 60)
+        self.assertEqual(self.runtime.remote_status, "holding")
+        self.assertEqual(
+            (
+                self.model.get_float(0x300C),
+                self.model.get_float(0x304A),
+                self.model.get_float(0x304C),
+            ),
+            (4, 0, 0.0),
+        )
         await self.runtime.stop_remote()
-        self.assertEqual(self.model.get_float(0xC646), 0)
-        self.assertEqual(self.model.get_float(0x300C), 0)
+        self.assertEqual((self.model.get_float(0x300C), self.model.get_float(0x304A)), (0, 0))
 
     async def test_tou_dates_are_protocol_timestamps(self):
         self.runtime.allow_control = True
@@ -1693,7 +1719,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         It has no total SOC, grid-charge or remote-control register, and battery 2 is
         enabled in its settings without being connected.
         """
-        for address in (0xC644, 0x322A, 0xC646, 0xC648):
+        for address in (0xC644, 0x322A, 0x304A, 0x304C):
             self.model.registers.pop(address)
             self.model.registers.pop(address + 1)
         self.model.set_float(0x1212, 99)
@@ -1975,7 +2001,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mode_rejects_known_active_remote_without_any_requests(self):
         self.runtime.allow_control = True
-        self.model.set_float(0xC646, 1)
+        self.model.set_float(0x300C, 4)
         await self.runtime.refresh(set(), force=True)
         self.peer.read_log.clear()
         with self.assertRaises(ControlError):
@@ -1985,7 +2011,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_control_readback_blocks_mutation(self):
         self.runtime.allow_control = True
-        self.model.set_float(0xC646, float("nan"))
+        self.model.set_float(0x300C, float("nan"))
         before = self.peer.write_count
         from energylib_under_test.energylib_core.transport.modbus_tcp import InvalidResponse
 
