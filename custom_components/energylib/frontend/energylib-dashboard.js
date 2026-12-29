@@ -6262,8 +6262,20 @@ class EnergyLibNumberInputFeature extends HTMLElement {
     if (!Number.isFinite(m.cur)) return;
     this._editing = false;
     const next = this._clamp(m.cur + dir * m.step, m);
-    const inp = this.shadowRoot?.getElementById("val");
-    if (inp) { inp.value = this._fmt(next, m.decimals); this._resizeInput(); }
+    const root = this.shadowRoot;
+    const inp = root?.getElementById("val");
+    const mid = root?.getElementById("mid");
+    const unitEl = root?.getElementById("unit");
+    const showZero = Boolean(this._config?.zero_label && next === 0);
+    if (unitEl) unitEl.hidden = !m.unit || showZero;
+    if (mid) {
+      mid.classList.toggle("no-unit", !m.unit || showZero);
+      mid.classList.toggle("zero", showZero);
+    }
+    if (inp) {
+      inp.value = showZero ? this._config.zero_label : this._fmt(next, m.decimals);
+      this._resizeInput();
+    }
     if (next !== m.cur) this._write(next);
   }
 
@@ -6272,13 +6284,18 @@ class EnergyLibNumberInputFeature extends HTMLElement {
     const { obj } = this._entity();
     const inp = this.shadowRoot?.getElementById("val");
     if (!obj || !inp) return;
+    const raw = inp.value.trim().replace(",", ".");
     const m = this._meta(obj);
-    const parsed = Number(inp.value.trim().replace(",", "."));
+    const parsed = raw ? Number(raw) : NaN;
     if (!Number.isFinite(parsed)) { this._render(); return; }
     const next = this._clamp(parsed, m);
-    inp.value = this._fmt(next, m.decimals);
-    this._resizeInput();
-    if (next !== m.cur) this._write(next);
+    if (next !== m.cur) {
+      inp.value = this._config?.zero_label && next === 0 ? this._config.zero_label : this._fmt(next, m.decimals);
+      this._resizeInput();
+      this._write(next);
+    } else {
+      this._render();
+    }
   }
 
   _render() {
