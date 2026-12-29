@@ -275,6 +275,21 @@ assert.equal(fcCard.offset, 0, "go(+2) clamps at today when tomorrow tab is hidd
 assert.equal(fcCard.shadowRoot.getElementById("day").textContent, "今天");
 assert.match(fcCard.shadowRoot.getElementById("sum").innerHTML, /11\.4/);
 
+// Segments section ("今天的时段") defaults to collapsed and toggles cleanly via its header button.
+{
+  const segsBox = fcCard.shadowRoot.getElementById("segs");
+  assert.equal(segsBox.hidden, false);
+  assert.match(segsBox.innerHTML, /data-act="seg-toggle" aria-expanded="false"/);
+  assert.doesNotMatch(segsBox.innerHTML, /class="seg-body"/);
+  segsBox.onclick({ composedPath: () => [{ dataset: { act: "seg-toggle" } }] });
+  assert.match(segsBox.innerHTML, /data-act="seg-toggle" aria-expanded="true"/);
+  assert.match(segsBox.innerHTML, /class="seg-body"/);
+  assert.equal(store.get("energylib.segsCollapsed"), "0");
+  segsBox.onclick({ composedPath: () => [{ dataset: { act: "seg-toggle" } }] });
+  assert.match(segsBox.innerHTML, /data-act="seg-toggle" aria-expanded="false"/);
+  assert.equal(store.get("energylib.segsCollapsed"), "1");
+}
+
 // One reading with no power history but a SOC history: the SOC line still draws, no crash.
 const socOnlyHass = {
   ...fcHass,

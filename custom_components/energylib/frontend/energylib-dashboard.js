@@ -3054,13 +3054,16 @@ class EnergyLibDayCurveCard extends HTMLElement {
     // Kept per browser as "solar,load" (an older single key reads the same way).
     let saved = "";
     let socSaved = "";
+    let segsSaved = "";
     try {
       saved = localStorage.getItem(CURVE_KEY) || "";
       socSaved = localStorage.getItem(CURVE_SOC_KEY) || "";
+      segsSaved = localStorage.getItem("energylib.segsCollapsed") || "";
     } catch (e) { /* no storage */ }
     const picked = saved.split(",").filter((key) => this.tabs.some((tab) => tab.key === key));
     this.keys = picked.length ? picked : [this.tabs[0]?.key].filter(Boolean);
     this.socOn = socSaved !== "0";
+    this.segsCollapsed = segsSaved ? segsSaved !== "0" : (this.config.segs_collapsed !== false);
     this.seen = {};
     // 0 = today, -1 = yesterday, ... (HA keeps about ten days of history by default).
     this.offset = 0;
@@ -3140,8 +3143,14 @@ class EnergyLibDayCurveCard extends HTMLElement {
       .zero{stroke:var(--secondary-text-color);opacity:.5}
       .tip{font-size:11px;fill:var(--primary-text-color)}
       .empty{font-size:12px;fill:var(--secondary-text-color)}
-      .segs{margin-top:10px;border-top:1px solid var(--divider-color);padding-top:10px}
-      .segs h4{margin:0 0 6px;font-size:14px;font-weight:600}
+      .segs{margin-top:10px;border-top:1px solid var(--divider-color);padding-top:8px}
+      .seg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:2px 0;border:0;
+        background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .seg-head-l{display:flex;align-items:baseline;gap:6px;min-width:0}
+      .seg-head h4{margin:0;font-size:14px;font-weight:600}
+      .seg-cnt{font-size:12px;font-weight:500;color:var(--secondary-text-color)}
+      .seg-head ha-icon{flex:none;color:var(--secondary-text-color);--mdc-icon-size:20px}
+      .seg-body{margin-top:6px}
       .seg{display:grid;grid-template-columns:34px 1fr;gap:2px 10px;padding:7px 0}
       .seg + .seg{border-top:1px dashed color-mix(in srgb,var(--divider-color) 70%,transparent)}
       .seg .ic{display:flex;flex-direction:column;align-items:center;grid-row:span 3;color:var(--c)}
@@ -4026,9 +4035,20 @@ class EnergyLibDayCurveCard extends HTMLElement {
         + `<ha-icon icon="mdi:chevron-${this.segOpen ? "up" : "down"}"></ha-icon></button>` : "";
     const heading = tomorrow ? (t.segTitleTomorrow) : (today ? t.segTitleToday : t.segTitle);
     const note = tomorrow ? (t.segNoteForecast) : t.segNote;
-    box.innerHTML = `<h4>${esc(heading)}</h4>${more}${rows}<div class="segnote">${esc(note)}</div>`;
+    const collapsed = Boolean(this.segsCollapsed);
+    const head = `<button type="button" class="seg-head" data-act="seg-toggle" aria-expanded="${!collapsed}">`
+      + `<span class="seg-head-l"><h4>${esc(heading)}</h4><span class="seg-cnt">· ${list.length}</span></span>`
+      + `<ha-icon icon="mdi:chevron-${collapsed ? "right" : "down"}"></ha-icon></button>`;
+    box.innerHTML = collapsed ? head : `${head}<div class="seg-body">${more}${rows}<div class="segnote">${esc(note)}</div></div>`;
     box.onclick = (e) => {
-      if (!e.composedPath().some((n) => n.dataset?.act === "segs")) return;
+      const path = e.composedPath();
+      if (path.some((n) => n.dataset?.act === "seg-toggle")) {
+        this.segsCollapsed = !this.segsCollapsed;
+        try { localStorage.setItem("energylib.segsCollapsed", this.segsCollapsed ? "1" : "0"); } catch (err) { /* no storage */ }
+        this.periods(day);
+        return;
+      }
+      if (!path.some((n) => n.dataset?.act === "segs")) return;
       this.segOpen = !this.segOpen;
       this.periods(day);
     };
