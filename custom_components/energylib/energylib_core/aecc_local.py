@@ -998,7 +998,7 @@ class AeccLocalRuntime:
                     rate_kwh = rate_ah * rate_v / 1000.0
             if 0 < rate_kwh <= 100.0:
                 total_kwh += rate_kwh
-        return (round(total_kwh, 2) if total_kwh > 0 else None), frames
+        return (round(total_kwh, 1) if total_kwh > 0 else None), frames
 
     def _mode(self):
         """The EMS mode from 0xA034 (other values: "other"); None while unknown."""

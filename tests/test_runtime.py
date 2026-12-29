@@ -542,7 +542,16 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         keys = {p.key for p in self.runtime.points()}
         self.assertIn("battery_capacity", keys)
         self.assertNotIn("battery_remaining_energy", keys)
-        self.assertAlmostEqual(values["battery_capacity"], 15.072, places=3)
+        self.assertAlmostEqual(values["battery_capacity"], 15.1, places=1)
+        # With BMS pack voltage 0xB100 (53.44 V) + LFP cell voltages (~3.34 V -> 16S -> 51.2 V),
+        # auto-correct 48 V class default to 16S nominal 51.2 V -> 16.1 kWh.
+        self.model.set_float(0xB100, 53.44)
+        self.model.set_float(0xB10A, 3.343)
+        self.model.set_float(0xB10C, 3.338)
+        self.model.set_float(0xB11E, 57.6)
+        self.now += 600
+        values = await self.runtime.refresh({"battery_capacity"})
+        self.assertAlmostEqual(values["battery_capacity"], 16.1, places=1)
 
     async def test_hardware_change_without_reconnect_is_detected_every_10_min(self):
         self.model.set_float(0xB000, 0)  # e.g. BMS cable unplugged

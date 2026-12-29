@@ -425,11 +425,13 @@ class SinexcelProfile:
             if capacity is not None and capacity > 0:
                 self._capacity_from_settings = False
                 self._capacity_include_battery_2 = False
+                self._capacity_nominal_v1 = None
                 self.capabilities.update({"bms_capacity", "bms_remaining_energy"})
             else:
                 (
                     self._capacity_from_settings,
                     self._capacity_include_battery_2,
+                    self._capacity_nominal_v1,
                 ) = await self._probe_settings_capacity(client, probes)
                 if self._capacity_from_settings:
                     self.capabilities.add("bms_capacity")
@@ -694,7 +696,13 @@ class SinexcelProfile:
         return None
 
     async def _probe_settings_capacity(self, client, probes):
-        """Fallback capacity probe when 0xB15C reads 0: 0x303E (Ah) * 0x3044 (nominal V)."""
+        """Fallback capacity probe when 0xB15C reads 0: 0x303E (Ah) * nominal V.
+
+        Sinexcel 0x3044 often holds the inverter class default (48.0 V) even for 16S LFP
+        packs (51.2 V). When BMS cabinet voltage (0xB100) and cell voltages (0xB10A/0xB10C)
+        are present for a lithium pack (0x303C == 0), infer the exact series count so 15S
+        (48.0 V) and 16S (51.2 V) LFP packs compute accurate kWh.
+        """
 
         async def read_f(address):
             try:
@@ -708,28 +716,56 @@ class SinexcelProfile:
 
         ah1, v1 = await read_f(0x303E), await read_f(0x3044)
         if not (ah1 and v1 and ah1 > 0 and v1 >= 10.0):
-            return False, False
+            return False, False, None
         # Confirm battery 1 is actually connected (voltage >= 10 V or BMS remaining Ah > 0).
         v1_live, rem1 = await read_f(0x120C), await read_f(0xB158)
         if not ((v1_live is not None and v1_live >= 10.0) or (rem1 is not None and rem1 > 0)):
-            return False, False
+            return False, False, None
+
+        nominal_v1 = None
+        bat_type = await read_f(0x303C)
+        if bat_type in (None, 0.0):
+            v_pack = await read_f(0xB100)
+            v_max, v_min = await read_f(0xB10A), await read_f(0xB10C)
+            if (
+                v_pack is not None
+                and v_pack >= 10.0
+                and v_max is not None
+                and v_min is not None
+                and 2.0 <= v_min <= v_max <= 4.5
+            ):
+                cell_avg = (v_max + v_min) / 2.0
+                ratio = v_pack / cell_avg
+                cells = round(ratio)
+                if cells >= 4 and abs(ratio - cells) <= 0.25:
+                    v_chg = await read_f(0xB11E)
+                    # LFP charge cutoff <= 3.85 V/cell (typical 3.60 V -> 3.2 V nominal);
+                    # NMC/ternary > 3.85 V/cell (typical 4.20 V -> 3.65 V nominal).
+                    cell_nom = 3.65 if (v_chg is not None and v_chg / cells > 3.85) else 3.2
+                    inferred = round(cells * cell_nom, 2)
+                    if 0.85 * v1 <= inferred <= 1.25 * v1:
+                        nominal_v1 = inferred
+
         include_b2 = False
         b2_v = probes.get("battery_2_voltage")
         if "battery_2_present" in self.capabilities and b2_v is not None and b2_v >= 10.0:
             ah2, v2 = await read_f(0x30B0), await read_f(0x30B6)
             include_b2 = bool(ah2 and v2 and ah2 > 0 and v2 >= 10.0)
-        return True, include_b2
+        return True, include_b2, nominal_v1
 
     def decode_value(self, key, values):
         if key == "battery_capacity" and getattr(self, "_capacity_from_settings", False):
             if any(v is None for v in values) or len(values) % 2 != 0:
                 return None
-            total = sum(
-                values[i] * values[i + 1] / 1000.0
-                for i in range(0, len(values), 2)
-                if values[i] > 0 and values[i + 1] >= 10.0
-            )
-            return round(total, 3) if total > 0 else None
+            nominal_v1 = getattr(self, "_capacity_nominal_v1", None)
+            total = 0.0
+            for i in range(0, len(values), 2):
+                ah, v = values[i], values[i + 1]
+                if i == 0 and nominal_v1 is not None:
+                    v = nominal_v1
+                if ah > 0 and v >= 10.0:
+                    total += ah * v / 1000.0
+            return round(total, 1) if total > 0 else None
         return max(values) if all(v is not None for v in values) else None
 
     def decode_binary(self, key, raw):
