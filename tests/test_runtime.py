@@ -309,9 +309,9 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         original = self.model.apply_write
 
         def refuse_power(address, words):
-            # Like the real device without a battery: 0xC648 reads back 0.
+            # A device that refuses the setpoint answers Modbus exception 3.
             if address == 0xC648:
-                return None
+                return 3
             return original(address, words)
 
         with patch.object(self.model, "apply_write", refuse_power):
@@ -1574,7 +1574,9 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         def refuse_power(address, words):
             if address == 0xC648 and self.model.get_float(0xC646):
-                return None  # acknowledged, not applied: read-back differs
+                # Acknowledged, but read-back holds a different setpoint.
+                self.model.set_float(0xC648, 0.5)
+                return 0
             return original(address, words)
 
         with patch.object(self.model, "apply_write", refuse_power):
@@ -1583,6 +1585,25 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.model.get_float(0xC646), 0)
         self.assertEqual(self.model.get_float(0x300C), 0)  # back to self-consumption
         self.assertEqual(self.runtime.remote_status, "idle")
+
+    async def test_enter_remote_accepts_zero_power_readback_while_manual_active(self):
+        # ARM V8.13 executes 0xC648 while always reading back 0.0.
+        self.runtime.allow_control = True
+        original = self.model.apply_write
+
+        def consumed_power(address, words):
+            if address == 0xC648 and self.model.get_float(0xC646):
+                self.model.set_float(0xC648, 0.0)
+                return 0
+            return original(address, words)
+
+        with patch.object(self.model, "apply_write", consumed_power):
+            await self.runtime.set_battery_power(-2.0, 60)
+        self.assertEqual(self.runtime.remote_status, "charging")
+        self.assertEqual(self.model.get_float(0xC646), 1)
+        await self.runtime.stop_remote()
+        self.assertEqual(self.model.get_float(0xC646), 0)
+        self.assertEqual(self.model.get_float(0x300C), 0)
 
     async def test_tou_dates_are_protocol_timestamps(self):
         self.runtime.allow_control = True

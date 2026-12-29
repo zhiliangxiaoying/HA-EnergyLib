@@ -984,10 +984,30 @@ class SinexcelProfile:
             for address, value in (
                 (HEARTBEAT_TIMEOUT, REMOTE_TIMEOUT_S),
                 (ESCAPE_MODE, REMOTE_ESCAPE),
-                (CONTROL_ADDRESSES["remote_control"], 1),
-                (CONTROL_ADDRESSES["remote_power"], power),
             ):
                 await self.write_float(client, address, value)
+            # Arm Alive before enabling manual mode: on ARM V8.13, enabling 0xC646
+            # while 0xC068 is still Dead (0) lets the watchdog snap 0x300C back to 0.
+            await client.write_registers(HEARTBEAT, floats([1.0]))
+            await self.write_float(client, CONTROL_ADDRESSES["remote_control"], 1)
+            power_addr = CONTROL_ADDRESSES["remote_power"]
+            power_words = floats([power])
+            await client.write_registers(
+                power_addr, power_words, retry_safe=power_addr in RETRY_SAFE_ADDRESSES
+            )
+            actual = await client.read_holding_registers(power_addr, 2)
+            if actual != power_words:
+                # Verified on ARM V8.13 (2026-12-29): 0xC648 accepts the write and
+                # executes the power setpoint, but always reads back 0.0. Confirm
+                # the manual session is still active; any other value is a mismatch.
+                if actual != floats([0.0]):
+                    raise InvalidResponse("Write read-back differs")
+                remote = decode_float(
+                    await client.read_holding_registers(CONTROL_ADDRESSES["remote_control"], 2),
+                    kind="control",
+                )
+                if remote != 1:
+                    raise InvalidResponse("Write read-back differs")
         except EnergyLibError:
             # Undo a refused start: leave manual mode if it was entered, then give
             # the device back its own watchdog settings. If the exit cannot be
