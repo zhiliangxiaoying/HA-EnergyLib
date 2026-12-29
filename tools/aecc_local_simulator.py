@@ -273,7 +273,7 @@ def registers(t=None):
         0x7587: s16(round(s["MeterTotalActivePower"] / 23.01)),  # phase A only, 0.1 A
         0x7584: s16(s["MeterTotalActivePower"]),  # one CT on phase A; selling: negative
         0x7594: 3 if STATE["on"] else 1,
-        0x7595: 2 if STATE["on"] else 0,  # inverter / standby
+        0x7595: 1 if STATE["on"] else 0,  # grid output / no output (standby)
         0xC738: 54,
         0xCB4F: round((12.4 + 3.1 * hours) * 10),  # today's PV energy, 0.1 kWh
         **{0xC746 + i: word for i, word in enumerate(text_words(INVERTER_SERIAL, 30))},

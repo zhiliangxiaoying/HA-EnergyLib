@@ -98,7 +98,7 @@ class MappingTests(unittest.TestCase):
         )
         self.assertEqual(v["load_power"], v["backup_load_power"])
         self.assertEqual(v["battery_total_soc"], 64)
-        self.assertEqual(v["running_state"], "on_grid")  # inverter state with grid voltage
+        self.assertEqual(v["running_state"], "on_grid")  # 0x7594=3 + 0x7595=1 (grid output)
         self.assertNotIn("active_alarms", v)  # alarms come from the tracker only
         self.assertEqual(v["grid_frequency"], 50.0)
         self.assertGreater(v["solar_energy"], 2310)  # u32, low word first, 0.1 kWh
@@ -132,18 +132,24 @@ class MappingTests(unittest.TestCase):
         self.assertEqual({v[key] for key in aecc_local.PHASE_KEYS}, {None})
 
     def test_shenggerui_states_and_alarms(self):
-        def state(startup, volts=2300, alarms=(0,) * 8):
-            blocks = {0x756A: [volts, 0, 5000], 0x7594: [startup, 0], 0x75A5: list(alarms)}
+        def state(startup, out_status=0, alarms=(0,) * 8):
+            blocks = {0x7594: [startup, out_status], 0x75A5: list(alarms)}
             return decode_ts(blocks)
 
-        self.assertEqual(state(1)["running_state"], "standby")
-        self.assertEqual(state(2)["running_state"], "on_grid")
-        self.assertEqual(state(3)["running_state"], "on_grid")
-        self.assertEqual(state(3, volts=0)["running_state"], "off_grid")
-        self.assertEqual(state(0)["running_state"], "other")  # initialising
+        self.assertEqual(state(0, 0)["running_state"], "other")  # initializing
+        self.assertEqual(state(1, 0)["running_state"], "standby")
+        self.assertEqual(state(1, 1)["running_state"], "standby")  # standby bypass
+        self.assertEqual(state(2, 1)["running_state"], "on_grid")  # grid output
+        self.assertEqual(state(2, 3)["running_state"], "on_grid")  # grid overload
+        self.assertEqual(state(3, 1)["running_state"], "on_grid")  # inverter + grid output
+        self.assertEqual(state(3, 3)["running_state"], "on_grid")  # inverter + grid overload
+        self.assertEqual(state(3, 2)["running_state"], "off_grid")  # inverter output
+        self.assertEqual(state(3, 4)["running_state"], "off_grid")  # inverter overload
+        self.assertEqual(state(3, 0)["running_state"], "ready")  # inverter, no output yet
+        self.assertEqual(state(3, 9)["running_state"], "other")  # unknown output state
         self.assertIsNone(decode_ts({})["running_state"])
         # 0x75B3 BMS heating film status (offset 14 inside 0x75A5..0x75B3).
-        self.assertIsNone(state(3)["battery_heating"])
+        self.assertIsNone(state(3, 1)["battery_heating"])
         self.assertIs(decode_ts({0x75A5: [0] * 14 + [0]})["battery_heating"], False)
         self.assertIs(decode_ts({0x75A5: [0] * 14 + [1]})["battery_heating"], True)
         self.assertIsNone(decode_ts({0x75A5: [0] * 14 + [0xFFFF]})["battery_heating"])

@@ -213,8 +213,15 @@ POWER_CONFIRM_S = 20
 POWER_POLL_S = 2
 ALARM_MAPPING = RegisterMapping("active_alarms", 0, count=ALARM_BITS, function=3, unit=TS_SLAVE)
 ALARM_KEYS = tuple(p.key for p in ALARM_SUMMARIES)
-# Grid voltage above which "inverter state" counts as on grid (hybrid running).
-GRID_PRESENT_V = 100
+# 0x7594 StartupStatus and 0x7595 OutStatus raw value names (Shenggerui V2.7.1.1).
+TS_STARTUP_STATES = {0: "initializing", 1: "standby", 2: "grid", 3: "inverter"}
+TS_OUTPUT_STATES = {
+    0: "no_output",
+    1: "grid_output",
+    2: "inverter_output",
+    3: "grid_overload",
+    4: "inverter_overload",
+}
 # Devices the EMS manages: kind -> (list in EnergyParameter, serial field).
 ACCESSORY_LISTS = {
     "charger": ("ChargerInfoList", "ChargerSN"),
@@ -502,6 +509,33 @@ def _phases(r, volts_a):
     }
 
 
+def _decode_running_state(startup, out_status):
+    """Map Shenggerui 0x7594 (StartupStatus) + 0x7595 (OutStatus) to RUNNING_STATES.
+
+    0x7594: 0 initializing, 1 standby, 2 grid (mains), 3 inverter.
+    0x7595: 0 no output, 1 grid output, 2 inverter output, 3 grid overload, 4 inverter overload.
+    """
+    if startup is None:
+        return None
+    if startup == 1:
+        return "standby"
+    if startup == 2:
+        if out_status in (2, 4):
+            return "off_grid"
+        if out_status in (None, 0, 1, 3):
+            return "on_grid"
+        return "other"
+    if startup == 3:
+        if out_status in (1, 3):
+            return "on_grid"
+        if out_status in (2, 4):
+            return "off_grid"
+        if out_status == 0:
+            return "ready"
+        return "other"
+    return "other"  # 0: initializing, or unknown
+
+
 def decode_ts(blocks):
     """Standard values from Shenggerui registers ({first address: [registers]}).
 
@@ -522,15 +556,9 @@ def decode_ts(blocks):
     soc = r(0x7532)
     grid_volts = r(0x756A, scale=0.1)
     startup = r(0x7594)
+    out_status = r(0x7595)
     heat = r(0x75B3)
-    if startup is None:
-        running = None
-    elif startup == 3:  # inverter state: hybrid on grid while the grid is there
-        running = (
-            "on_grid" if grid_volts is not None and grid_volts > GRID_PRESENT_V else "off_grid"
-        )
-    else:
-        running = {1: "standby", 2: "on_grid"}.get(startup, "other")  # 0: initialising
+    running = _decode_running_state(startup, out_status)
     return {
         "solar_power": kw(_sum(pv)),
         # Battery current > 0 is discharging, as the standard battery power.
@@ -814,6 +842,15 @@ class AeccLocalRuntime:
                 self.values.update(self._alarm_values())
                 raise
             self._startup = _register(blocks, 0x7594)
+            out_status = _register(blocks, 0x7595)
+            if self._startup is not None or out_status is not None:
+                self.attributes["running_state"] = {
+                    "startup_status": TS_STARTUP_STATES.get(self._startup, self._startup),
+                    "output_status": TS_OUTPUT_STATES.get(out_status, out_status),
+                    "overload": out_status in (3, 4),
+                }
+            else:
+                self.attributes.pop("running_state", None)
             alarm_words = blocks.get(0x75A5)
             self.alarms.observe(
                 ALARM_MAPPING, None if alarm_words is None else alarm_bits(alarm_words[:8])
