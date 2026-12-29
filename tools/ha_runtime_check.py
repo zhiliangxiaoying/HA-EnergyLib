@@ -182,7 +182,7 @@ async def check():
         assert lab.state is ConfigEntryState.LOADED
         entities = er.async_entries_for_config_entry(registry, lab.entry_id)
         enabled = [e for e in entities if e.disabled_by is None]
-        assert len(enabled) == 14, [(e.entity_id, e.disabled_by) for e in entities]
+        assert len(enabled) == 15, [(e.entity_id, e.disabled_by) for e in entities]
         assert not any(e.domain in ("number", "switch", "select") for e in entities)
         read_mode = next(e for e in entities if e.translation_key == "work_mode")
         assert hass.states.get(read_mode.entity_id).attributes["control_access_enabled"] is False
@@ -201,7 +201,7 @@ async def check():
         else:
             raise AssertionError("Service bypassed disabled controls")
         results.append(
-            "13 main measurements + one alert status, optional entities disabled, services cannot bypass opt-in"
+            "13 main measurements + alert status + battery heating, optional entities disabled, services cannot bypass opt-in"
         )
         flow = await hass.config_entries.options.async_init(lab.entry_id)
         assert flow["type"] == "menu"
@@ -265,13 +265,13 @@ async def check():
             "export_limit",
             "grid_charge",
             "export_limit_enable",
+            "grid_import_limit",
         }
         assert {e.translation_key for e in controls if e.disabled_by is None} == basic
         advanced = {
             "max_soc",
             "max_charge_current",
             "max_discharge_current",
-            "grid_import_limit",
         }
         assert {e.translation_key for e in controls} >= advanced
         assert all(e.disabled_by is not None for e in controls if e.translation_key in advanced)
