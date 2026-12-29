@@ -4775,11 +4775,21 @@ class EnergyLibOutageCard extends HTMLElement {
   setConfig(config) {
     this.config = config;
     this.periods = null;
+    let saved = "";
+    try { saved = localStorage.getItem("energylib.outagesCollapsed") || ""; } catch (e) { /* no storage */ }
+    if (this._collapsed === undefined) {
+      this._collapsed = saved ? saved !== "0" : (config?.collapsed !== false);
+    }
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{display:block} ha-card{padding:14px 16px 12px;container-type:inline-size}
-      .head{display:flex;align-items:center;gap:8px} .head h3{margin:0;font-size:16px;font-weight:600;flex:1}
-      .head small{font-size:12px;color:var(--secondary-text-color)}
+      :host{display:block} [hidden]{display:none!important}
+      ha-card{padding:14px 16px 12px;container-type:inline-size}
+      .head{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .head-l{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;flex:1;min-width:0}
+      .head h3{margin:0;font-size:16px;font-weight:600;line-height:1.35}
+      .head .summary{font-size:12.5px;font-weight:600;color:var(--secondary-text-color)}
+      .head small{font-size:12px;color:var(--secondary-text-color);flex:none}
+      .head .chev{flex:none;color:var(--secondary-text-color);--mdc-icon-size:20px}
       .sum{display:flex;gap:22px;margin:12px 2px 4px}
       .sum div{display:flex;flex-direction:column} .sum b{font-size:22px;font-weight:600;line-height:1.1} .sum b small{font-size:12px;font-weight:400;margin-left:2px}
       .sum span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap} .sum b{white-space:nowrap}
@@ -4791,8 +4801,13 @@ class EnergyLibOutageCard extends HTMLElement {
       .row:first-of-type{margin-top:8px}
       .row ha-icon{--mdc-icon-size:18px;color:#ff9f43} .row .when{flex:1;font-variant-numeric:tabular-nums} .row b{font-weight:600}
       .row .on{font-size:11px;padding:1px 7px;border-radius:9px;color:#ff9f43;background:color-mix(in srgb,#ff9f43 18%,transparent)}
-    </style><ha-card><div class="head"><ha-icon icon="mdi:transmission-tower-off"></ha-icon><h3 id="title"></h3><small id="range"></small></div>
+    </style><ha-card><button type="button" id="head" class="head" aria-expanded="false"><ha-icon icon="mdi:transmission-tower-off"></ha-icon><span class="head-l"><h3 id="title"></h3><span id="summary" class="summary"></span></span><small id="range"></small><ha-icon id="chev" class="chev" icon="mdi:chevron-right"></ha-icon></button>
       <div id="body"></div></ha-card>`;
+    root.getElementById("head")?.addEventListener("click", () => {
+      this._collapsed = !this._collapsed;
+      try { localStorage.setItem("energylib.outagesCollapsed", this._collapsed ? "1" : "0"); } catch (e) { /* no storage */ }
+      this.render();
+    });
   }
 
   connectedCallback() {
@@ -4831,10 +4846,18 @@ class EnergyLibOutageCard extends HTMLElement {
     if (!this._hass) return;
     const t = translate(this._hass, "dashboard"), $ = (id) => this.shadowRoot.getElementById(id);
     const lang = this._hass.locale?.language || this._hass.language || undefined;
+    const collapsed = Boolean(this._collapsed);
     $("title").textContent = t.outageTitle || "";
     $("range").textContent = (t.outageRange || "").replace("{days}", OUTAGE_DAYS);
+    $("head")?.setAttribute("aria-expanded", String(!collapsed));
+    $("chev")?.setAttribute("icon", collapsed ? "mdi:chevron-right" : "mdi:chevron-down");
+    $("body").hidden = collapsed;
     const list = this.periods;
-    if (!list) { $("body").innerHTML = ""; return; }
+    if (!list) {
+      if ($("summary")) $("summary").textContent = "";
+      $("body").innerHTML = "";
+      return;
+    }
     const dur = (ms) => {
       const m = Math.max(1, Math.round(ms / 60000));
       return m < 60 ? (t.outageMin || "{m} min").replace("{m}", m)
@@ -4846,21 +4869,30 @@ class EnergyLibOutageCard extends HTMLElement {
       const c = this.coverage || {};
       const [icon, text] = !c.known ? ["mdi:help-circle-outline", t.outageNoData]
         : c.missing ? ["mdi:check-circle-outline", t.outageNonePart] : ["mdi:check-circle-outline", t.outageNone];
+      if ($("summary")) {
+        $("summary").hidden = !collapsed;
+        $("summary").textContent = text || "";
+      }
       $("body").innerHTML = `<div class="none${c.known ? "" : " unsure"}"><ha-icon icon="${icon}"></ha-icon>${esc(text)}</div>`;
       return;
     }
     const total = list.reduce((s, p) => s + p.end - p.start, 0);
     const longest = Math.max(...list.map((p) => p.end - p.start));
+    const countText = (t.outageTimes || "{n}").replace("{n}", list.length);
+    if ($("summary")) {
+      $("summary").hidden = !collapsed;
+      $("summary").textContent = `${countText} · ${dur(total)}`;
+    }
     const when = (ms) => {
       try { return new Date(ms).toLocaleString(lang, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return new Date(ms).toLocaleString(); }
     };
     const item = (label, value) => `<div><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
-    $("body").innerHTML = `<div class="sum">${item(t.outageCount, (t.outageTimes || "{n}").replace("{n}", list.length))}${item(t.outageTotal, dur(total))}${item(t.outageLongest, dur(longest))}</div>`
+    $("body").innerHTML = `<div class="sum">${item(t.outageCount, countText)}${item(t.outageTotal, dur(total))}${item(t.outageLongest, dur(longest))}</div>`
       + list.slice(-5).reverse().map((p) => `<div class="row"><ha-icon icon="mdi:flash-off"></ha-icon><span class="when">${esc(when(p.start))}</span>`
         + (p.ongoing ? `<span class="on">${esc(t.outageNow)}</span>` : "") + `<b>${esc(dur(p.end - p.start))}</b></div>`).join("");
   }
 
-  getCardSize() { return 3; }
+  getCardSize() { return this._collapsed ? 1 : 3; }
   getGridOptions() { return { columns: 12 }; }
 }
 

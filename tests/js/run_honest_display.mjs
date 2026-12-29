@@ -130,6 +130,18 @@ assert.ok((await outage([])).includes(text.outageNoData));
 assert.ok((await outage([row(0, "unavailable")])).includes(text.outageNoData));
 assert.ok((await outage([row(0, "on_grid")])).includes(text.outageNone));
 assert.ok((await outage([row(0, "on_grid"), row(5, "unavailable")])).includes(text.outageNonePart));
+// Outage card defaults to collapsed with inline summary and toggles cleanly on header click.
+{
+  const card = new (classes.get("energylib-outages"))();
+  card.setConfig({ entity: "sensor.run" });
+  card._hass = { locale: { language: "en" }, callWS: async () => ({ "sensor.run": [row(0, "off_grid"), row(600, "on_grid")] }), states: {} };
+  await card.fetch();
+  assert.equal(card.shadowRoot.getElementById("body").hidden, true);
+  assert.match(card.shadowRoot.getElementById("summary").textContent, /1/);
+  card.shadowRoot.getElementById("head").listeners.click();
+  assert.equal(card.shadowRoot.getElementById("body").hidden, false);
+  assert.equal(card.shadowRoot.getElementById("summary").hidden, true);
+}
 
 // ---- "What's happening" in words, in every language.
 const kw = (state) => ({ state, attributes: { unit_of_measurement: "kW" } });
