@@ -3200,9 +3200,9 @@ class EnergyLibDayCurveCard extends HTMLElement {
       <div class="zoom-bar" id="zoom-bar">
         <span class="zoom-range" id="zoom-range" hidden></span>
         <div class="zoom-btns">
+          <button id="zoom-reset" type="button" aria-label="Reset zoom" hidden><ha-icon icon="mdi:restore"></ha-icon></button>
           <button id="zoom-out" type="button" aria-label="Zoom out" disabled><ha-icon icon="mdi:magnify-minus-outline"></ha-icon></button>
           <button id="zoom-in" type="button" aria-label="Zoom in"><ha-icon icon="mdi:magnify-plus-outline"></ha-icon></button>
-          <button id="zoom-reset" type="button" aria-label="Reset zoom" hidden><ha-icon icon="mdi:restore"></ha-icon></button>
         </div>
       </div>
       <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg>
