@@ -2787,6 +2787,86 @@ function curvePoints(rows, start, unit, raw = false, endMs = 24 * 3600 * 1000) {
   return pts;
 }
 
+// Fritsch-Carlson monotone cubic Hermite spline: silky smooth SVG curves with zero overshoot
+// (flat segments stay strictly horizontal and peaks/valleys never ring past data bounds).
+function smoothSplinePath(coords) {
+  const n = coords.length;
+  if (!n) return "";
+  if (n === 1) return `M${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+  if (n === 2) {
+    return `M${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)} L${coords[1][0].toFixed(1)} ${coords[1][1].toFixed(1)}`;
+  }
+  const d = new Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    const dx = coords[i + 1][0] - coords[i][0];
+    d[i] = dx > 1e-6 ? (coords[i + 1][1] - coords[i][1]) / dx : 0;
+  }
+  const m = new Array(n);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(d[i]) < 1e-9) {
+      m[i] = 0;
+      m[i + 1] = 0;
+    } else {
+      const a = m[i] / d[i];
+      const b = m[i + 1] / d[i];
+      const h = Math.hypot(a, b);
+      if (h > 3) {
+        const s = 3 / h;
+        m[i] *= s;
+        m[i + 1] *= s;
+      }
+    }
+  }
+  let out = `M${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = coords[i];
+    const [x1, y1] = coords[i + 1];
+    const dx = (x1 - x0) / 3;
+    out += ` C${(x0 + dx).toFixed(1)} ${(y0 + m[i] * dx).toFixed(1)} ${(x1 - dx).toFixed(1)} ${(y1 - m[i + 1] * dx).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  return out;
+}
+
+// Collapse quantized 1% SOC plateaus (<= 4h) to their midpoints so slow standby drain
+// renders as a smooth trend instead of a jagged 1%-per-step staircase, while preserving
+// genuinely long flat holds (e.g. 100% full all afternoon).
+function smoothSocRun(run) {
+  if (run.length <= 2) return run;
+  const plateaus = [];
+  let start = 0;
+  for (let i = 1; i <= run.length; i++) {
+    if (i === run.length || Math.abs(run[i].v - run[start].v) > 0.15) {
+      const first = run[start], last = run[i - 1];
+      let sum = 0;
+      for (let j = start; j < i; j++) sum += run[j].v;
+      plateaus.push({ t0: first.t, t1: last.t, v: sum / (i - start) });
+      start = i;
+    }
+  }
+  if (plateaus.length <= 1) return [run[0], run[run.length - 1]];
+  const LONG_HOLD_MS = 4 * 3600 * 1000;
+  const out = [{ t: run[0].t, v: run[0].v }];
+  for (let i = 0; i < plateaus.length; i++) {
+    const pl = plateaus[i];
+    const dur = pl.t1 - pl.t0;
+    if (dur > LONG_HOLD_MS) {
+      if (pl.t0 > out[out.length - 1].t) out.push({ t: pl.t0, v: pl.v });
+      if (pl.t1 > out[out.length - 1].t) out.push({ t: pl.t1, v: pl.v });
+    } else if (i > 0 && i < plateaus.length - 1) {
+      const mid = (pl.t0 + pl.t1) / 2;
+      if (mid > out[out.length - 1].t) out.push({ t: mid, v: pl.v });
+    }
+  }
+  const end = run[run.length - 1];
+  if (end.t > out[out.length - 1].t) out.push({ t: end.t, v: end.v });
+  return out;
+}
+
 // The points with the last reading `v` held until `end`. The last average may lie well
 // above it (1.2 kW until 15:35, then 0): the line steps there right after that average,
 // it does not slope down over the hours without a change.
@@ -3695,14 +3775,19 @@ class EnergyLibDayCurveCard extends HTMLElement {
       );
     }
     // History keeps changes only: between two readings the last value held, so the line
-    // stays level until just before the next one (no slope over the night). Where the
-    // inverter was offline there is no line at all.
-    const lineOf = (points, smooth = false) => pointRuns(points).map((run) => run.map((p, i) => {
-      const prev = run[i - 1];
-      const hold = !smooth && prev && p.t - prev.t > 2 * CURVE_BUCKET_MS
-        ? `L${x(p.t - CURVE_BUCKET_MS).toFixed(1)} ${y(prev.v).toFixed(1)} ` : "";
-      return `${hold}${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
-    }).join(" ")).join(" ");
+    // stays level until just before the next one (no slope over the night). Render each
+    // continuous run with a monotone cubic Hermite spline (silky smooth, zero overshoot).
+    const lineOf = (points, smooth = false) => pointRuns(points).map((run) => {
+      const coords = [];
+      for (let i = 0; i < run.length; i++) {
+        const p = run[i], prev = run[i - 1];
+        if (!smooth && prev && p.t - prev.t > 2 * CURVE_BUCKET_MS) {
+          coords.push([x(p.t - CURVE_BUCKET_MS), y(prev.v)]);
+        }
+        coords.push([x(p.t), y(p.v)]);
+      }
+      return smoothSplinePath(coords);
+    }).join(" ");
     if (!multi && drawn.length) {
       // Above zero in one colour, below in the other (import / export, discharge / charge).
       const points = drawn[0].points || [];
@@ -3732,7 +3817,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         for (const [name, color] of [["up", up], ["down", down]]) {
           const g = el("g", { "clip-path": `url(#${id}-${name})` });
           g.append(el("path", { d: area, fill: `url(#${id}-${name}g)` }),
-            el("path", { d: line, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linejoin": "round" }));
+            el("path", { d: line, fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
           svg.append(g);
         }
       }
@@ -3742,7 +3827,7 @@ class EnergyLibDayCurveCard extends HTMLElement {
         for (const [name, gname, color] of [["up", "fup", up], ["down", "fdown", down]]) {
           const g = el("g", { "clip-path": `url(#${id}-${name})` });
           g.append(el("path", { d: fArea, fill: `url(#${id}-${gname}g)` }),
-            el("path", { d: fLine, fill: "none", stroke: color, "stroke-width": 1.6, "stroke-dasharray": "4 3", "stroke-opacity": 0.82, "stroke-linejoin": "round" }));
+            el("path", { d: fLine, fill: "none", stroke: color, "stroke-width": 1.6, "stroke-dasharray": "4 3", "stroke-opacity": 0.82, "stroke-linecap": "round", "stroke-linejoin": "round" }));
           svg.append(g);
         }
       }
@@ -3750,10 +3835,10 @@ class EnergyLibDayCurveCard extends HTMLElement {
       // Several readings: a line each in its tile's colour, no fill (one would hide another).
       for (const sr of drawn) {
         if (sr.points?.length) {
-          svg.append(el("path", { d: lineOf(sr.points), fill: "none", stroke: sr.color, "stroke-width": 1.6, "stroke-linejoin": "round" }));
+          svg.append(el("path", { d: lineOf(sr.points), fill: "none", stroke: sr.color, "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
         }
         if (sr.fPoints?.length > 1) {
-          svg.append(el("path", { d: lineOf(sr.fPoints, true), fill: "none", stroke: sr.color, "stroke-width": 1.5, "stroke-dasharray": "4 3", "stroke-opacity": 0.8, "stroke-linejoin": "round" }));
+          svg.append(el("path", { d: lineOf(sr.fPoints, true), fill: "none", stroke: sr.color, "stroke-width": 1.5, "stroke-dasharray": "4 3", "stroke-opacity": 0.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
         }
       }
     }
@@ -3770,12 +3855,12 @@ class EnergyLibDayCurveCard extends HTMLElement {
       for (const pct of [0, 50, 100]) {
         svg.append(el("text", { x: CURVE_W - right + 4, y: ySoc(pct) + 3, class: "axis", style: `fill:${ink(CURVE_SOC_COLOR)}` }, `${pct}%`));
       }
-      const socLineOf = (pts) => pointRuns(pts).map((run) => run.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${ySoc(p.v).toFixed(1)}`).join(" ")).join(" ");
+      const socLineOf = (pts) => pointRuns(pts).map((run) => smoothSplinePath(smoothSocRun(run).map((p) => [x(p.t), ySoc(p.v)]))).join(" ");
       if (socReal.length > 1) {
-        svg.append(el("path", { d: socLineOf(socReal), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.5, "stroke-opacity": 0.9, "stroke-linejoin": "round" }));
+        svg.append(el("path", { d: socLineOf(socReal), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.8, "stroke-opacity": 0.92, "stroke-linecap": "round", "stroke-linejoin": "round" }));
       }
       if (socForecast.length > 1) {
-        svg.append(el("path", { d: socLineOf(socForecast), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.5, "stroke-dasharray": "3 3", "stroke-opacity": 0.8, "stroke-linejoin": "round" }));
+        svg.append(el("path", { d: socLineOf(socForecast), fill: "none", stroke: CURVE_SOC_COLOR, "stroke-width": 1.6, "stroke-dasharray": "3 3", "stroke-opacity": 0.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
       }
       if (this.offset === 0 && socReal.length) {
         const lastS = socReal[socReal.length - 1];
