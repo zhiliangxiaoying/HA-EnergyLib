@@ -580,12 +580,12 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
     : compact([energySetup]);
 
   // Unified 3-column Web = 3-tab Phone (1:1 correspondence, zero duplicate charts):
-  // 1. Live: house flow + EV live + running status (health, alarms, device links, outages);
+  // 1. Live: house flow + EV live + running status (health, alarms, outages, device links);
   // 2. Statistics: daily curve & periods + lifetime totals + battery 2 + link to HA Energy;
   // 3. Control: pure inverter & EV controls (power, mode, battery range, settings, TOU, dispatch).
   const controlCore = compact([...controlSection, ...evControlCards, ...touCards, dispatch || (!hasControls && controllable && controlNote && { type: "markdown", content: controlNote })]);
   const maintained = controlCore.length > 0;
-  const statusCards = titled(heading(t.status, "mdi:information-outline"), [health, alarmNow, statusLinks, outages]);
+  const statusCards = titled(heading(t.status, "mdi:information-outline"), [health, alarmNow, outages, statusLinks]);
   // Today's curve (11-23, after a reference app's energy page): one reading at a
   // time, picked with live tiles, its kWh for the day and its power from midnight,
   // with a date switch. Under the house on the phone and on the web.

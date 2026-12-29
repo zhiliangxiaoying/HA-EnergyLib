@@ -668,8 +668,8 @@ class StrategyOutputTests(unittest.TestCase):
                 "heading",
                 "custom:energylib-health",
                 "custom:energylib-alarms",
-                "custom:energylib-links",
                 "custom:energylib-outages",
+                "custom:energylib-links",
             ],
         )
         self.assertNotIn("custom:energylib-sankey", flow_types)
@@ -923,8 +923,8 @@ class StrategyOutputTests(unittest.TestCase):
                 "heading",
                 "custom:energylib-health",
                 "custom:energylib-alarms",
-                "custom:energylib-links",
                 "custom:energylib-outages",
+                "custom:energylib-links",
             ],
         )
         self.assertNotIn("custom:energylib-sankey", now_types)
