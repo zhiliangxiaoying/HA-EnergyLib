@@ -253,7 +253,10 @@
     "outageNoData": "Pas encore d'enregistrements : impossible de savoir s'il y a eu des coupures.",
     "outageNonePart": "Aucune coupure pendant la période enregistrée ; l'onduleur a été hors ligne une partie du temps.",
     "touUnreadable": "Le programme de l'onduleur ne peut pas être affiché ici. Un nouveau programme enregistré le remplace.",
-    "heating": "Chauffage"
+    "heating": "Chauffage",
+    "zoomReset": "Réinitialiser le zoom",
+    "zoomOut": "Zoom arrière",
+    "zoomIn": "Zoom avant"
   },
   "sankey": {
     "title": "Répartition de la puissance en direct",

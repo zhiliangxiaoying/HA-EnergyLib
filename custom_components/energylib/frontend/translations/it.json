@@ -253,7 +253,10 @@
     "outageNoData": "Ancora nessuna registrazione: non si sa se ci sono stati blackout.",
     "outageNonePart": "Nessun blackout nel tempo registrato; per una parte l'inverter era offline.",
     "touUnreadable": "Il programma nell'inverter non può essere mostrato qui. Salvandone uno nuovo viene sostituito.",
-    "heating": "Riscaldamento"
+    "heating": "Riscaldamento",
+    "zoomReset": "Ripristina zoom",
+    "zoomOut": "Riduci zoom",
+    "zoomIn": "Ingrandisci"
   },
   "sankey": {
     "title": "Ripartizione della potenza in tempo reale",

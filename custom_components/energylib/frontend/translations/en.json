@@ -253,7 +253,10 @@
     "outageNoData": "No records yet, so it is not known whether there were power cuts.",
     "outageNonePart": "No power cuts in the recorded time; the inverter was offline for part of it.",
     "touUnreadable": "The schedule on the inverter cannot be shown here. Saving a new one replaces it.",
-    "heating": "Heating"
+    "heating": "Heating",
+    "zoomReset": "Reset zoom",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in"
   },
   "sankey": {
     "title": "Live power distribution",

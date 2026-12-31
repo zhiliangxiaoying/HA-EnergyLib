@@ -253,7 +253,10 @@
     "outageNoData": "Der er endnu ingen registreringer, så det vides ikke, om der har været strømafbrydelser.",
     "outageNonePart": "Ingen strømafbrydelser i den registrerede tid. Inverteren var offline en del af tiden.",
     "touUnreadable": "Planen på inverteren kan ikke vises her. Hvis du gemmer en ny, erstattes den.",
-    "heating": "Opvarmer"
+    "heating": "Opvarmer",
+    "zoomReset": "Nulstil zoom",
+    "zoomOut": "Zoom ud",
+    "zoomIn": "Zoom ind"
   },
   "sankey": {
     "title": "Effektfordeling lige nu",

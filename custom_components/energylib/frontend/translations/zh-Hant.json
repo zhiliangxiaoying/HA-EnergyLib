@@ -253,7 +253,10 @@
     "outageNoData": "還沒有記錄，無法判斷有沒有停過電。",
     "outageNonePart": "有記錄的時間裡沒有停電；其中一段時間逆變器離線。",
     "touUnreadable": "逆變器裡的計畫這裡顯示不了。儲存新計畫會把它取代。",
-    "heating": "加熱中"
+    "heating": "加熱中",
+    "zoomReset": "還原縮放",
+    "zoomOut": "縮小",
+    "zoomIn": "放大"
   },
   "sankey": {
     "title": "即時功率分配 · 桑基圖",

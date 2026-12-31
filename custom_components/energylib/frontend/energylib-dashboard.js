@@ -615,6 +615,7 @@ function buildView(hass, device, t, multiple, energyPrefs = null) {
       segTitle: t.segTitle, segTitleToday: t.segTitleToday, segNow: t.segNow, segNote: t.segNote,
       segKind: t.segKind, segLine: t.segLine, segSun: t.segSun, segReason: t.segReason, segMore: t.segMore, segLess: t.segLess,
       dayNet: t.dayNet, dayAria: t.dayAria, dayToday: t.dayToday, dayPrefix: t.dayPrefix, dayYesterday: t.dayYesterday, dayNoData: t.dayNoData,
+      zoomReset: t.zoomReset, zoomOut: t.zoomOut, zoomIn: t.zoomIn,
       importing: t.importing, exporting: t.exporting, charging: t.charging, discharging: t.discharging,
       selfUse: t.selfUse, socLine: t.socLine, recapPast: t.recapPast,
     },
@@ -3200,9 +3201,9 @@ class EnergyLibDayCurveCard extends HTMLElement {
       <div class="zoom-bar" id="zoom-bar">
         <span class="zoom-range" id="zoom-range" hidden></span>
         <div class="zoom-btns">
-          <button id="zoom-reset" type="button" aria-label="Reset zoom" hidden><ha-icon icon="mdi:restore"></ha-icon></button>
-          <button id="zoom-out" type="button" aria-label="Zoom out" disabled><ha-icon icon="mdi:magnify-minus-outline"></ha-icon></button>
-          <button id="zoom-in" type="button" aria-label="Zoom in"><ha-icon icon="mdi:magnify-plus-outline"></ha-icon></button>
+          <button id="zoom-reset" type="button" hidden><ha-icon icon="mdi:restore"></ha-icon></button>
+          <button id="zoom-out" type="button" disabled><ha-icon icon="mdi:magnify-minus-outline"></ha-icon></button>
+          <button id="zoom-in" type="button"><ha-icon icon="mdi:magnify-plus-outline"></ha-icon></button>
         </div>
       </div>
       <svg id="svg" viewBox="0 0 ${CURVE_W} ${CURVE_H}" role="img"><title id="aria"></title></svg>
@@ -3440,9 +3441,25 @@ class EnergyLibDayCurveCard extends HTMLElement {
     const inBtn = root.getElementById("zoom-in");
     const resetBtn = root.getElementById("zoom-reset");
     const rangeEl = root.getElementById("zoom-range");
-    if (outBtn) outBtn.disabled = !zoomed;
-    if (inBtn) inBtn.disabled = atMin;
-    if (resetBtn) resetBtn.hidden = !zoomed;
+    const t = this.config?.text || {};
+    if (resetBtn) {
+      resetBtn.hidden = !zoomed;
+      const lbl = t.zoomReset || "Reset zoom";
+      resetBtn.setAttribute?.("aria-label", lbl);
+      resetBtn.setAttribute?.("title", lbl);
+    }
+    if (outBtn) {
+      outBtn.disabled = !zoomed;
+      const lbl = t.zoomOut || "Zoom out";
+      outBtn.setAttribute?.("aria-label", lbl);
+      outBtn.setAttribute?.("title", lbl);
+    }
+    if (inBtn) {
+      inBtn.disabled = atMin;
+      const lbl = t.zoomIn || "Zoom in";
+      inBtn.setAttribute?.("aria-label", lbl);
+      inBtn.setAttribute?.("title", lbl);
+    }
     if (rangeEl) {
       rangeEl.hidden = !zoomed;
       if (zoomed) {

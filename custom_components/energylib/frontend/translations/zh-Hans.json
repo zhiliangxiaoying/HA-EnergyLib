@@ -253,7 +253,10 @@
     "outageNoData": "还没有记录，无法判断有没有停过电。",
     "outageNonePart": "有记录的时间里没有停电；其中一段时间逆变器离线。",
     "touUnreadable": "逆变器里的计划这里显示不了。保存新计划会把它替换掉。",
-    "heating": "加热中"
+    "heating": "加热中",
+    "zoomReset": "还原缩放",
+    "zoomOut": "缩小",
+    "zoomIn": "放大"
   },
   "sankey": {
     "title": "实时功率分配 · 桑基图",

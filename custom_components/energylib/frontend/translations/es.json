@@ -253,7 +253,10 @@
     "outageNoData": "Aún no hay registros, así que no se sabe si hubo apagones.",
     "outageNonePart": "Sin apagones en el tiempo registrado; el inversor estuvo desconectado parte de ese tiempo.",
     "touUnreadable": "El programa del inversor no se puede mostrar aquí. Si guarda uno nuevo, lo sustituye.",
-    "heating": "Calentando"
+    "heating": "Calentando",
+    "zoomReset": "Restablecer zoom",
+    "zoomOut": "Alejar",
+    "zoomIn": "Acercar"
   },
   "sankey": {
     "title": "Reparto de potencia en directo",

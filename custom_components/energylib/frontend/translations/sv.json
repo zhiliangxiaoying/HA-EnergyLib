@@ -253,7 +253,10 @@
     "outageNoData": "Det finns inga uppgifter ännu, så det är okänt om det har varit strömavbrott.",
     "outageNonePart": "Inga strömavbrott under den registrerade tiden. Växelriktaren var offline en del av tiden.",
     "touUnreadable": "Växelriktarens schema kan inte visas här. Om du sparar ett nytt ersätts det.",
-    "heating": "Värmer"
+    "heating": "Värmer",
+    "zoomReset": "Återställ zoom",
+    "zoomOut": "Zooma ut",
+    "zoomIn": "Zooma in"
   },
   "sankey": {
     "title": "Effektfördelning just nu",

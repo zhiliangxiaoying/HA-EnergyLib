@@ -253,7 +253,10 @@
     "outageNoData": "Noch keine Aufzeichnungen; ob es Stromausfälle gab, ist nicht bekannt.",
     "outageNonePart": "Keine Stromausfälle in der aufgezeichneten Zeit; der Wechselrichter war zeitweise offline.",
     "touUnreadable": "Der Plan im Wechselrichter kann hier nicht angezeigt werden. Ein neu gespeicherter Plan ersetzt ihn.",
-    "heating": "Heizt"
+    "heating": "Heizt",
+    "zoomReset": "Zoom zurücksetzen",
+    "zoomOut": "Verkleinern",
+    "zoomIn": "Vergrößern"
   },
   "sankey": {
     "title": "Leistungsverteilung live",

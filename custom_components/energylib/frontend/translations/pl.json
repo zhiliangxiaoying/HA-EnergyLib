@@ -253,7 +253,10 @@
     "outageNoData": "Brak zapisów, więc nie wiadomo, czy były przerwy w zasilaniu.",
     "outageNonePart": "Brak przerw w zapisanym czasie; przez część tego czasu falownik był offline.",
     "touUnreadable": "Harmonogramu z falownika nie da się tu pokazać. Zapisanie nowego go zastąpi.",
-    "heating": "Podgrzewanie"
+    "heating": "Podgrzewanie",
+    "zoomReset": "Resetuj powiększenie",
+    "zoomOut": "Pomniejsz",
+    "zoomIn": "Powiększ"
   },
   "sankey": {
     "title": "Rozkład mocy na żywo",

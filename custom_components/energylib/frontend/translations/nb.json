@@ -253,7 +253,10 @@
     "outageNoData": "Det finnes ingen registreringer ennå, så det er ukjent om det har vært strømbrudd.",
     "outageNonePart": "Ingen strømbrudd i den registrerte tiden. Vekselretteren var frakoblet en del av tiden.",
     "touUnreadable": "Planen på vekselretteren kan ikke vises her. Hvis du lagrer en ny, erstattes den.",
-    "heating": "Varmer"
+    "heating": "Varmer",
+    "zoomReset": "Tilbakestill zoom",
+    "zoomOut": "Zoom ut",
+    "zoomIn": "Zoom inn"
   },
   "sankey": {
     "title": "Effektfordeling akkurat nå",
